@@ -1,0 +1,29 @@
+[
+  {
+    "id": "shirt_white",
+    "name": "Maglietta bianca",
+    "slot": "shirt",
+    "image": "assets/ayo/items/shirt_white.png",
+    "price": 0,
+    "default": true,
+    "description": "Un classico intramontabile"
+  },
+  {
+    "id": "pants_cargo_black",
+    "name": "Cargo neri",
+    "slot": "pants",
+    "image": "assets/ayo/items/pants_cargo_black.png",
+    "price": 0,
+    "default": true,
+    "description": "Tasche per tutto"
+  },
+  {
+    "id": "shoes_black",
+    "name": "Scarpe nere",
+    "slot": "shoes",
+    "image": "assets/ayo/items/shoes_black.png",
+    "price": 0,
+    "default": true,
+    "description": "Comode e senza pretese"
+  }
+]

@@ -1,0 +1,63 @@
+import { BODY_PARTS, COLORS, GAME_TITLE, TEXT_SIZE, bodyTextureKey } from '../config.js';
+import { initCatalog, itemTextureKey } from '../catalog.js';
+import { registerIcons } from '../ui/icons.js';
+import { pixelText } from '../ui/text.js';
+import { hex } from '../utils.js';
+
+// Carica dati e immagini mostrando una barra di avanzamento, poi passa alla Home.
+// L'audio su iOS viene sbloccato da Phaser al primo tocco.
+export class BootScene extends Phaser.Scene {
+  constructor() {
+    super('Boot');
+  }
+
+  preload() {
+    this.createProgressBar();
+
+    this.load.on('loaderror', (file) => console.error(`Impossibile caricare ${file.src}`));
+
+    this.load.json('items', 'data/items.json');
+    this.load.json('quotes', 'data/quotes.json');
+    for (const [part, path] of Object.entries(BODY_PARTS)) {
+      this.load.image(bodyTextureKey(part), path);
+    }
+
+    // Le immagini degli oggetti si conoscono solo dopo aver letto il catalogo.
+    this.load.on('filecomplete-json-items', (key, type, data) => {
+      const images = new Set((Array.isArray(data) ? data : []).map((item) => item?.image).filter(Boolean));
+      for (const image of images) this.load.image(itemTextureKey(image), image);
+    });
+  }
+
+  createProgressBar() {
+    const { width, height } = this.scale;
+    const barW = Math.min(240, width - 64);
+    const barH = 16;
+    const x = Math.round((width - barW) / 2);
+    const y = Math.round(height / 2);
+
+    pixelText(this, Math.round(width / 2), y - 24, GAME_TITLE, { size: TEXT_SIZE.normal })
+      .setOrigin(0.5, 1);
+
+    const bar = this.add.graphics();
+    const draw = (progress) => {
+      bar.clear();
+      bar.fillStyle(hex(COLORS.slate));
+      bar.fillRect(x, y, barW, barH);
+      bar.fillStyle(hex(COLORS.gold));
+      bar.fillRect(x + 2, y + 2, Math.round((barW - 4) * progress), barH - 4);
+    };
+    draw(0);
+    this.load.on('progress', draw);
+  }
+
+  create() {
+    initCatalog(this.cache.json.get('items'));
+
+    const quotes = this.cache.json.get('quotes');
+    this.registry.set('quotes', Array.isArray(quotes) && quotes.length ? quotes : ['Ciao!']);
+
+    registerIcons(this);
+    this.scene.start('Home');
+  }
+}

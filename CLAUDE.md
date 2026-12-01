@@ -1,0 +1,253 @@
+# Ayo Simulator
+
+Gioco regalo per un amico, Ayo. È una **web app installabile (PWA)** pensata per essere giocata su **iPhone**, aggiunta alla schermata Home da Safari, e pubblicata gratuitamente su **GitHub Pages**.
+
+Struttura del gioco: una schermata principale con Ayo in grande e, sotto, l'accesso ai minigiochi. Ogni minigioco rappresenta una situazione tipica della vita di Ayo e assegna punti. Con i punti si comprano vestiti, accessori e oggetti per personalizzare Ayo.
+
+Testi del gioco in **italiano**. Codice, nomi di file e chiavi JSON in **inglese**.
+
+---
+
+## Vincoli fondamentali
+
+- **Solo file statici**: niente backend, niente database remoto. Tutto gira nel browser.
+- **Mobile first, solo verticale (portrait)**: il gioco si usa col touch su iPhone. Il desktop è utile solo per sviluppare.
+- **Funziona offline** dopo il primo caricamento (service worker).
+- **Nessuna dipendenza da CDN a runtime**: Phaser e i font vanno inclusi nel repository, così il gioco funziona offline.
+- **Nessun passaggio di build obbligatorio**: JavaScript moderno con ES modules, servito così com'è. Il deploy deve consistere nel caricare i file su GitHub.
+- **Percorsi sempre relativi** (`./assets/...`): su GitHub Pages il sito è servito sotto `https://<utente>.github.io/<nome-repo>/`, quindi i percorsi assoluti tipo `/assets/...` si rompono.
+
+---
+
+## Stack tecnico
+
+- **Phaser 3**, versione fissata (es. 3.90.0), file `phaser.min.js` copiato in `lib/`.
+- JavaScript vanilla con ES modules, nessun framework UI.
+- Font pixel art incluso localmente (es. "Press Start 2P", licenza OFL) in `assets/fonts/`.
+- Configurazione Phaser per pixel art: `pixelArt: true`, `roundPixels: true`, e scaling degli sprite **sempre per fattori interi** (es. 4×), così i pixel restano nitidi.
+
+---
+
+## Requisiti PWA per iPhone
+
+Nel `<head>` di `index.html`:
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ayo Simulator">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="manifest" href="./manifest.json">
+```
+
+`manifest.json`: `name` "Ayo Simulator", `short_name` "Ayo", `start_url` "./", `scope` "./", `display` "standalone", `orientation` "portrait", colori di sfondo e tema coerenti, icone 192 e 512 px.
+
+Icone: ricavate dalla testa di Ayo (`testa.png`) ingrandita con nearest neighbor su sfondo pieno. Servono `apple-touch-icon.png` 180×180, `icon-192.png`, `icon-512.png`. iOS non supporta la trasparenza nelle icone: usare uno sfondo colorato.
+
+Service worker (`sw.js`):
+- Precache di tutti i file del gioco (HTML, JS, Phaser, asset, JSON, font).
+- Nome della cache con versione (`ayo-v1`, `ayo-v2`...): quando cambia, le cache vecchie vengono eliminate.
+- Strategia cache-first per gli asset. Prevedere un meccanismo semplice per avvisare che è disponibile un aggiornamento.
+
+Accorgimenti specifici di iOS:
+- Rispettare le **safe area** (notch e barra Home) con `env(safe-area-inset-*)`: nessun pulsante deve finire sotto il notch o la barra.
+- Bloccare zoom, doppio tap e rimbalzo dello scroll: `touch-action: none` e `overscroll-behavior: none` sul body, nessuno scroll della pagina.
+- Usare `100dvh` (o le dimensioni della finestra) invece di `100vh`.
+- L'audio su iOS parte solo dopo un tocco dell'utente: sbloccarlo al primo tap.
+- **Attenzione**: su iPhone l'app aggiunta alla Home ha uno spazio di archiviazione separato da Safari. I progressi fatti nel browser non passano all'app installata. Va bene così, ma va tenuto presente nei test.
+- Chiamare `navigator.storage.persist()` dove disponibile, per ridurre il rischio che il sistema cancelli i dati.
+
+---
+
+## Asset del personaggio
+
+Ayo è in pixel art, **50×98 px**, diviso in livelli PNG trasparenti tutti della stessa dimensione e già allineati: per comporre il personaggio basta sovrapporli nello stesso punto.
+
+File forniti (da rinominare come indicato):
+
+| File originale | Nuovo percorso | Ruolo |
+| --- | --- | --- |
+| `testa_ayo1.png` | `assets/ayo/body/head.png` | Testa, capelli e collo. Fissa. |
+| `braccia_ayo1.png` | `assets/ayo/body/arms.png` | Braccia e mani. Fisse. |
+| `maglia_ayo1.png` | `assets/ayo/items/shirt_white.png` | Maglietta bianca (default) |
+| `pantaloni_ayo1.png` | `assets/ayo/items/pants_cargo_black.png` | Pantaloni cargo neri (default) |
+| `scarpe_ayo1.png` | `assets/ayo/items/shoes_black.png` | Scarpe nere (default) |
+
+`accessori_ayo1.png` e `oggetti_ayo1.png` sono vuoti e vanno scartati: gli accessori e gli oggetti verranno disegnati in seguito, ognuno come PNG 50×98 separato.
+
+**Ordine di disegno, dal basso verso l'alto:**
+
+1. `head` (base del corpo)
+2. slot `shoes`
+3. slot `pants`
+4. `arms`
+5. slot `shirt`
+6. slot `accessory`
+7. slot `held` (oggetto in mano)
+
+Limitazione nota: il livello `head` contiene solo testa e collo, e `arms` solo gli avambracci. Busto, gambe e parte alta delle braccia non esistono sotto i vestiti, quindi canottiere o pantaloncini lascerebbero buchi. Per ora va bene, perché tutti i capi coprono le stesse zone. Più avanti si aggiungerà un livello corpo completo.
+
+---
+
+## Personalizzazione
+
+Slot modificabili: `shirt`, `pants`, `shoes`, `accessory`, `held`. Uno solo per slot. `accessory` e `held` possono essere vuoti.
+
+Catalogo in `data/items.json`. Aggiungere un oggetto non deve richiedere modifiche al codice:
+
+```json
+[
+  {
+    "id": "shirt_white",
+    "name": "Maglietta bianca",
+    "slot": "shirt",
+    "image": "assets/ayo/items/shirt_white.png",
+    "price": 0,
+    "default": true,
+    "description": "Un classico intramontabile"
+  },
+  {
+    "id": "shirt_red",
+    "name": "Maglietta rossa",
+    "slot": "shirt",
+    "image": "assets/ayo/items/shirt_white.png",
+    "tint": "#d94040",
+    "price": 100,
+    "description": "Per farsi notare"
+  }
+]
+```
+
+Campi opzionali previsti: `tint` (colorazione via `setTint()`, funziona bene sui capi chiari come la maglietta bianca, non sui capi neri), `unlock` (condizione speciale, es. `{ "minigame": "...", "minScore": 500 }`), `hidden` (non visibile nel negozio finché non si sblocca).
+
+Inserire nel catalogo 4-5 varianti colore della maglietta via tint, così negozio e guardaroba si possono provare da subito.
+
+**Componente `AyoSprite`**: un unico Container Phaser che riceve lo stato "indossati" e impila i livelli nell'ordine indicato. Va usato ovunque compaia Ayo (home, guardaroba, negozio, minigiochi), così è sempre vestito come scelto dal giocatore. Deve avere un metodo per aggiornare un singolo slot senza ricrearlo.
+
+---
+
+## Salvataggio
+
+Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
+
+```json
+{
+  "version": 1,
+  "points": 0,
+  "owned": ["shirt_white", "pants_cargo_black", "shoes_black"],
+  "equipped": {
+    "shirt": "shirt_white",
+    "pants": "pants_cargo_black",
+    "shoes": "shoes_black",
+    "accessory": null,
+    "held": null
+  },
+  "records": {},
+  "settings": { "sound": true }
+}
+```
+
+- Lettura e scrittura sempre dentro `try/catch`. Se il salvataggio manca o è illeggibile, si riparte dallo stato iniziale.
+- Campo `version` e funzione di migrazione, per poter aggiungere campi in futuro senza rompere i salvataggi esistenti.
+- **Esporta / importa salvataggio** nelle impostazioni: un codice di testo (JSON in base64) da copiare e reincollare, utile se i dati vanno persi o si cambia telefono.
+
+---
+
+## Schermate (scene Phaser)
+
+1. **Boot / Preload**: carica asset e dati, mostra una barra di caricamento, sblocca l'audio al primo tocco.
+2. **Home** (schermata iniziale):
+   - In alto: titolo "Ayo Simulator" e saldo punti.
+   - Al centro: **Ayo in grande**, la parte dominante dello schermo, con scaling intero (circa 4× su iPhone).
+   - Ayo è "vivo": leggero movimento di respiro o rimbalzo via tween. Toccandolo fa un saltello e mostra un fumetto con una frase presa a caso da `data/quotes.json` (le frasi verranno scritte dall'autore, mettere 3-4 segnaposto).
+   - **Sotto Ayo: l'elenco dei minigiochi**, come pulsanti o card grandi con nome, icona e record personale.
+   - Pulsanti per **Negozio**, **Guardaroba** e **Impostazioni** (icone piccole in alto o in una barra in basso).
+3. **Negozio**: oggetti non posseduti, filtrabili per slot, con prezzo. Toccando un oggetto si vede l'anteprima su Ayo; si compra solo con punti sufficienti, con conferma.
+4. **Guardaroba**: oggetti posseduti divisi per slot, anteprima immediata su Ayo, il cambio si salva subito.
+5. **Impostazioni**: suono on/off, esporta/importa salvataggio, azzera progressi (con doppia conferma), crediti.
+6. **Risultati**: schermata comune a fine minigioco, con punteggio, punti guadagnati, eventuale nuovo record e pulsanti "Rigioca" e "Home".
+
+Navigazione tutta touch, pulsanti di almeno 44×44 pt, nessuna interazione che richieda tastiera o mouse.
+
+---
+
+## Minigiochi
+
+I minigiochi non sono ancora definiti: l'autore li progetterà dopo. Per ora servono **due minigiochi segnaposto** semplici e funzionanti (es. "tocca i bersagli in 20 secondi"), solo per verificare tutto il flusso punti → negozio.
+
+Ogni minigioco è una scena separata, registrata in `src/minigames/registry.js`:
+
+```js
+export const MINIGAMES = [
+  {
+    id: "placeholder_1",
+    name: "Minigioco 1",
+    icon: "assets/ui/minigame_1.png",
+    sceneKey: "Placeholder1Scene",
+    scoreToPoints: (score) => Math.floor(score / 10)
+  }
+];
+```
+
+Contratto comune:
+- La scena riceve in ingresso lo stato di Ayo, per poterlo mostrare vestito.
+- A fine partita passa a **Risultati** con `{ minigameId, score }`.
+- Risultati converte il punteggio in punti, aggiorna salvataggio e record.
+- Aggiungere un minigioco = creare la scena + aggiungere una voce al registro, senza toccare Home o Risultati.
+
+---
+
+## Struttura delle cartelle
+
+```
+/
+├── index.html
+├── manifest.json
+├── sw.js
+├── .nojekyll
+├── CLAUDE.md
+├── lib/phaser.min.js
+├── icons/
+├── assets/
+│   ├── ayo/body/
+│   ├── ayo/items/
+│   ├── ui/
+│   ├── fonts/
+│   └── audio/
+├── data/
+│   ├── items.json
+│   └── quotes.json
+└── src/
+    ├── main.js
+    ├── config.js
+    ├── save.js
+    ├── components/AyoSprite.js
+    ├── scenes/
+    └── minigames/
+        ├── registry.js
+        └── ...
+```
+
+---
+
+## Sviluppo e pubblicazione
+
+- In locale: servire la cartella con un server statico (`npx serve .` o `python -m http.server`). Il service worker funziona su `localhost` ma non su un indirizzo IP di rete in HTTP, quindi l'installazione vera su iPhone si prova dopo il deploy.
+- Deploy: repository GitHub → Settings → Pages → deploy dal branch `main`, cartella root. Il file `.nojekyll` evita che GitHub elabori i file.
+- Installazione su iPhone: aprire il link in **Safari** → Condividi → "Aggiungi alla schermata Home".
+- A ogni rilascio, incrementare la versione della cache nel service worker.
+
+---
+
+## Ordine di lavoro consigliato
+
+1. Struttura del progetto, `index.html`, configurazione Phaser in portrait con safe area, scena Home con Ayo composto dai livelli.
+2. Manifest, icone e service worker; verifica dell'installazione su iPhone.
+3. Sistema di salvataggio e catalogo oggetti.
+4. Guardaroba e negozio.
+5. Framework dei minigiochi, due segnaposto, scena Risultati.
+6. Impostazioni, esporta/importa, suoni e rifiniture grafiche.
+
+Dopo ogni passo il gioco deve restare funzionante e pubblicabile.

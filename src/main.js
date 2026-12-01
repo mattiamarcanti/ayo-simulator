@@ -1,0 +1,42 @@
+import { PHASER_CONFIG, FONT_FAMILY } from './config.js';
+import { BootScene } from './scenes/BootScene.js';
+import { HomeScene } from './scenes/HomeScene.js';
+
+// iOS ignora user-scalable=no: blocchiamo a mano pinch e zoom col doppio tap.
+function blockBrowserGestures() {
+  const prevent = (event) => event.preventDefault();
+  document.addEventListener('gesturestart', prevent, { passive: false });
+  document.addEventListener('dblclick', prevent, { passive: false });
+  document.addEventListener('touchmove', (event) => {
+    if (event.touches.length > 1) event.preventDefault();
+  }, { passive: false });
+}
+
+// I testi di Phaser vengono disegnati subito: il font deve essere pronto prima.
+async function loadFonts() {
+  if (!document.fonts?.load) return;
+  const timeout = new Promise((resolve) => setTimeout(resolve, 3000));
+  try {
+    await Promise.race([document.fonts.load(`16px "${FONT_FAMILY}"`), timeout]);
+  } catch (error) {
+    console.warn('Font non caricato, uso quello di riserva', error);
+  }
+}
+
+async function start() {
+  blockBrowserGestures();
+  await loadFonts();
+
+  const game = new Phaser.Game({
+    ...PHASER_CONFIG,
+    scene: [BootScene, HomeScene],
+  });
+
+  document.getElementById('boot-msg')?.remove();
+
+  if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+    window.game = game;
+  }
+}
+
+start();
