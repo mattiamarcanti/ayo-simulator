@@ -1,13 +1,15 @@
 import { AYO, COLORS, GAME_TITLE, TEXT_SIZE } from '../config.js';
-import { defaultEquipped } from '../catalog.js';
 import { AyoSprite } from '../components/AyoSprite.js';
+import { getEquipped, getPoints } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
+import { PointsPill } from '../ui/PointsPill.js';
 import { SpeechBubble } from '../ui/SpeechBubble.js';
 import { iconKey } from '../ui/icons.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { pixelText } from '../ui/text.js';
 import { showToast } from '../ui/toast.js';
 import { even, hex, pickRandom } from '../utils.js';
+import { enterScene, goTo, restartOnResize } from './nav.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
@@ -39,7 +41,8 @@ export class HomeScene extends Phaser.Scene {
     this.createBottomBar(L);
     this.bubble = new SpeechBubble(this);
 
-    this.watchResize();
+    restartOnResize(this);
+    enterScene(this);
   }
 
   // Tutte le misure dipendono da dimensioni dello schermo e safe area.
@@ -118,7 +121,7 @@ export class HomeScene extends Phaser.Scene {
     // ombra sotto i piedi (riga 95 dei 98 pixel)
     const shadow = this.add.ellipse(L.ayoX, L.ayoY - 3 * s, 36 * s, 6 * s, hex(COLORS.ink), 0.25);
 
-    this.ayo = new AyoSprite(this, L.ayoX, L.ayoY, defaultEquipped(), { scale: s }).startIdle();
+    this.ayo = new AyoSprite(this, L.ayoX, L.ayoY, getEquipped(), { scale: s }).startIdle();
 
     // area toccabile sulla parte visibile di Ayo (pixel 10–40 in orizzontale, 2–95 in verticale)
     const hitArea = this.add.zone(L.ayoX, L.ayoY - 2 * s, 32 * s, 94 * s)
@@ -155,30 +158,11 @@ export class HomeScene extends Phaser.Scene {
     g.fillRect(0, L.headerBottom, L.W, 2);
 
     const midY = L.safe.top + HEADER_H / 2;
-    const pill = this.createPointsPill(L.right, midY, this.registry.get('points') ?? 0);
+    const pill = new PointsPill(this, L.right, midY, getPoints());
 
     const room = L.right - L.left - pill.width - 12;
     const size = room >= GAME_TITLE.length * TEXT_SIZE.normal ? TEXT_SIZE.normal : TEXT_SIZE.small;
     pixelText(this, L.left, midY, GAME_TITLE, { size }).setOrigin(0, 0.5);
-  }
-
-  // Saldo punti allineato a destra in `right`. Restituisce il container con la sua larghezza.
-  createPointsPill(right, midY, points) {
-    const h = 32;
-    const coin = this.add.image(0, 0, iconKey('coin')).setScale(2).setOrigin(0, 0.5);
-    const text = pixelText(this, 0, 0, String(points), { size: TEXT_SIZE.normal, color: COLORS.gold })
-      .setOrigin(0, 0.5);
-    const w = even(10 + coin.displayWidth + 8 + text.width + 10);
-
-    const bg = this.add.graphics();
-    bg.fillStyle(hex(COLORS.slate));
-    bg.fillRoundedRect(-w, -h / 2, w, h, 8);
-    coin.setPosition(-w + 10, 0);
-    text.setPosition(-w + 10 + coin.displayWidth + 8, 1);
-
-    const pill = this.add.container(right, Math.round(midY), [bg, coin, text]);
-    pill.width = w;
-    return pill;
   }
 
   createMinigameList(L) {
@@ -222,35 +206,25 @@ export class HomeScene extends Phaser.Scene {
     const startX = Math.round((L.W - (buttonW * 3 + gap * 2)) / 2);
     const y = Math.round(L.barTop + BAR_H / 2);
 
+    const settingsLabel = buttonW >= 104 ? 'Impostazioni' : 'Opzioni';
     const buttons = [
-      { label: 'Negozio', icon: 'shop' },
-      { label: 'Guardaroba', icon: 'wardrobe' },
-      { label: buttonW >= 104 ? 'Impostazioni' : 'Opzioni', icon: 'settings' },
+      { label: 'Negozio', icon: 'shop', onClick: () => goTo(this, 'Shop') },
+      { label: 'Guardaroba', icon: 'wardrobe', onClick: () => goTo(this, 'Wardrobe') },
+      { label: settingsLabel, icon: 'settings', onClick: () => this.comingSoon(`${settingsLabel}: in arrivo!`) },
     ];
-    buttons.forEach(({ label, icon }, i) => {
+    buttons.forEach(({ label, icon, onClick }, i) => {
       new PixelButton(this, startX + buttonW / 2 + i * (buttonW + gap), y, {
         width: buttonW,
         height: BUTTON_H,
         label,
         icon: iconKey(icon),
-        onClick: () => this.comingSoon(`${label}: in arrivo!`),
+        onClick,
       });
     });
   }
 
   comingSoon(message) {
     showToast(this, message, this.L.W / 2, this.L.barTop - 24);
-  }
-
-  // Al cambio di dimensioni (rotazione, finestra del desktop) si ricostruisce la scena.
-  watchResize() {
-    let timer = null;
-    const onResize = () => {
-      timer?.remove();
-      timer = this.time.delayedCall(150, () => this.scene.restart());
-    };
-    this.scale.on('resize', onResize);
-    this.events.once('shutdown', () => this.scale.off('resize', onResize));
   }
 
   update(time, delta) {

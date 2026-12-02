@@ -120,7 +120,9 @@ Catalogo in `data/items.json`. Aggiungere un oggetto non deve richiedere modific
 ]
 ```
 
-Campi opzionali previsti: `tint` (colorazione via `setTint()`, funziona bene sui capi chiari come la maglietta bianca, non sui capi neri), `unlock` (condizione speciale, es. `{ "minigame": "...", "minScore": 500 }`), `hidden` (non visibile nel negozio finché non si sblocca).
+Campi opzionali previsti: `tint` (colorazione via `setTint()`, funziona bene sui capi chiari come la maglietta bianca, non sui capi neri), `unlock` (condizione speciale, es. `{ "minigame": "...", "minScore": 500 }`), `hidden` (non visibile nel negozio finché non si sblocca), `replaces` (nome di un livello del corpo, es. `"head"`: l'oggetto viene disegnato al posto di quel livello invece che sopra, come la balaklava che sostituisce la testa). `"price": null` = prezzo non ancora deciso: nel negozio compare "--" e non si può comprare.
+
+**Modalità prova**: con `TEST_MODE.ownAllItems = true` in `src/config.js` tutti gli oggetti risultano posseduti (senza finire nel salvataggio), così si provano nel guardaroba. Va messa a `false` prima di regalare il gioco.
 
 Inserire nel catalogo 4-5 varianti colore della maglietta via tint, così negozio e guardaroba si possono provare da subito.
 

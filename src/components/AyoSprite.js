@@ -1,11 +1,22 @@
-import { LAYER_ORDER, SLOTS, UPPER_BODY_LAYERS, bodyTextureKey } from '../config.js';
+import { BODY_PARTS, LAYER_ORDER, SLOTS, UPPER_BODY_LAYERS, bodyTextureKey } from '../config.js';
 import { getItem, itemTextureKey } from '../catalog.js';
 
 const BREATH_MS = 700;
 
+function applyItemTexture(image, item) {
+  image.setTexture(itemTextureKey(item.image));
+  if (item.tint) image.setTint(Phaser.Display.Color.HexStringToColor(item.tint).color);
+  else image.clearTint();
+  return image;
+}
+
 // Ayo composto dai livelli PNG, nell'ordine di LAYER_ORDER.
 // L'origine del Container è in basso al centro del riquadro 50×98 (sotto i piedi).
 // `scale` deve essere un intero, così i pixel restano nitidi.
+//
+// Di solito un oggetto si disegna sopra il corpo, nel livello del suo slot. Un oggetto con
+// `"replaces": "head"` (es. il passamontagna) prende invece il posto di quel livello del corpo:
+// la testa sparisce e l'oggetto viene disegnato nella sua posizione, sotto i vestiti.
 export class AyoSprite extends Phaser.GameObjects.Container {
   constructor(scene, x, y, equipped = {}, { scale = 4 } = {}) {
     super(scene, x, y);
@@ -40,17 +51,33 @@ export class AyoSprite extends Phaser.GameObjects.Container {
       if (itemId != null) console.warn(`Oggetto "${itemId}" non utilizzabile nello slot ${slot}`);
       this.equipped[slot] = null;
       image.setVisible(false);
+      this.applyBody();
       return this;
     }
 
-    image.setTexture(key).setVisible(true);
-    if (item.tint) {
-      image.setTint(Phaser.Display.Color.HexStringToColor(item.tint).color);
-    } else {
-      image.clearTint();
-    }
     this.equipped[slot] = item.id;
+    if (BODY_PARTS[item.replaces]) {
+      image.setVisible(false); // disegnato al posto del livello del corpo, vedi applyBody()
+    } else {
+      applyItemTexture(image.setVisible(true), item);
+    }
+    this.applyBody();
     return this;
+  }
+
+  // Ogni livello del corpo mostra la sua immagine, oppure quella dell'oggetto indossato che lo sostituisce.
+  applyBody() {
+    for (const part of Object.keys(BODY_PARTS)) {
+      const image = this.layers.get(part);
+      const replacement = Object.values(this.equipped)
+        .map(getItem)
+        .find((item) => item?.replaces === part);
+      if (replacement) {
+        applyItemTexture(image, replacement);
+      } else {
+        image.setTexture(bodyTextureKey(part)).clearTint();
+      }
+    }
   }
 
   setEquipped(equipped) {

@@ -1,5 +1,6 @@
 import { BODY_PARTS, COLORS, GAME_TITLE, TEXT_SIZE, bodyTextureKey } from '../config.js';
 import { initCatalog, itemTextureKey } from '../catalog.js';
+import { loadSave, requestPersistentStorage } from '../save.js';
 import { registerIcons } from '../ui/icons.js';
 import { pixelText } from '../ui/text.js';
 import { hex } from '../utils.js';
@@ -53,6 +54,8 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     initCatalog(this.cache.json.get('items'));
+    loadSave(); // dopo il catalogo: serve per validare gli oggetti salvati
+    requestPersistentStorage();
 
     const quotes = this.cache.json.get('quotes');
     this.registry.set('quotes', Array.isArray(quotes) && quotes.length ? quotes : ['Ciao!']);

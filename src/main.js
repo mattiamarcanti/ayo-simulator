@@ -1,6 +1,8 @@
 import { PHASER_CONFIG, FONT_FAMILY } from './config.js';
 import { BootScene } from './scenes/BootScene.js';
 import { HomeScene } from './scenes/HomeScene.js';
+import { ShopScene } from './scenes/ShopScene.js';
+import { WardrobeScene } from './scenes/WardrobeScene.js';
 
 // iOS ignora user-scalable=no: blocchiamo a mano pinch e zoom col doppio tap.
 function blockBrowserGestures() {
@@ -29,7 +31,7 @@ async function start() {
 
   const game = new Phaser.Game({
     ...PHASER_CONFIG,
-    scene: [BootScene, HomeScene],
+    scene: [BootScene, HomeScene, ShopScene, WardrobeScene],
   });
 
   document.getElementById('boot-msg')?.remove();

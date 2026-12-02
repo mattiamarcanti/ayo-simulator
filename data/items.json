@@ -25,5 +25,41 @@
     "price": 0,
     "default": true,
     "description": "Comode e senza pretese"
+  },
+  {
+    "id": "necklace_trap",
+    "name": "Collana Trap",
+    "slot": "accessory",
+    "image": "assets/ayo/items/necklace_trap.png",
+    "price": null
+  },
+  {
+    "id": "glasses_fast",
+    "name": "Occhiali Veloci",
+    "slot": "accessory",
+    "image": "assets/ayo/items/glasses_fast.png",
+    "price": null
+  },
+  {
+    "id": "shoes_jordan_1",
+    "name": "Jordan 1",
+    "slot": "shoes",
+    "image": "assets/ayo/items/shoes_jordan_1.png",
+    "price": null
+  },
+  {
+    "id": "sweatshirt_maranza",
+    "name": "Felpa Maranza",
+    "slot": "shirt",
+    "image": "assets/ayo/items/sweatshirt_maranza.png",
+    "price": null
+  },
+  {
+    "id": "balaclava",
+    "name": "Balaklava",
+    "slot": "accessory",
+    "image": "assets/ayo/items/balaclava.png",
+    "replaces": "head",
+    "price": null
   }
 ]

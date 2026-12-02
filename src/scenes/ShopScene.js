@@ -1,0 +1,139 @@
+import { COLORS, SLOTS, SLOT_INFO, TEXT_SIZE } from '../config.js';
+import { getItems } from '../catalog.js';
+import { buyItem, equip, getEquipped, getPoints, isOwned } from '../save.js';
+import { PointsPill } from '../ui/PointsPill.js';
+import { confirmDialog } from '../ui/dialog.js';
+import { iconKey } from '../ui/icons.js';
+import { pixelText } from '../ui/text.js';
+import { itemThumbnail } from '../ui/thumbnail.js';
+import { DETAIL_BUTTON_W, ItemBrowserScene } from './ItemBrowserScene.js';
+
+const ALL = 'all';
+
+// Prezzo come testo: "--" finché nel catalogo non c'è un numero.
+const priceLabel = (item) => (Number.isFinite(item.price) ? String(item.price) : '--');
+
+// Negozio: tutti gli oggetti in vendita, nell'ordine di data/items.json.
+// Toccandone uno lo si vede addosso ad Ayo; si compra con conferma, se bastano i punti.
+export class ShopScene extends ItemBrowserScene {
+  constructor() {
+    super('Shop');
+    this.title = 'Negozio';
+    this.roomColors = { wall: COLORS.plum, stripe: COLORS.plumDark };
+  }
+
+  createHeader() {
+    super.createHeader();
+    this.pill = new PointsPill(this, this.L.right, this.headerMidY, getPoints());
+  }
+
+  // In vendita: tutto tranne i capi iniziali e gli oggetti nascosti.
+  shopItems() {
+    return getItems().filter((item) => !item.default && !item.hidden);
+  }
+
+  getTabs() {
+    const items = this.shopItems();
+    const slots = SLOTS.filter((slot) => items.some((item) => item.slot === slot));
+    return [{ id: ALL, label: 'Tutto' }, ...slots.map((slot) => ({ id: slot, icon: SLOT_INFO[slot].icon }))];
+  }
+
+  getEntries(tab) {
+    return this.shopItems()
+      .filter((item) => tab === ALL || item.slot === tab)
+      .map((item) => ({ key: item.id, slot: item.slot, item }));
+  }
+
+  initialSelection() {
+    return null;
+  }
+
+  buildCard(card, entry) {
+    const { item } = entry;
+    const face = this.cardFace(card);
+    const priceY = face.bottom - 12;
+
+    const thumbTop = face.top + 6;
+    const thumbBottom = priceY - 10;
+    const thumb = itemThumbnail(this, item, 0, (thumbTop + thumbBottom) / 2, face.w - 16, thumbBottom - thumbTop);
+    if (thumb) card.content.add(thumb);
+
+    const coin = new Phaser.GameObjects.Image(this, 0, priceY, iconKey('coin')).setOrigin(0, 0.5);
+    const text = pixelText(this, 0, priceY + 1, priceLabel(item), {
+      size: TEXT_SIZE.small,
+      color: COLORS.gold,
+      add: false,
+    }).setOrigin(0, 0.5);
+    const startX = -Math.round((coin.width + 4 + text.width) / 2);
+    coin.x = startX;
+    text.x = startX + coin.width + 4;
+    card.content.add([coin, text]);
+
+    if (isOwned(item.id)) this.addCheck(card);
+  }
+
+  // Anteprima: Ayo come è vestito, più l'oggetto scelto.
+  onSelect(entry, byUser) {
+    const look = getEquipped();
+    if (entry) look[entry.slot] = entry.item.id;
+    this.ayo.setEquipped(look);
+    if (entry && byUser) this.ayo.hop();
+  }
+
+  fillDetail(entry) {
+    if (!entry) {
+      this.detailText('Tocca un oggetto', ['per vederlo addosso ad Ayo']);
+      return;
+    }
+
+    const { item } = entry;
+    this.detailText(item.name, [{ icon: 'coin', text: priceLabel(item), color: COLORS.gold }, item.description], {
+      reserve: DETAIL_BUTTON_W,
+    });
+
+    const owned = isOwned(item.id);
+    const hasPrice = Number.isFinite(item.price);
+    const missing = hasPrice ? item.price - getPoints() : 0;
+    const button = this.detailButton({
+      label: owned ? 'Già tuo' : 'Compra',
+      face: COLORS.grass,
+      faceLight: COLORS.grassLight,
+      textColor: COLORS.ink,
+      onClick: () => this.askToBuy(item),
+      onDisabledClick: () => {
+        if (owned) this.toast('Lo trovi nel guardaroba');
+        else if (!hasPrice) this.toast('Prezzo non ancora deciso');
+        else this.toast(`Ti mancano ${missing} punti`);
+      },
+    });
+    button.setEnabled(!owned && hasPrice && missing <= 0);
+  }
+
+  askToBuy(item) {
+    confirmDialog(this, {
+      message: `Comprare ${item.name} per ${item.price} punti?`,
+      confirmLabel: 'Compra',
+      onConfirm: () => this.buy(item),
+    });
+  }
+
+  buy(item) {
+    const result = buyItem(item.id);
+    if (!result.ok) {
+      const reasons = {
+        owned: 'Lo hai già',
+        'no-price': 'Prezzo non ancora deciso',
+        points: 'Punti insufficienti',
+      };
+      this.toast(reasons[result.reason] ?? 'Acquisto non riuscito');
+      return;
+    }
+    // appena comprato, Ayo lo indossa
+    equip(item.slot, item.id);
+    this.pill.setPoints(getPoints());
+    this.ayo.hop();
+    this.refreshCards();
+    this.refreshDetail();
+    this.toast(`${item.name} è tuo!`);
+  }
+}

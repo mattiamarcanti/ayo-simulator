@@ -24,6 +24,18 @@ export const COLORS = {
   cloudShade: '#c8ecf8',
   grass: '#38b764',
   grassLight: '#a7f070',
+  plum: '#5d275d',
+  plumDark: '#4a1f4c',
+  teal: '#257179',
+  tealDark: '#1e5c63',
+};
+
+// Modalità prova: tutti gli oggetti del catalogo risultano già posseduti, così si possono
+// provare nel guardaroba senza comprarli. Questi possessi "di prova" non finiscono nel salvataggio:
+// rimettendo false si torna a quello che il giocatore ha comprato davvero.
+// Da mettere a false prima di regalare il gioco.
+export const TEST_MODE = {
+  ownAllItems: true,
 };
 
 // Ayo: livelli PNG 50×98, tutti allineati.
@@ -34,6 +46,15 @@ export const AYO = {
 };
 
 export const SLOTS = ['shirt', 'pants', 'shoes', 'accessory', 'held'];
+
+// Nome e icona di ogni slot nelle schede di negozio e guardaroba.
+export const SLOT_INFO = {
+  shirt: { label: 'Maglie', icon: 'wardrobe', empty: 'Nessuna maglia' },
+  pants: { label: 'Pantaloni', icon: 'pants', empty: 'Nessun pantalone' },
+  shoes: { label: 'Scarpe', icon: 'shoes', empty: 'Nessuna scarpa' },
+  accessory: { label: 'Accessori', icon: 'glasses', empty: 'Nessun accessorio' },
+  held: { label: 'In mano', icon: 'phone', empty: 'Niente in mano' },
+};
 
 export const BODY_PARTS = {
   head: 'assets/ayo/body/head.png',
