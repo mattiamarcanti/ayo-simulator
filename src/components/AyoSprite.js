@@ -1,11 +1,15 @@
 import { BODY_PARTS, LAYER_ORDER, SLOTS, UPPER_BODY_LAYERS, bodyTextureKey } from '../config.js';
-import { getItem, itemTextureKey } from '../catalog.js';
+import { copyEquipped, getItem, isMultiSlot, itemTextureKey, wornIds, wornItems } from '../catalog.js';
+import { hasArt } from '../textures.js';
 
 const BREATH_MS = 700;
 
-function applyItemTexture(image, item) {
-  image.setTexture(itemTextureKey(item.image));
-  if (item.tint) image.setTint(Phaser.Display.Color.HexStringToColor(item.tint).color);
+// Slot che hanno un livello nel disegno di Ayo (outfit e sfondo no).
+const DRAWN_SLOTS = LAYER_ORDER.filter((layer) => layer.slot).map((layer) => layer.slot);
+
+function applyTexture(image, imagePath, tint) {
+  image.setVisible(true).setTexture(itemTextureKey(imagePath));
+  if (tint) image.setTint(Phaser.Display.Color.HexStringToColor(tint).color);
   else image.clearTint();
   return image;
 }
@@ -14,22 +18,29 @@ function applyItemTexture(image, item) {
 // L'origine del Container è in basso al centro del riquadro 50×98 (sotto i piedi).
 // `scale` deve essere un intero, così i pixel restano nitidi.
 //
-// Di solito un oggetto si disegna sopra il corpo, nel livello del suo slot. Un oggetto con
-// `"replaces": "head"` (es. il passamontagna) prende invece il posto di quel livello del corpo:
-// la testa sparisce e l'oggetto viene disegnato nella sua posizione, sotto i vestiti.
+// Regole di disegno:
+// - un oggetto si disegna sopra il corpo, nel livello del suo slot;
+// - negli slot multipli (accessori) gli oggetti si impilano nell'ordine del catalogo;
+// - un oggetto con `"replaces": "head"` (passamontagna, casco) prende invece il posto della testa;
+// - un outfit con `parts` disegna le sue immagini negli slot che copre (es. shirt e pants),
+//   al posto dei capi scelti lì, che restano memorizzati e tornano quando si toglie l'outfit;
+// - le immagini ancora vuote (oggetto non disegnato) vengono ignorate: la testa non sparisce.
 export class AyoSprite extends Phaser.GameObjects.Container {
   constructor(scene, x, y, equipped = {}, { scale = 4 } = {}) {
     super(scene, x, y);
     this.layers = new Map();
-    this.equipped = Object.fromEntries(SLOTS.map((slot) => [slot, null]));
+    this.equipped = Object.fromEntries(SLOTS.map((slot) => [slot, isMultiSlot(slot) ? [] : null]));
     this.breath = 0;
 
     for (const layer of LAYER_ORDER) {
-      const key = layer.body ? bodyTextureKey(layer.body) : '__DEFAULT';
-      const image = new Phaser.GameObjects.Image(scene, 0, 0, key).setOrigin(0.5, 1);
-      if (layer.slot) image.setVisible(false);
-      this.layers.set(layer.body ?? layer.slot, image);
-      this.add(image);
+      // un livello multiplo è un gruppo di immagini, ricreate a ogni cambio
+      const object = isMultiSlot(layer.slot)
+        ? new Phaser.GameObjects.Container(scene, 0, 0)
+        : new Phaser.GameObjects.Image(scene, 0, 0, layer.body ? bodyTextureKey(layer.body) : '__DEFAULT')
+          .setOrigin(0.5, 1)
+          .setVisible(!layer.slot);
+      this.layers.set(layer.body ?? layer.slot, object);
+      this.add(object);
     }
 
     this.setEquipped(equipped);
@@ -37,56 +48,73 @@ export class AyoSprite extends Phaser.GameObjects.Container {
     scene.add.existing(this);
   }
 
-  // Cambia un solo slot senza ricreare lo sprite. itemId null = slot vuoto.
-  setSlot(slot, itemId) {
-    const image = this.layers.get(slot);
-    if (!image || !SLOTS.includes(slot)) {
-      console.warn(`Slot sconosciuto: ${slot}`);
-      return this;
-    }
-
-    const item = getItem(itemId);
-    const key = item && itemTextureKey(item.image);
-    if (!item || item.slot !== slot || !this.scene.textures.exists(key)) {
-      if (itemId != null) console.warn(`Oggetto "${itemId}" non utilizzabile nello slot ${slot}`);
-      this.equipped[slot] = null;
-      image.setVisible(false);
-      this.applyBody();
-      return this;
-    }
-
-    this.equipped[slot] = item.id;
-    if (BODY_PARTS[item.replaces]) {
-      image.setVisible(false); // disegnato al posto del livello del corpo, vedi applyBody()
-    } else {
-      applyItemTexture(image.setVisible(true), item);
-    }
-    this.applyBody();
+  // Cambia un solo slot senza ricreare lo sprite. null = slot vuoto;
+  // negli slot multipli si passa la lista completa degli id.
+  setSlot(slot, value) {
+    this.storeSlot(slot, value);
+    this.redraw();
     return this;
   }
 
-  // Ogni livello del corpo mostra la sua immagine, oppure quella dell'oggetto indossato che lo sostituisce.
-  applyBody() {
-    for (const part of Object.keys(BODY_PARTS)) {
-      const image = this.layers.get(part);
-      const replacement = Object.values(this.equipped)
-        .map(getItem)
-        .find((item) => item?.replaces === part);
-      if (replacement) {
-        applyItemTexture(image, replacement);
-      } else {
-        image.setTexture(bodyTextureKey(part)).clearTint();
-      }
-    }
-  }
-
   setEquipped(equipped) {
-    for (const slot of SLOTS) this.setSlot(slot, equipped?.[slot] ?? null);
+    for (const slot of SLOTS) this.storeSlot(slot, equipped?.[slot] ?? null);
+    this.redraw();
     return this;
   }
 
   getEquipped() {
-    return { ...this.equipped };
+    return copyEquipped(this.equipped);
+  }
+
+  storeSlot(slot, value) {
+    if (!SLOTS.includes(slot)) {
+      console.warn(`Slot sconosciuto: ${slot}`);
+      return;
+    }
+    const ids = wornIds({ [slot]: value }, slot).filter((id) => {
+      const ok = getItem(id)?.slot === slot;
+      if (!ok) console.warn(`Oggetto "${id}" non utilizzabile nello slot ${slot}`);
+      return ok;
+    });
+    this.equipped[slot] = isMultiSlot(slot) ? ids : ids[0] ?? null;
+  }
+
+  // Aggiorna tutti i livelli in base a this.equipped.
+  redraw() {
+    const outfit = getItem(this.equipped.outfit);
+    const shown = new Map(); // nome del livello -> [{ image, tint }]
+    const show = (name, art) => shown.set(name, [...(shown.get(name) ?? []), art]);
+
+    for (const slot of DRAWN_SLOTS) {
+      const outfitPart = outfit?.parts?.[slot];
+      if (outfitPart) {
+        if (hasArt(this.scene, outfitPart)) show(slot, { image: outfitPart, tint: outfit.tint });
+        continue;
+      }
+      for (const item of wornItems(this.equipped, slot)) {
+        if (!item.image || !hasArt(this.scene, item.image)) continue;
+        show(BODY_PARTS[item.replaces] ? item.replaces : slot, item);
+      }
+    }
+
+    for (const layer of LAYER_ORDER) {
+      const name = layer.body ?? layer.slot;
+      const object = this.layers.get(name);
+      const arts = shown.get(name) ?? [];
+      if (object instanceof Phaser.GameObjects.Container) {
+        object.removeAll(true);
+        for (const art of arts) {
+          const image = new Phaser.GameObjects.Image(this.scene, 0, 0, '__DEFAULT').setOrigin(0.5, 1);
+          object.add(applyTexture(image, art.image, art.tint));
+        }
+      } else if (arts.length) {
+        applyTexture(object, arts[0].image, arts[0].tint);
+      } else if (layer.body) {
+        object.setVisible(true).setTexture(bodyTextureKey(layer.body)).clearTint();
+      } else {
+        object.setVisible(false);
+      }
+    }
   }
 
   // Respiro: la parte alta del corpo scende di 1 pixel a intervalli regolari.

@@ -1,5 +1,7 @@
 import { AYO, COLORS, GAME_TITLE, TEXT_SIZE } from '../config.js';
 import { AyoSprite } from '../components/AyoSprite.js';
+import { createBackground } from '../backgrounds.js';
+import { getItem } from '../catalog.js';
 import { getEquipped, getPoints } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { PointsPill } from '../ui/PointsPill.js';
@@ -28,13 +30,11 @@ export class HomeScene extends Phaser.Scene {
 
   create() {
     this.lastQuote = null;
-    this.clouds = [];
 
     const L = this.computeLayout();
     this.L = L;
 
     this.drawBackground(L);
-    this.createClouds(L);
     this.createAyo(L);
     this.createHeader(L);
     this.createMinigameList(L);
@@ -75,44 +75,11 @@ export class HomeScene extends Phaser.Scene {
     return { W, H, safe, left, right, headerBottom, barTop, listTop, ayoScale, ayoX, ayoY, groundY };
   }
 
+  // Lo sfondo scelto nel guardaroba, tra intestazione e barra in basso.
   drawBackground(L) {
-    const g = this.add.graphics();
-
-    // cielo a fasce
-    const bands = 8;
-    const top = Phaser.Display.Color.ValueToColor(hex(COLORS.skyTop));
-    const bottom = Phaser.Display.Color.ValueToColor(hex(COLORS.skyBottom));
-    for (let i = 0; i < bands; i++) {
-      const c = Phaser.Display.Color.Interpolate.ColorWithColor(top, bottom, bands - 1, i);
-      const y0 = Math.round(L.headerBottom + ((L.groundY - L.headerBottom) * i) / bands);
-      const y1 = Math.round(L.headerBottom + ((L.groundY - L.headerBottom) * (i + 1)) / bands);
-      g.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b));
-      g.fillRect(0, y0, L.W, y1 - y0);
-    }
-
-    // prato con bordo chiaro e una fila di pixel a scacchiera
-    g.fillStyle(hex(COLORS.grass));
-    g.fillRect(0, L.groundY, L.W, L.barTop - L.groundY);
-    g.fillStyle(hex(COLORS.grassLight));
-    g.fillRect(0, L.groundY, L.W, 4);
-    for (let x = 0; x < L.W; x += 8) {
-      g.fillRect(x, L.groundY + 4, 4, 4);
-      g.fillRect(x + 4, L.groundY + 8, 4, 4);
-    }
-  }
-
-  createClouds(L) {
-    const skyTop = L.headerBottom + 12;
-    const skyBottom = L.groundY - 48;
-    if (skyBottom <= skyTop) return;
-
-    for (let i = 0; i < 2; i++) {
-      const cloud = this.add.image(0, 0, iconKey('cloud')).setScale(3 - i);
-      cloud.x = Phaser.Math.Between(0, L.W);
-      cloud.y = Math.round(Phaser.Math.Linear(skyTop, skyBottom, i === 0 ? 0.15 : 0.6));
-      cloud.speed = i === 0 ? 7 : 4; // pixel al secondo
-      this.clouds.push(cloud);
-    }
+    const item = getItem(getEquipped().background);
+    const rect = { x: 0, y: L.headerBottom, w: L.W, h: L.barTop - L.headerBottom };
+    this.background = this.add.existing(createBackground(this, item, rect, L.groundY));
   }
 
   createAyo(L) {
@@ -228,9 +195,6 @@ export class HomeScene extends Phaser.Scene {
   }
 
   update(time, delta) {
-    for (const cloud of this.clouds) {
-      cloud.x += (cloud.speed * delta) / 1000;
-      if (cloud.x - cloud.displayWidth / 2 > this.L.W) cloud.x = -cloud.displayWidth / 2;
-    }
+    this.background.animate(delta);
   }
 }

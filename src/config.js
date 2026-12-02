@@ -45,15 +45,24 @@ export const AYO = {
   maxScale: 6,
 };
 
-export const SLOTS = ['shirt', 'pants', 'shoes', 'accessory', 'held'];
+// Slot che si possono personalizzare, nell'ordine delle schede di negozio e guardaroba.
+// - outfit: un completo che prende il posto di più slot insieme (vedi "parts" in data/items.json)
+// - background: lo sfondo della Home, non fa parte del disegno di Ayo
+export const SLOTS = ['held', 'accessory', 'shirt', 'pants', 'shoes', 'outfit', 'background'];
+
+// Slot che accettano più oggetti insieme: nel salvataggio sono una lista di id (vuota = niente).
+// Due oggetti che sostituiscono lo stesso livello del corpo (es. balaklava e casco) si escludono.
+export const MULTI_SLOTS = ['accessory'];
 
 // Nome e icona di ogni slot nelle schede di negozio e guardaroba.
 export const SLOT_INFO = {
-  shirt: { label: 'Maglie', icon: 'wardrobe', empty: 'Nessuna maglia' },
-  pants: { label: 'Pantaloni', icon: 'pants', empty: 'Nessun pantalone' },
-  shoes: { label: 'Scarpe', icon: 'shoes', empty: 'Nessuna scarpa' },
-  accessory: { label: 'Accessori', icon: 'glasses', empty: 'Nessun accessorio' },
-  held: { label: 'In mano', icon: 'phone', empty: 'Niente in mano' },
+  held: { label: 'OGGETTI', icon: 'phone', empty: 'Niente in mano' },
+  accessory: { label: 'ACCESSORI', icon: 'glasses', empty: 'Nessun accessorio' },
+  shirt: { label: 'SOPRA', icon: 'wardrobe', empty: 'Nessuna maglia' },
+  pants: { label: 'SOTTO', icon: 'pants', empty: 'Nessun pantalone' },
+  shoes: { label: 'SCARPE', icon: 'shoes', empty: 'Nessuna scarpa' },
+  outfit: { label: 'OUTFIT', icon: 'hanger', empty: 'Nessun outfit' },
+  background: { label: 'SFONDO', icon: 'picture', empty: 'Nessuno sfondo' },
 };
 
 export const BODY_PARTS = {

@@ -1,5 +1,6 @@
-import { AYO, COLORS, TEXT_SIZE } from '../config.js';
+import { AYO, COLORS, SLOT_INFO, TEXT_SIZE } from '../config.js';
 import { AyoSprite } from '../components/AyoSprite.js';
+import { createBackground } from '../backgrounds.js';
 import { getEquipped } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { ScrollArea } from '../ui/ScrollArea.js';
@@ -14,6 +15,7 @@ const MARGIN = 16;
 const HEADER_H = 56;
 const DETAIL_H = 64;
 const TAB_H = 48;
+const CAPTION_H = 20; // nome della categoria sotto le schede
 const CARD_H = 84;
 const MIN_CARD_W = 72;
 const GAP = 8;
@@ -26,11 +28,12 @@ export const DETAIL_BUTTON_W = 88;
 //
 // Le sottoclassi definiscono:
 //   title, roomColors { wall, stripe }
-//   getTabs()               -> [{ id, icon?, label? }]
+//   getTabs()               -> [{ id, icon?, label? }] (id = slot; il nome compare sotto le schede)
 //   getEntries(tabId)       -> [{ key, slot, item|null }]
 //   initialSelection(tabId, entries) -> entry | null
 //   buildCard(card, entry)  aggiunge miniatura e segni alla card
 //   onSelect(entry|null, byUser) cosa succede quando si sceglie un oggetto (null = nessuno)
+//   isHighlighted(entry)    (facoltativo) quali card hanno il bordo dorato
 //   fillDetail(panel, entry) riempie il riquadro dei dettagli (vedi detailText / detailButton)
 export class ItemBrowserScene extends Phaser.Scene {
   init(data) {
@@ -42,13 +45,24 @@ export class ItemBrowserScene extends Phaser.Scene {
     this.cards = [];
     this.selected = null;
 
-    this.drawRoom();
+    this.stage = this.add.container(0, 0);
+    this.stageItem = undefined;
+    this.showStage(null);
     this.createAyo();
     this.createHeader();
     this.drawPanel();
     this.scroll = new ScrollArea(this, this.L.gridLeft, this.L.gridTop, this.L.gridW, this.L.gridH);
     this.tabs = this.getTabs();
     this.createTabs();
+    this.caption = pixelText(this, this.L.left, this.L.tabsTop + TAB_H + 6, '', {
+      size: TEXT_SIZE.small,
+      color: COLORS.gold,
+    });
+    this.emptyText = pixelText(this, this.L.W / 2, this.L.gridTop + 32, '', {
+      size: TEXT_SIZE.small,
+      color: COLORS.mist,
+      align: 'center',
+    }).setOrigin(0.5, 0);
     this.detail = this.add.container(0, 0);
 
     const tab = this.tabs.find((t) => t.id === this.restore.tab) ?? this.tabs[0];
@@ -68,7 +82,7 @@ export class ItemBrowserScene extends Phaser.Scene {
     const bottom = H - safe.bottom - 12;
 
     // Ayo prende il fattore intero più grande lasciando almeno due file di oggetti.
-    const fixed = GAP + DETAIL_H + GAP + TAB_H + GAP;
+    const fixed = GAP + DETAIL_H + GAP + TAB_H + CAPTION_H;
     const minGrid = CARD_H * 2 + GAP;
     const stageMax = bottom - headerBottom - fixed - minGrid;
     const ayoScale = Phaser.Math.Clamp(
@@ -82,7 +96,7 @@ export class ItemBrowserScene extends Phaser.Scene {
 
     const detailTop = stageBottom + GAP;
     const tabsTop = detailTop + DETAIL_H + GAP;
-    const gridTop = tabsTop + TAB_H + GAP;
+    const gridTop = tabsTop + TAB_H + CAPTION_H;
 
     // griglia: colonne da almeno MIN_CARD_W, centrata
     const width = right - left;
@@ -99,10 +113,27 @@ export class ItemBrowserScene extends Phaser.Scene {
     };
   }
 
+  // Fondo dietro ad Ayo: la stanza del negozio/guardaroba, oppure lo sfondo `item` in anteprima.
+  showStage(item) {
+    if (this.stageItem === item) return;
+    this.stageItem = item;
+    this.stage.removeAll(true);
+    const { L } = this;
+    if (item) {
+      const rect = { x: 0, y: L.headerBottom, w: L.W, h: L.stageBottom - L.headerBottom };
+      this.stageBackground = createBackground(this, item, rect, L.ayoY - 8 * L.ayoScale);
+      this.stage.add(this.stageBackground);
+    } else {
+      this.stageBackground = null;
+      this.drawRoom();
+    }
+  }
+
   drawRoom() {
     const { L } = this;
     const { wall, stripe } = this.roomColors;
-    const g = this.add.graphics();
+    const g = new Phaser.GameObjects.Graphics(this);
+    this.stage.add(g);
 
     // carta da parati a righe
     g.fillStyle(hex(wall));
@@ -160,14 +191,16 @@ export class ItemBrowserScene extends Phaser.Scene {
   createTabs() {
     const { L } = this;
     const n = this.tabs.length;
-    const tabW = evenDown(Math.min(88, (L.right - L.left - GAP * (n - 1)) / n));
-    const total = n * tabW + GAP * (n - 1);
+    // con tante schede si stringono gli spazi, ma ogni scheda resta toccabile (almeno 44 px)
+    const gap = (L.right - L.left - 44 * n) / (n - 1) >= GAP ? GAP : 4;
+    const tabW = Math.max(44, evenDown(Math.min(88, (L.right - L.left - gap * (n - 1)) / n)));
+    const total = n * tabW + gap * (n - 1);
     const x0 = Math.round((L.W - total) / 2);
     const y = L.tabsTop + TAB_H / 2;
 
     this.tabButtons = new Map();
     this.tabs.forEach((tab, i) => {
-      const button = new PixelButton(this, x0 + tabW / 2 + i * (tabW + GAP), y, {
+      const button = new PixelButton(this, x0 + tabW / 2 + i * (tabW + gap), y, {
         width: tabW,
         height: TAB_H,
         icon: tab.icon ? iconKey(tab.icon) : null,
@@ -182,6 +215,9 @@ export class ItemBrowserScene extends Phaser.Scene {
   selectTab(tabId, selectedKey = this.selected?.key) {
     this.tab = tabId;
     for (const [id, button] of this.tabButtons) button.setHighlighted(id === tabId);
+
+    const tab = this.tabs.find((t) => t.id === tabId);
+    this.caption.setText(tab?.label ?? SLOT_INFO[tabId]?.label ?? '');
 
     const entries = this.getEntries(tabId);
     this.buildGrid(entries);
@@ -210,17 +246,22 @@ export class ItemBrowserScene extends Phaser.Scene {
     });
     const rows = Math.ceil(entries.length / L.cols);
     this.scroll.setContentHeight(rows ? rows * (L.cardH + GAP) - GAP : 0);
+    this.emptyText.setText(entries.length ? '' : 'Ancora niente qui.\nPresto nuovi arrivi!');
   }
 
   selectEntry(entry, byUser) {
     this.selected = entry;
-    for (const card of this.cards) {
-      const active = card.entry === entry;
-      card.setHighlighted(active);
-      if (active) this.scroll.scrollIntoView(card.row * (this.L.cardH + GAP), this.L.cardH);
-    }
+    const card = this.cards.find((c) => c.entry === entry);
+    if (card) this.scroll.scrollIntoView(card.row * (this.L.cardH + GAP), this.L.cardH);
     this.onSelect(entry, byUser);
+    this.updateHighlights();
+    // nella scheda degli sfondi, lo sfondo scelto prende il posto della stanza
+    this.showStage(entry?.slot === 'background' ? entry.item : null);
     this.refreshDetail();
+  }
+
+  update(time, delta) {
+    this.stageBackground?.animate(delta);
   }
 
   // Ricostruisce le card (es. dopo un acquisto) mantenendo selezione e scorrimento.
@@ -231,7 +272,16 @@ export class ItemBrowserScene extends Phaser.Scene {
     this.buildGrid(entries);
     this.scroll.setScroll(scroll);
     this.selected = entries.find((e) => e.key === key) ?? null;
-    for (const card of this.cards) card.setHighlighted(card.entry === this.selected);
+    this.updateHighlights();
+  }
+
+  // Bordo dorato sulle card evidenziate (di base: solo quella scelta).
+  isHighlighted(entry) {
+    return entry === this.selected;
+  }
+
+  updateHighlights() {
+    for (const card of this.cards) card.setHighlighted(this.isHighlighted(card.entry));
   }
 
   refreshDetail() {

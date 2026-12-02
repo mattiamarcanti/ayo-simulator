@@ -1,11 +1,13 @@
 import { COLORS, SLOTS, SLOT_INFO } from '../config.js';
-import { defaultEquipped, getItems } from '../catalog.js';
-import { equip, getEquipped, isOwned } from '../save.js';
+import { canBeEmpty, getItems, isMultiSlot, isWorn, outfitCovering, wornIds } from '../catalog.js';
+import { equip, getEquipped, isOwned, unequip } from '../save.js';
+import { itemHasArt } from '../textures.js';
 import { iconKey } from '../ui/icons.js';
 import { itemThumbnail } from '../ui/thumbnail.js';
 import { ItemBrowserScene } from './ItemBrowserScene.js';
 
-// Guardaroba: oggetti posseduti divisi per slot. Toccandone uno Ayo lo indossa e il cambio si salva subito.
+// Guardaroba: oggetti posseduti divisi per categoria. Toccandone uno Ayo lo indossa e il cambio si salva subito.
+// Negli slot multipli (accessori) un tocco mette o toglie l'oggetto, e se ne possono indossare più insieme.
 export class WardrobeScene extends ItemBrowserScene {
   constructor() {
     super('Wardrobe');
@@ -13,28 +15,36 @@ export class WardrobeScene extends ItemBrowserScene {
     this.roomColors = { wall: COLORS.teal, stripe: COLORS.tealDark };
   }
 
-  // Una scheda per ogni slot che ha almeno un oggetto nel catalogo.
+  // Una scheda per ogni categoria, anche se per ora è vuota.
   getTabs() {
-    const items = getItems();
-    return SLOTS
-      .filter((slot) => items.some((item) => item.slot === slot))
-      .map((slot) => ({ id: slot, icon: SLOT_INFO[slot].icon }));
+    return SLOTS.map((slot) => ({ id: slot, icon: SLOT_INFO[slot].icon, label: SLOT_INFO[slot].label }));
   }
 
   getEntries(slot) {
     const entries = [];
-    // gli slot senza oggetto di default (accessori, in mano) si possono lasciare vuoti
-    if (defaultEquipped()[slot] === null) entries.push({ key: `none:${slot}`, slot, item: null });
+    // gli slot che possono restare vuoti (oggetti, accessori, outfit) hanno la card "niente"
+    if (canBeEmpty(slot)) entries.push({ key: `none:${slot}`, slot, item: null });
     for (const item of getItems()) {
       if (item.slot === slot && isOwned(item.id)) entries.push({ key: item.id, slot, item });
     }
     return entries;
   }
 
-  // Si apre sull'oggetto indossato in quello slot.
+  // Si apre sull'oggetto indossato in quello slot; niente se lo slot è coperto dall'outfit.
   initialSelection(slot, entries) {
-    const worn = getEquipped()[slot];
-    return entries.find((entry) => (entry.item?.id ?? null) === worn) ?? null;
+    const equipped = getEquipped();
+    if (outfitCovering(equipped, slot)) return null;
+    const worn = wornIds(equipped, slot);
+    return entries.find((entry) => (entry.item ? worn.includes(entry.item.id) : !worn.length)) ?? null;
+  }
+
+  // Bordo dorato su tutto ciò che Ayo indossa nello slot (più di una card per gli accessori).
+  isHighlighted(entry) {
+    if (!entry) return false;
+    const equipped = getEquipped();
+    if (outfitCovering(equipped, entry.slot)) return false;
+    if (!entry.item) return wornIds(equipped, entry.slot).length === 0;
+    return isWorn(equipped, entry.slot, entry.item.id);
   }
 
   buildCard(card, entry) {
@@ -45,23 +55,44 @@ export class WardrobeScene extends ItemBrowserScene {
     if (picture) card.content.add(picture);
   }
 
+  // Solo un tocco del giocatore cambia i vestiti (aprire una scheda non deve togliere l'outfit).
   onSelect(entry, byUser) {
-    if (!entry) return;
-    const id = entry.item?.id ?? null;
-    if (!equip(entry.slot, id)) return;
-    this.ayo.setSlot(entry.slot, id);
-    if (byUser) this.ayo.hop();
+    if (!entry || !byUser) return;
+    const { slot, item } = entry;
+    const id = item?.id ?? null;
+    const changed = isMultiSlot(slot) && id !== null && isWorn(getEquipped(), slot, id)
+      ? unequip(slot, id)
+      : equip(slot, id);
+    if (!changed) return;
+    // tolto l'ultimo accessorio: i dettagli passano alla card "nessuno"
+    if (isMultiSlot(slot) && !wornIds(getEquipped(), slot).length) {
+      this.selected = this.cards.find((card) => !card.entry.item)?.entry ?? null;
+    }
+    // un capo può aver tolto l'outfit, e l'outfit cambia più livelli: si ridisegna tutto
+    this.ayo.setEquipped(getEquipped());
+    this.ayo.hop();
   }
 
   fillDetail(entry) {
     if (!entry) {
-      this.detailText('Niente qui', ['Compra qualcosa nel negozio!']);
+      const outfit = outfitCovering(getEquipped(), this.tab);
+      if (outfit) this.detailText(`Outfit ${outfit.name}`, ['Tocca un capo qui sotto', 'per toglierlo']);
+      else this.detailText('Niente qui', ['Compra qualcosa nel negozio!']);
       return;
     }
     const { item, slot } = entry;
+    const multi = isMultiSlot(slot);
+    const worn = this.isHighlighted(entry);
+    const description = item?.description ?? (item && !itemHasArt(this, item) ? 'Disegno in arrivo' : null);
+
+    let status = { icon: 'check', text: slot === 'background' ? 'Nella Home' : 'Indossato', color: COLORS.grassLight };
+    if (multi && !item) status = 'Tolti tutti';
+    else if (multi && !worn) status = 'Tolto: toccalo per rimetterlo';
+    else if (multi) status.text = 'Indossato: tocca per toglierlo';
+
     this.detailText(item?.name ?? SLOT_INFO[slot].empty, [
-      item?.description,
-      { icon: 'check', text: 'Indossato', color: COLORS.grassLight },
+      description ?? (multi ? 'Puoi metterne più di uno' : null),
+      status,
     ]);
   }
 }

@@ -1,14 +1,13 @@
 import { COLORS, SLOTS, SLOT_INFO, TEXT_SIZE } from '../config.js';
-import { getItems } from '../catalog.js';
+import { getItems, wearItem } from '../catalog.js';
 import { buyItem, equip, getEquipped, getPoints, isOwned } from '../save.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { iconKey } from '../ui/icons.js';
 import { pixelText } from '../ui/text.js';
+import { itemHasArt } from '../textures.js';
 import { itemThumbnail } from '../ui/thumbnail.js';
 import { DETAIL_BUTTON_W, ItemBrowserScene } from './ItemBrowserScene.js';
-
-const ALL = 'all';
 
 // Prezzo come testo: "--" finché nel catalogo non c'è un numero.
 const priceLabel = (item) => (Number.isFinite(item.price) ? String(item.price) : '--');
@@ -32,15 +31,14 @@ export class ShopScene extends ItemBrowserScene {
     return getItems().filter((item) => !item.default && !item.hidden);
   }
 
+  // Una scheda per ogni categoria, anche se per ora è vuota.
   getTabs() {
-    const items = this.shopItems();
-    const slots = SLOTS.filter((slot) => items.some((item) => item.slot === slot));
-    return [{ id: ALL, label: 'Tutto' }, ...slots.map((slot) => ({ id: slot, icon: SLOT_INFO[slot].icon }))];
+    return SLOTS.map((slot) => ({ id: slot, icon: SLOT_INFO[slot].icon, label: SLOT_INFO[slot].label }));
   }
 
-  getEntries(tab) {
+  getEntries(slot) {
     return this.shopItems()
-      .filter((item) => tab === ALL || item.slot === tab)
+      .filter((item) => item.slot === slot)
       .map((item) => ({ key: item.id, slot: item.slot, item }));
   }
 
@@ -72,22 +70,23 @@ export class ShopScene extends ItemBrowserScene {
     if (isOwned(item.id)) this.addCheck(card);
   }
 
-  // Anteprima: Ayo come è vestito, più l'oggetto scelto.
+  // Anteprima: Ayo come è vestito, più l'oggetto scelto (gli sfondi si vedono dietro di lui).
   onSelect(entry, byUser) {
-    const look = getEquipped();
-    if (entry) look[entry.slot] = entry.item.id;
+    const look = entry ? wearItem(getEquipped(), entry.slot, entry.item.id) : getEquipped();
     this.ayo.setEquipped(look);
     if (entry && byUser) this.ayo.hop();
   }
 
   fillDetail(entry) {
     if (!entry) {
-      this.detailText('Tocca un oggetto', ['per vederlo addosso ad Ayo']);
+      if (this.cards.length) this.detailText('Tocca un oggetto', ['per vederlo addosso ad Ayo']);
+      else this.detailText(SLOT_INFO[this.tab]?.label ?? 'Negozio', ['Niente in vendita, per ora']);
       return;
     }
 
     const { item } = entry;
-    this.detailText(item.name, [{ icon: 'coin', text: priceLabel(item), color: COLORS.gold }, item.description], {
+    const description = item.description ?? (itemHasArt(this, item) ? null : 'Disegno in arrivo');
+    this.detailText(item.name, [{ icon: 'coin', text: priceLabel(item), color: COLORS.gold }, description], {
       reserve: DETAIL_BUTTON_W,
     });
 

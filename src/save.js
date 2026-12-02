@@ -1,14 +1,25 @@
 // Salvataggio in localStorage. Il catalogo deve essere già caricato prima di loadSave().
 import { SLOTS, TEST_MODE } from './config.js';
-import { defaultEquipped, getItem } from './catalog.js';
+import {
+  canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, takeOffItem, wearItem, wornIds,
+} from './catalog.js';
 
 const STORAGE_KEY = 'ayo-simulator-save';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 // MIGRATIONS[n] trasforma un salvataggio dalla versione n alla n + 1.
 // Quando si aggiunge un campo: SAVE_VERSION + 1 e una voce qui, es.
 //   1: (data) => ({ ...data, nuovoCampo: valoreIniziale }),
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  // v2: gli accessori diventano una lista, per indossarne più di uno
+  1: (data) => {
+    const accessory = data.equipped?.accessory;
+    return {
+      ...data,
+      equipped: { ...data.equipped, accessory: typeof accessory === 'string' ? [accessory] : [] },
+    };
+  },
+};
 
 let state = null;
 
@@ -17,7 +28,7 @@ function initialState() {
   return {
     version: SAVE_VERSION,
     points: 0,
-    owned: Object.values(equipped).filter(Boolean),
+    owned: Object.values(equipped).flat().filter(Boolean),
     equipped,
     records: {},
     settings: { sound: true },
@@ -54,6 +65,15 @@ function sanitize(data) {
     settings: { sound: data.settings?.sound !== false },
   };
   for (const slot of SLOTS) {
+    if (isMultiSlot(slot)) {
+      // si rimettono uno alla volta, così i doppioni e le incompatibilità si risolvono da soli
+      let list = { [slot]: [] };
+      for (const id of wornIds(data.equipped, slot)) {
+        if (canWear(slot, id, clean.owned)) list = wearItem(list, slot, id);
+      }
+      clean.equipped[slot] = list[slot];
+      continue;
+    }
     const id = data.equipped?.[slot] ?? null;
     clean.equipped[slot] = canWear(slot, id, clean.owned) ? id : base.equipped[slot];
   }
@@ -66,7 +86,7 @@ function ownsItem(owned, id) {
 }
 
 function canWear(slot, id, owned) {
-  if (id === null) return defaultEquipped()[slot] === null; // vuoto solo negli slot senza default
+  if (id === null) return canBeEmpty(slot);
   const item = getItem(id);
   return Boolean(item && item.slot === slot && ownsItem(owned, id));
 }
@@ -105,16 +125,29 @@ export function requestPersistentStorage() {
 
 export const getPoints = () => state.points;
 
-export const getEquipped = () => ({ ...state.equipped });
+export const getEquipped = () => copyEquipped(state.equipped);
 
 export const isOwned = (id) => ownsItem(state.owned, id);
 
+// Indossa un oggetto (negli slot multipli si aggiunge agli altri; null svuota lo slot).
+// Un capo scelto in uno slot coperto dall'outfit toglie l'outfit.
 export function equip(slot, id) {
   if (!SLOTS.includes(slot) || !canWear(slot, id, state.owned)) return false;
-  if (state.equipped[slot] === id) return true;
-  state.equipped[slot] = id;
-  writeSave();
+  setEquipped(wearItem(state.equipped, slot, id));
   return true;
+}
+
+// Toglie un oggetto: serve soprattutto negli slot multipli (es. un solo accessorio).
+export function unequip(slot, id) {
+  if (!SLOTS.includes(slot)) return false;
+  setEquipped(takeOffItem(state.equipped, slot, id));
+  return true;
+}
+
+function setEquipped(next) {
+  if (JSON.stringify(next) === JSON.stringify(state.equipped)) return;
+  state.equipped = next;
+  writeSave();
 }
 
 export function addPoints(amount) {

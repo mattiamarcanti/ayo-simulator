@@ -93,7 +93,25 @@ Limitazione nota: il livello `head` contiene solo testa e collo, e `arms` solo g
 
 ## Personalizzazione
 
-Slot modificabili: `shirt`, `pants`, `shoes`, `accessory`, `held`. Uno solo per slot. `accessory` e `held` possono essere vuoti.
+Slot modificabili, che sono anche le categorie (schede) di Negozio e Guardaroba, in quest'ordine:
+
+| Slot | Categoria | Contenuto |
+| --- | --- | --- |
+| `held` | OGGETTI | oggetto in mano (ancora nessuno) |
+| `accessory` | ACCESSORI | Collana Trap, Occhiali veloci, Balaklava e Casco moto (questi due sostituiscono la testa) |
+| `shirt` | SOPRA | Maglietta bianca, Felpa da Maranza, Maglietta Yamal, Addominali Gattouz |
+| `pants` | SOTTO | Cargo neri, Jeans baggy, Gonnellina rosa |
+| `shoes` | SCARPE | Scarpe nere, Jordan 1 |
+| `outfit` | OUTFIT | Pallavolo: copre insieme sopra e sotto |
+| `background` | SFONDO | sfondo della Home: Cielo azzurro |
+
+Uno solo per slot, tranne `accessory`: gli accessori si possono indossare **più di uno insieme** (nel salvataggio sono una lista di id, `MULTI_SLOTS` in `src/config.js`). Due accessori che sostituiscono lo stesso livello del corpo (Balaklava e Casco moto) si escludono a vicenda. Nel guardaroba un tocco mette o toglie l'accessorio, e la card "nessuno" li toglie tutti. `held`, `accessory` e `outfit` possono essere vuoti. Le schede compaiono sempre, anche se la categoria è vuota.
+
+**Outfit**: un oggetto con slot `outfit` e il campo `parts` (`{ "shirt": "...png", "pants": "...png" }`) disegna le sue immagini al posto dei capi di quegli slot, che restano memorizzati. Scegliendo un capo in uno slot coperto (es. una maglietta) l'outfit si toglie e tornano i capi di prima. I pezzi di un outfit non si vendono né si indossano separatamente.
+
+**Sfondi**: oggetti con slot `background`. `"builtin": "sky"` è il cielo disegnato nel codice (`src/backgrounds.js`); per i nuovi sfondi basta un PNG in pixel art in `"image"`, ingrandito per un fattore intero fino a coprire l'area e allineato in basso al centro. Nel guardaroba, la scheda SFONDO mostra l'anteprima dietro ad Ayo.
+
+**Oggetti non ancora disegnati**: un PNG 50×98 completamente trasparente vale come "disegno in arrivo": nella card compare "?", nei dettagli "Disegno in arrivo", e su Ayo non viene disegnato (un casco vuoto non nasconde la testa). Per completarli basta sovrascrivere il file.
 
 Catalogo in `data/items.json`. Aggiungere un oggetto non deve richiedere modifiche al codice:
 
@@ -124,7 +142,7 @@ Campi opzionali previsti: `tint` (colorazione via `setTint()`, funziona bene sui
 
 **Modalità prova**: con `TEST_MODE.ownAllItems = true` in `src/config.js` tutti gli oggetti risultano posseduti (senza finire nel salvataggio), così si provano nel guardaroba. Va messa a `false` prima di regalare il gioco.
 
-Inserire nel catalogo 4-5 varianti colore della maglietta via tint, così negozio e guardaroba si possono provare da subito.
+Le varianti colore via `tint` restano possibili, ma il catalogo ora contiene solo i capi disegnati dall'autore.
 
 **Componente `AyoSprite`**: un unico Container Phaser che riceve lo stato "indossati" e impila i livelli nell'ordine indicato. Va usato ovunque compaia Ayo (home, guardaroba, negozio, minigiochi), così è sempre vestito come scelto dal giocatore. Deve avere un metodo per aggiornare un singolo slot senza ricrearlo.
 
@@ -136,15 +154,17 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "points": 0,
   "owned": ["shirt_white", "pants_cargo_black", "shoes_black"],
   "equipped": {
     "shirt": "shirt_white",
     "pants": "pants_cargo_black",
     "shoes": "shoes_black",
-    "accessory": null,
-    "held": null
+    "accessory": [],
+    "held": null,
+    "outfit": null,
+    "background": "background_sky"
   },
   "records": {},
   "settings": { "sound": true }

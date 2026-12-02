@@ -1,5 +1,5 @@
 import { BODY_PARTS, COLORS, GAME_TITLE, TEXT_SIZE, bodyTextureKey } from '../config.js';
-import { initCatalog, itemTextureKey } from '../catalog.js';
+import { imagePathsOf, initCatalog, itemTextureKey } from '../catalog.js';
 import { loadSave, requestPersistentStorage } from '../save.js';
 import { registerIcons } from '../ui/icons.js';
 import { pixelText } from '../ui/text.js';
@@ -25,7 +25,7 @@ export class BootScene extends Phaser.Scene {
 
     // Le immagini degli oggetti si conoscono solo dopo aver letto il catalogo.
     this.load.on('filecomplete-json-items', (key, type, data) => {
-      const images = new Set((Array.isArray(data) ? data : []).map((item) => item?.image).filter(Boolean));
+      const images = new Set((Array.isArray(data) ? data : []).flatMap(imagePathsOf));
       for (const image of images) this.load.image(itemTextureKey(image), image);
     });
   }

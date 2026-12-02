@@ -1,5 +1,5 @@
 // Catalogo degli oggetti, letto da data/items.json durante il Boot.
-import { SLOTS } from './config.js';
+import { MULTI_SLOTS, SLOTS } from './config.js';
 
 const items = [];
 const byId = new Map();
@@ -7,6 +7,23 @@ const byId = new Map();
 // Più oggetti possono condividere la stessa immagine (es. varianti colore via tint):
 // la texture è identificata dal percorso dell'immagine.
 export const itemTextureKey = (imagePath) => `item:${imagePath}`;
+
+// Tutte le immagini di un oggetto: `image` e, per gli outfit, quelle in `parts`.
+// Funziona anche sui dati grezzi del JSON (serve al Boot prima di initCatalog).
+export function imagePathsOf(item) {
+  const paths = [];
+  if (typeof item?.image === 'string') paths.push(item.image);
+  if (item?.parts && typeof item.parts === 'object') {
+    for (const path of Object.values(item.parts)) if (typeof path === 'string') paths.push(path);
+  }
+  return paths;
+}
+
+// Un oggetto si disegna con un'immagine (`image`), con più immagini (`parts`, gli outfit)
+// oppure con uno sfondo disegnato nel codice (`builtin`, es. "sky").
+function hasLook(item) {
+  return imagePathsOf(item).length > 0 || typeof item.builtin === 'string';
+}
 
 export function initCatalog(list) {
   items.length = 0;
@@ -18,10 +35,10 @@ export function initCatalog(list) {
   for (const item of list) {
     const valid = item
       && typeof item.id === 'string'
-      && typeof item.image === 'string'
-      && SLOTS.includes(item.slot);
+      && SLOTS.includes(item.slot)
+      && hasLook(item);
     if (!valid) {
-      console.warn('Oggetto ignorato, mancano id, slot o image:', item);
+      console.warn('Oggetto ignorato, mancano id, slot o immagine:', item);
       continue;
     }
     if (byId.has(item.id)) {
@@ -37,11 +54,74 @@ export const getItem = (id) => (id == null ? null : byId.get(id) ?? null);
 
 export const getItems = () => items.slice();
 
+export const isMultiSlot = (slot) => MULTI_SLOTS.includes(slot);
+
 // Per ogni slot il primo oggetto marcato "default", altrimenti null.
+// Negli slot multipli: la lista degli oggetti "default" (di solito vuota).
 export function defaultEquipped() {
-  const equipped = Object.fromEntries(SLOTS.map((slot) => [slot, null]));
+  const equipped = Object.fromEntries(SLOTS.map((slot) => [slot, isMultiSlot(slot) ? [] : null]));
   for (const item of items) {
-    if (item.default && equipped[item.slot] === null) equipped[item.slot] = item.id;
+    if (!item.default) continue;
+    if (isMultiSlot(item.slot)) equipped[item.slot].push(item.id);
+    else if (equipped[item.slot] === null) equipped[item.slot] = item.id;
   }
   return equipped;
+}
+
+// Slot che si possono lasciare vuoti: i multipli e quelli senza oggetto di default.
+export const canBeEmpty = (slot) => isMultiSlot(slot) || defaultEquipped()[slot] === null;
+
+// Id indossati in uno slot, sempre come lista (anche per gli slot singoli).
+export function wornIds(equipped, slot) {
+  const value = equipped?.[slot];
+  if (Array.isArray(value)) return value.filter((id) => typeof id === 'string');
+  return typeof value === 'string' ? [value] : [];
+}
+
+export const isWorn = (equipped, slot, id) => wornIds(equipped, slot).includes(id);
+
+// Oggetti indossati in uno slot, nell'ordine del catalogo (= ordine di disegno negli slot multipli).
+export function wornItems(equipped, slot) {
+  const ids = wornIds(equipped, slot);
+  return items.filter((item) => item.slot === slot && ids.includes(item.id));
+}
+
+// Copia di uno stato "indossati" (le liste degli slot multipli non vengono condivise).
+export const copyEquipped = (equipped) => Object.fromEntries(
+  Object.entries(equipped).map(([slot, value]) => [slot, Array.isArray(value) ? [...value] : value]),
+);
+
+// L'outfit indossato, se copre `slot` (es. la divisa da pallavolo copre shirt e pants).
+export function outfitCovering(equipped, slot) {
+  const outfit = getItem(equipped?.outfit);
+  return outfit?.parts?.[slot] ? outfit : null;
+}
+
+// Nuovo stato "indossati" dopo aver messo `id` nello slot (null = svuota lo slot).
+// - Negli slot multipli l'oggetto si aggiunge agli altri, togliendo solo quelli che
+//   sostituiscono lo stesso livello del corpo (balaklava e casco non stanno insieme).
+// - Scegliere un capo in uno slot coperto dall'outfit toglie l'outfit:
+//   gli altri slot tornano a mostrare i capi scelti prima.
+export function wearItem(equipped, slot, id) {
+  const next = copyEquipped(equipped);
+  if (isMultiSlot(slot)) {
+    const item = getItem(id);
+    next[slot] = id === null ? [] : [
+      ...wornIds(equipped, slot).filter((other) => other !== id
+        && !(item?.replaces && getItem(other)?.replaces === item.replaces)),
+      id,
+    ];
+  } else {
+    next[slot] = id;
+  }
+  if (slot !== 'outfit' && id !== null && outfitCovering(equipped, slot)) next.outfit = null;
+  return next;
+}
+
+// Nuovo stato dopo aver tolto `id` (solo se lo slot può restare senza quell'oggetto).
+export function takeOffItem(equipped, slot, id) {
+  const next = copyEquipped(equipped);
+  if (isMultiSlot(slot)) next[slot] = wornIds(equipped, slot).filter((other) => other !== id);
+  else if (next[slot] === id && canBeEmpty(slot)) next[slot] = null;
+  return next;
 }
