@@ -1,0 +1,664 @@
+// Sprite di Super Ayo World, disegnati nel codice alla stessa scala dei pixel di Ayo (1×).
+// Le texture si creano una volta sola e restano per tutta la sessione.
+import { makeFromRows, makeSheet } from './pixel.js';
+
+const OUT = '#1b1326'; // contorno scuro comune
+
+// Tavole su cui viaggia Ayo. deckTop = riga della texture su cui poggiano i piedi.
+export const BOARDS = {
+  skate: { key: 'saw:board:skate', deckTop: 4 },
+  jet: { key: 'saw:board:jet', deckTop: 3 },
+  sand: { key: 'saw:board:sand', deckTop: 4 },
+  surf: { key: 'saw:board:surf', deckTop: 4 },
+  snow: { key: 'saw:board:snow', deckTop: 4 },
+  cloud: { key: 'saw:board:cloud', deckTop: 7 },
+};
+
+// Indici dei fotogrammi in 'saw:powerups'. 'ghost' non si raccoglie: è l'icona di Ayo colpito.
+export const POWERUPS = ['giant', 'tiny', 'star', 'magnet', 'cloud', 'heart', 'flip', 'ghost'];
+
+export function createCommonTextures(scene) {
+  drawCoins(scene);
+  drawHearts(scene);
+  drawBlocks(scene);
+  drawPowerups(scene);
+  drawEffects(scene);
+  drawBoards(scene);
+  drawPortal(scene);
+  drawSign(scene);
+  drawIcons(scene);
+  drawBooster(scene);
+  drawLaneProps(scene);
+}
+
+// Pedana che fa partire il tratto in volo.
+function drawBooster(scene) {
+  makeSheet(scene, 'saw:booster', 56, 14, 2, (p, i) => {
+    p.rect(0, 6, 56, 8, '#2b2b36').rect(0, 6, 56, 1, '#5a5f6e');
+    for (let k = 0; k < 4; k++) {
+      const x = 6 + k * 12;
+      const c = (k + i) % 2 ? '#ffd23f' : '#ff9a3c';
+      p.poly([[x, 12], [x + 5, 7], [x + 10, 12]], c);
+    }
+    p.rect(0, 2, 4, 4, i ? '#4ef0ff' : '#ff4fa0').rect(52, 2, 4, 4, i ? '#ff4fa0' : '#4ef0ff');
+  }, { outline: OUT });
+}
+
+// Pini e bandierine per la discesa a corsie.
+function drawLaneProps(scene) {
+  makeSheet(scene, 'saw:pine', 40, 64, 1, (p) => {
+    p.rect(18, 54, 4, 10, '#5a3a22');
+    for (let k = 0; k < 3; k++) {
+      const top = 2 + k * 15;
+      const half = 9 + k * 5;
+      p.poly([[20, top], [20 - half, top + 24], [20 + half, top + 24]], k % 2 ? '#2a5a48' : '#1f4a3a');
+      p.rect(20 - half + 3, top + 23, half * 2 - 6, 2, '#f4f8ff');
+    }
+    p.rect(17, 2, 6, 3, '#ffffff');
+  }, { outline: OUT });
+
+  makeSheet(scene, 'saw:flag', 16, 40, 2, (p, i) => {
+    p.rect(2, 2, 2, 38, '#3a3a48');
+    p.poly([[4, 3], [15, 8], [4, 14]], i ? '#2f6fd6' : '#e53b3b');
+    p.rect(4, 4, 3, 2, i ? '#7fb0ff' : '#ff8a8a');
+  }, { outline: OUT });
+}
+
+// Cartello di legno con la freccia (cambio di zona dentro la stessa location).
+function drawSign(scene) {
+  makeSheet(scene, 'saw:sign', 44, 52, 1, (p) => {
+    p.rect(20, 20, 4, 32, '#6a4a2c').rect(20, 20, 1, 32, '#8a6440');
+    p.rect(2, 4, 40, 18, '#b07a4a').rect(2, 4, 40, 2, '#d09a68').rect(2, 20, 40, 2, '#8a5a34');
+    p.rect(9, 12, 18, 2, '#f4f1ea').poly([[26, 7.5], [34, 13], [26, 18.5]], '#f4f1ea');
+  }, { outline: OUT });
+}
+
+// ---------------------------------------------------------------- monete, cuori, blocchi
+
+function drawCoins(scene) {
+  makeSheet(scene, 'saw:coin', 14, 14, 4, (p, i) => {
+    const rx = [5, 3, 1, 3][i];
+    p.ellipse(7, 7, rx, 5, '#f7b733');
+    if (rx > 1) p.ellipse(7, 7, rx - 1, 4, '#ffd45c');
+    if (rx > 2) {
+      p.rect(7 - Math.floor(rx / 2), 4, 1, 6, '#fff1a8');
+      p.rect(7 + rx - 1, 4, 1, 6, '#e08a1e');
+    }
+  }, { outline: '#6b3a12' });
+}
+
+function drawHearts(scene) {
+  makeSheet(scene, 'saw:heart', 13, 12, 2, (p, i) => {
+    const c = i === 0 ? '#ff3d5a' : '#3a3550';
+    p.circle(4, 4, 3, c).circle(8, 4, 3, c).poly([[1, 5], [12, 5], [6.5, 11]], c);
+    if (i === 0) p.rect(3, 3, 2, 2, '#ffb3c0').px(3, 5, '#ffb3c0');
+  }, { outline: OUT });
+}
+
+const QMARK = ['.###.', '#...#', '....#', '..##.', '..#..', '.....', '..#..'];
+
+function drawBlocks(scene) {
+  makeSheet(scene, 'saw:qblock', 22, 22, 2, (p, i) => {
+    const [face, light, dark] = i === 0 ? ['#f2a516', '#ffd35c', '#b8650c'] : ['#8a5a3c', '#a8774f', '#5e3a24'];
+    p.rect(1, 1, 20, 20, face);
+    p.rect(1, 1, 20, 2, light).rect(1, 1, 2, 20, light);
+    p.rect(1, 19, 20, 2, dark).rect(19, 1, 2, 20, dark);
+    for (const [x, y] of [[3, 3], [17, 3], [3, 17], [17, 17]]) p.rect(x, y, 2, 2, dark);
+    if (i === 0) {
+      QMARK.forEach((row, y) => [...row].forEach((ch, x) => {
+        if (ch === '#') p.rect(9 + x, 7 + y + 1, 1, 1, dark).rect(8 + x, 7 + y, 1, 1, '#fff6d8');
+      }));
+    }
+  }, { outline: '#3a1d0e' });
+
+  makeSheet(scene, 'saw:spring', 24, 20, 2, (p, i) => {
+    const top = i === 0 ? 3 : 10;
+    p.rect(1, 16, 22, 3, '#5a6170').rect(1, 16, 22, 1, '#8a93a3');
+    const coilTop = top + 3;
+    const turns = 4;
+    const step = (16 - coilTop) / turns;
+    for (let k = 0; k < turns; k++) {
+      const y = coilTop + k * step;
+      p.line(5, y, 19, y + step / 2, '#e03c3c').line(19, y + step / 2, 5, y + step, '#e03c3c');
+    }
+    p.rect(2, top, 20, 3, '#d9dee6').rect(2, top, 20, 1, '#ffffff');
+  }, { outline: OUT });
+}
+
+function drawPowerups(scene) {
+  makeSheet(scene, 'saw:powerups', 20, 20, POWERUPS.length, (p, i) => {
+    const kind = POWERUPS[i];
+    if (kind === 'giant') {
+      // lattina "GIGA": rossa con fascia gialla e fulmine
+      p.rect(6, 3, 9, 15, '#e53b3b').rect(6, 3, 2, 15, '#ff7070');
+      p.rect(6, 2, 9, 2, '#c9ced6').rect(6, 17, 9, 1, '#9aa1ad');
+      p.rect(6, 7, 9, 5, '#ffd23f');
+      p.px(11, 7, '#e53b3b').px(10, 8, '#e53b3b').rect(9, 9, 3, 1, '#e53b3b').px(10, 10, '#e53b3b').px(9, 11, '#e53b3b');
+    } else if (kind === 'tiny') {
+      // pozione azzurra
+      p.rect(8, 2, 4, 2, '#9c6b3c');
+      p.rect(8, 4, 4, 4, '#cfeeff');
+      p.circle(10, 12, 6, '#cfeeff');
+      p.circle(10, 13, 5, '#4aa8ff').rect(5, 10, 11, 2, '#7cc4ff');
+      p.rect(7, 9, 1, 2, '#ffffff').px(8, 8, '#ffffff');
+    } else if (kind === 'star') {
+      const pts = [];
+      for (let k = 0; k < 10; k++) {
+        const r = k % 2 === 0 ? 9 : 4;
+        const a = -Math.PI / 2 + (k * Math.PI) / 5;
+        pts.push([10 + r * Math.cos(a), 10.5 + r * Math.sin(a)]);
+      }
+      p.poly(pts, '#ffe14d');
+      p.poly(pts.map(([x, y]) => [10 + (x - 10) * 0.55, 10.5 + (y - 10.5) * 0.55]), '#fff6b0');
+      p.rect(8, 9, 1, 2, OUT).rect(11, 9, 1, 2, OUT);
+    } else if (kind === 'magnet') {
+      p.rect(3, 4, 5, 10, '#e53b3b').rect(12, 4, 5, 10, '#e53b3b').rect(3, 12, 14, 5, '#e53b3b');
+      p.rect(4, 12, 12, 1, '#ff7070').rect(3, 4, 1, 12, '#ff7070');
+      p.rect(3, 2, 5, 3, '#e6edf5').rect(12, 2, 5, 3, '#e6edf5');
+    } else if (kind === 'cloud') {
+      p.circle(6, 11, 4, '#ffffff').circle(11, 9, 5, '#ffffff').circle(15, 12, 3, '#ffffff');
+      p.rect(4, 12, 13, 4, '#ffffff').rect(4, 14, 13, 2, '#cfe3f5');
+      p.px(9, 10, OUT).px(13, 10, OUT).rect(10, 12, 3, 1, '#ff8fb0');
+    } else if (kind === 'heart') {
+      p.circle(6, 7, 4, '#ff3d5a').circle(13, 7, 4, '#ff3d5a').poly([[2, 8], [18, 8], [10, 17]], '#ff3d5a');
+      p.rect(4, 5, 2, 2, '#ffc0cc').rect(10, 11, 1, 3, '#ffffff').rect(9, 12, 3, 1, '#ffffff');
+    } else if (kind === 'flip') {
+      // due frecce che girano: il mondo si capovolge
+      for (let dy = -8; dy <= 8; dy++) {
+        for (let dx = -8; dx <= 8; dx++) {
+          const d = Math.hypot(dx, dy);
+          if (d < 5 || d > 8.4 || Math.abs(dy) < 2) continue;
+          p.px(10 + dx, 10 + dy, dy < 0 ? '#c34dff' : '#5ee87a');
+        }
+      }
+      p.poly([[13, 9], [20, 9], [16.5, 13.5]], '#c34dff');
+      p.poly([[0, 11], [7, 11], [3.5, 6.5]], '#5ee87a');
+    } else {
+      // cuore incrinato: Ayo è stato colpito e lampeggia
+      p.circle(6, 7, 4, '#ff8fa3').circle(13, 7, 4, '#ff8fa3').poly([[2, 8], [18, 8], [10, 17]], '#ff8fa3');
+      p.rect(4, 5, 2, 2, '#ffd6de');
+      p.line(10, 4, 8, 8, OUT).line(8, 8, 11, 11, OUT).line(11, 11, 9, 15, OUT);
+    }
+  }, { outline: OUT });
+}
+
+function drawEffects(scene) {
+  makeSheet(scene, 'saw:dot', 2, 2, 1, (p) => p.rect(0, 0, 2, 2, '#ffffff'));
+  makeSheet(scene, 'saw:dot3', 3, 3, 1, (p) => p.rect(0, 0, 3, 3, '#ffffff'));
+  makeSheet(scene, 'saw:streak', 1, 6, 1, (p) => p.rect(0, 0, 1, 6, '#ffffff'));
+  makeSheet(scene, 'saw:spark', 7, 7, 1, (p) => {
+    p.rect(3, 0, 1, 7, '#ffffff').rect(0, 3, 7, 1, '#ffffff').rect(2, 2, 3, 3, '#ffffff');
+  });
+  // alone di luce a fasce (pixel art, niente sfumature morbide)
+  makeSheet(scene, 'saw:glow', 33, 33, 1, (p) => {
+    p.circle(16, 16, 16, 'rgba(255,255,255,0.10)');
+    p.circle(16, 16, 12, 'rgba(255,255,255,0.12)');
+    p.circle(16, 16, 8, 'rgba(255,255,255,0.18)');
+    p.circle(16, 16, 4, 'rgba(255,255,255,0.25)');
+  });
+  makeSheet(scene, 'saw:explosion', 52, 52, 6, (p, i) => {
+    const c = 26;
+    if (i === 0) {
+      p.circle(c, c, 8, '#fff3b0').circle(c, c, 5, '#ffffff');
+    } else if (i === 1) {
+      p.circle(c, c, 15, '#ffb03b').circle(c, c, 11, '#fff3b0').circle(c, c, 6, '#ffffff');
+    } else if (i === 2) {
+      p.circle(c, c, 20, '#ef5a2a').circle(c, c, 16, '#ffb03b').circle(c, c, 10, '#fff3b0');
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        p.circle(Math.round(c + Math.cos(a) * 19), Math.round(c + Math.sin(a) * 19), 4, '#ffb03b');
+      }
+    } else if (i === 3) {
+      p.circle(c, c, 23, '#b8322a').circle(c, c, 19, '#ef5a2a').circle(c - 3, c - 3, 12, '#ffb03b');
+      p.dither(c - 23, c - 23, 46, 46, 'rgba(0,0,0,0)');
+    } else if (i === 4) {
+      p.circle(c, c, 23, '#4a3a4e').circle(c - 4, c - 2, 14, '#6e5468').circle(c + 4, c + 3, 8, '#b8322a');
+    } else {
+      for (const [x, y, r] of [[c - 10, c - 6, 9], [c + 8, c - 8, 8], [c + 2, c + 9, 10], [c - 12, c + 8, 6]]) {
+        p.circle(x, y, r, '#3d3346');
+      }
+      p.dither(0, 0, 52, 52, 'rgba(0,0,0,0)');
+    }
+  });
+}
+
+// ---------------------------------------------------------------- tavole
+
+function drawBoards(scene) {
+  makeSheet(scene, BOARDS.skate.key, 46, 14, 1, (p) => {
+    p.rect(4, 4, 38, 3, '#2b2b36').rect(1, 2, 4, 3, '#2b2b36').rect(41, 2, 4, 3, '#2b2b36');
+    p.rect(4, 7, 38, 1, '#e0893e').rect(1, 5, 3, 1, '#e0893e').rect(42, 5, 3, 1, '#e0893e');
+    p.rect(8, 4, 6, 1, '#ff4fa0').rect(30, 4, 6, 1, '#4ef0ff');
+    p.rect(9, 8, 6, 2, '#9aa3ad').rect(31, 8, 6, 2, '#9aa3ad');
+    p.circle(11, 11, 2, '#f3e6c4').circle(35, 11, 2, '#f3e6c4');
+    p.px(11, 11, '#b8a27a').px(35, 11, '#b8a27a');
+  }, { outline: OUT });
+
+  makeSheet(scene, BOARDS.jet.key, 48, 14, 1, (p) => {
+    p.rect(5, 3, 40, 4, '#d7dee8').rect(44, 4, 2, 2, '#d7dee8').rect(5, 3, 40, 1, '#ffffff');
+    p.rect(7, 5, 34, 1, '#3ee0ff');
+    p.rect(8, 7, 32, 2, '#2a3550').rect(10, 9, 28, 1, '#3ee0ff');
+    p.rect(1, 3, 5, 5, '#5a6478').rect(0, 4, 2, 3, '#ff9a3c');
+  }, { outline: OUT });
+
+  makeSheet(scene, BOARDS.sand.key, 46, 12, 1, (p) => {
+    p.rect(4, 4, 38, 4, '#c98a4b').rect(2, 3, 3, 3, '#c98a4b').rect(41, 3, 3, 3, '#c98a4b');
+    p.rect(4, 4, 38, 1, '#e8aa6a');
+    for (let x = 7; x < 40; x += 6) p.rect(x, 6, 3, 1, '#a86a35');
+    p.rect(14, 3, 5, 1, '#3a3a48').rect(27, 3, 5, 1, '#3a3a48');
+  }, { outline: OUT });
+
+  makeSheet(scene, BOARDS.surf.key, 58, 12, 1, (p) => {
+    p.poly([[2, 6], [9, 3], [44, 3], [56, 6], [44, 9], [9, 9]], '#f4f1e8');
+    p.rect(8, 4, 38, 1, '#ffffff');
+    p.rect(7, 6, 42, 1, '#e04848').rect(10, 7, 34, 1, '#2f8fd8');
+    p.poly([[10, 9], [15, 9], [11, 12]], '#2b6cb0');
+  }, { outline: OUT });
+
+  makeSheet(scene, BOARDS.snow.key, 48, 12, 1, (p) => {
+    p.rect(4, 4, 40, 4, '#5ad1ff').rect(1, 3, 4, 3, '#5ad1ff').rect(43, 3, 4, 3, '#5ad1ff');
+    p.rect(4, 7, 40, 1, '#2f7fc0');
+    for (let x = 8; x < 40; x += 5) p.rect(x, 5, 2, 1, '#ff5fa2');
+    p.rect(14, 2, 6, 2, '#1d1d26').rect(28, 2, 6, 2, '#1d1d26');
+  }, { outline: OUT });
+
+  makeSheet(scene, BOARDS.cloud.key, 62, 28, 1, (p) => {
+    p.circle(14, 16, 9, '#ffffff').circle(28, 12, 11, '#ffffff').circle(43, 14, 10, '#ffffff').circle(52, 18, 7, '#ffffff');
+    p.rect(8, 16, 48, 8, '#ffffff');
+    p.rect(8, 21, 48, 3, '#d6e6f7').circle(20, 9, 3, '#ffffff');
+    p.rect(24, 5, 6, 2, '#f0f8ff');
+  }, { outline: '#7f93b8' });
+}
+
+function drawPortal(scene) {
+  const rings = ['#7b2cff', '#c34dff', '#ff6bd6', '#4ee8ff'];
+  makeSheet(scene, 'saw:portal', 60, 92, 4, (p, i) => {
+    p.ellipse(30, 46, 27, 44, '#2b1250');
+    for (let k = 0; k < 7; k++) {
+      p.ellipse(30, 46, Math.max(2, 25 - k * 3.4), Math.max(4, 42 - k * 6), rings[(k + i) % rings.length]);
+    }
+    p.ellipse(30, 46, 3, 7, '#ffffff');
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + i * 0.5;
+      p.rect(Math.round(30 + Math.cos(a) * 26), Math.round(46 + Math.sin(a) * 43), 2, 2, '#ffffff');
+    }
+  }, { outline: '#120626' });
+}
+
+function drawIcons(scene) {
+  makeFromRows(scene, 'saw:pause', [
+    '11..11',
+    '11..11',
+    '11..11',
+    '11..11',
+    '11..11',
+    '11..11',
+    '11..11',
+    '11..11',
+  ], { 1: '#f4f4f4' });
+
+  // icona della card nella Home: cielo, prato, moneta e skate
+  makeSheet(scene, 'saw:icon', 36, 36, 1, (p) => {
+    p.rect(0, 0, 36, 24, '#3b7fd9').rect(0, 12, 36, 12, '#5ea8ef');
+    p.circle(8, 6, 3, '#ffffff').circle(12, 6, 2, '#ffffff').rect(6, 7, 9, 2, '#ffffff');
+    p.rect(0, 24, 36, 12, '#38b764').rect(0, 24, 36, 2, '#a7f070');
+    p.ellipse(26, 11, 4, 5, '#f7b733').ellipse(26, 11, 3, 4, '#ffd45c').rect(25, 8, 1, 6, '#fff1a8');
+    p.rect(6, 19, 18, 2, '#2b2b36').rect(5, 18, 2, 2, '#2b2b36').rect(23, 18, 2, 2, '#2b2b36');
+    p.rect(9, 21, 1, 1, '#9aa3ad').circle(10, 22, 1, '#f3e6c4').circle(20, 22, 1, '#f3e6c4');
+  });
+}
+
+// ---------------------------------------------------------------- nemici delle zone
+
+// Disegni per ogni zona. Ogni voce: [larghezza, altezza, fotogrammi, draw(p, i), opzioni?].
+// Tutti i nemici guardano a sinistra (verso Ayo che arriva).
+const ZONE_ART = {
+  pescarola: {
+    walker: [30, 16, 2, (p, i) => { // topo
+      p.ellipse(16, 10, 9, 4, '#8a6650').ellipse(16, 12, 6, 2, '#b08a6e');
+      p.circle(7, 9, 4, '#8a6650').px(3, 10, '#ff9ab4').px(2, 10, '#ff9ab4');
+      p.circle(9, 5, 2, '#b08a6e').px(9, 5, '#ff9ab4').px(6, 8, '#ff3b3b');
+      const w = i ? 1 : -1;
+      p.line(25, 10, 28, 7 + w, '#c98a9a').line(28, 7 + w, 29, 4, '#c98a9a');
+      const lx = i ? [11, 19] : [13, 21];
+      p.rect(lx[0], 13, 2, 2, '#5c4234').rect(lx[1], 13, 2, 2, '#5c4234');
+    }],
+    flyer: [26, 20, 2, (p, i) => { // corvo (contorno chiaro: il cielo è scuro)
+      p.ellipse(13, 11, 6, 4, '#3a3650').circle(7, 8, 3, '#3a3650');
+      p.poly([[4, 7], [0, 9], [4, 10]], '#f2b23a').px(6, 7, '#ff4040');
+      p.poly([[18, 11], [25, 8], [25, 13]], '#3a3650');
+      if (i === 0) p.poly([[10, 9], [17, 1], [20, 9]], '#6a6490');
+      else p.poly([[10, 12], [18, 19], [21, 12]], '#6a6490');
+    }, { outline: '#b9b2e0' }],
+    shooter: [34, 18, 2, (p, i) => { // drone con laser
+      p.rect(10, 7, 14, 7, '#5a6274').rect(10, 7, 14, 1, '#8a93a6');
+      p.rect(3, 5, 28, 2, '#3a404c').rect(5, 3, 2, 3, '#3a404c').rect(27, 3, 2, 3, '#3a404c');
+      p.rect(i ? 2 : 0, 2, i ? 5 : 9, 1, '#c8d0dc').rect(i ? 27 : 25, 2, i ? 5 : 9, 1, '#c8d0dc');
+      p.circle(12, 11, 2, '#ff3048').px(11, 10, '#ffd0d6');
+      p.px(20, 8, i ? '#3a404c' : '#ff3048');
+      p.rect(15, 14, 4, 2, '#3a404c');
+    }],
+    obstacle: [24, 28, 2, (p, i) => {
+      if (i === 0) { // bidone
+        p.rect(3, 7, 18, 20, '#3f6b4a');
+        for (let x = 5; x < 20; x += 4) p.rect(x, 9, 1, 16, '#2f5238');
+        p.rect(2, 4, 20, 4, '#4e8059').rect(2, 4, 20, 1, '#6ea879').rect(9, 2, 6, 2, '#2f5238');
+        p.rect(4, 7, 2, 20, '#5a8a66');
+      } else { // cono
+        p.poly([[12, 3], [5, 23], [19, 23]], '#ff7a1c');
+        p.rect(8, 10, 8, 3, '#f4f4f4').rect(7, 17, 10, 3, '#f4f4f4');
+        p.rect(2, 23, 20, 4, '#ff7a1c').rect(2, 23, 20, 1, '#ffa05c');
+      }
+    }],
+    explosive: [20, 26, 1, (p) => { // tanica di benzina
+      p.rect(2, 3, 16, 21, '#d43a3a').rect(2, 3, 3, 21, '#ff6b6b');
+      p.rect(2, 7, 16, 1, '#8f1f24').rect(2, 19, 16, 1, '#8f1f24');
+      p.poly([[10, 10], [6, 17], [14, 17]], '#ffd23f').rect(10, 12, 1, 3, OUT).px(10, 16, OUT);
+      p.rect(13, 1, 3, 3, '#3a3a48');
+    }],
+    bullet: [14, 6, 1, (p) => p.rect(1, 1, 12, 4, '#ff3048').rect(2, 2, 10, 2, '#ffd0d6')],
+  },
+
+  space: {
+    walker: [26, 24, 2, (p, i) => { // alieno
+      p.line(9, 6, 7, 1, '#5ee87a').line(16, 6, 18, 1, '#5ee87a');
+      p.circle(7, 1, 1, '#ffd84d').circle(18, 1, 1, '#ffd84d');
+      p.ellipse(13, 14, 9, 8, '#5ee87a').rect(5, 17, 17, 3, '#3cc05a');
+      p.circle(12, 11, 4, '#ffffff').circle(10, 11, 2, '#1a1020').px(9, 10, '#ffffff');
+      p.rect(9, 17, 5, 1, '#1a6a2a');
+      const f = i ? [6, 17] : [8, 15];
+      p.rect(f[0], 21, 4, 2, '#3cc05a').rect(f[1], 21, 4, 2, '#3cc05a');
+    }],
+    flyer: [24, 26, 2, (p, i) => { // medusa spaziale
+      p.ellipse(12, 8, 10, 7, '#c04fd0').rect(2, 8, 21, 3, '#9a35ad');
+      p.ellipse(12, 6, 6, 3, '#e58af0').px(8, 4, '#ffffff');
+      p.px(9, 8, '#ffffff').px(14, 8, '#ffffff');
+      for (let k = 0; k < 5; k++) {
+        const x = 4 + k * 4;
+        const w = (k + i) % 2 ? 1 : -1;
+        p.line(x, 11, x + w, 17, '#e58af0').line(x + w, 17, x, 23, '#e58af0');
+      }
+    }],
+    shooter: [42, 22, 2, (p, i) => { // UFO
+      p.ellipse(21, 8, 8, 6, '#9fe8ff').rect(16, 5, 2, 3, '#ffffff').px(21, 8, '#5ee87a').px(20, 7, '#5ee87a');
+      p.ellipse(21, 13, 19, 4, '#b8c2d4').rect(3, 13, 37, 1, '#8a93a6');
+      p.ellipse(21, 16, 10, 2, '#6f7a90');
+      const lights = ['#ffde3b', '#ff4fa0', '#4ef0ff'];
+      for (let k = 0; k < 6; k++) p.rect(7 + k * 5, 12, 2, 2, lights[(k + i) % 3]);
+    }],
+    obstacle: [26, 24, 2, (p, i) => {
+      if (i === 0) { // cassa spaziale
+        p.rect(3, 3, 20, 20, '#7b8496').rect(5, 5, 16, 16, '#5c6475');
+        for (let x = 3; x < 23; x += 4) p.rect(x, 3, 2, 3, '#ffd23f');
+        p.rect(11, 9, 4, 8, '#4ef0ff');
+      } else { // asteroide
+        p.ellipse(13, 13, 11, 9, '#8a7a6e').ellipse(11, 11, 8, 6, '#a08e80');
+        p.circle(9, 13, 2, '#6a5c52').circle(17, 9, 2, '#6a5c52').circle(16, 17, 1, '#6a5c52');
+      }
+    }],
+    explosive: [18, 26, 1, (p) => { // bombola di carburante
+      p.rect(3, 4, 12, 20, '#ffd23f').rect(3, 4, 2, 20, '#fff08a');
+      for (let y = 8; y < 22; y += 6) p.rect(3, y, 12, 2, '#1d1d26');
+      p.rect(6, 1, 6, 3, '#e53b3b');
+    }],
+    bullet: [10, 10, 1, (p) => p.circle(5, 5, 4, '#7dff6b').circle(5, 5, 2, '#eaffd8')],
+    special: [24, 24, 1, (p) => { // meteora
+      p.circle(12, 12, 9, '#ff8a3c').circle(13, 13, 8, '#8a5a44');
+      p.circle(10, 11, 2, '#6a3f30').circle(15, 15, 2, '#6a3f30').px(16, 10, '#6a3f30');
+      p.rect(6, 6, 3, 2, '#ffd27a');
+    }],
+  },
+
+  desert: {
+    walker: [32, 20, 2, (p, i) => { // scorpione
+      p.ellipse(17, 14, 8, 3, '#c27a2c').ellipse(17, 13, 6, 2, '#e09a4a');
+      p.circle(26, 12, 2, '#c27a2c').circle(28, 9, 2, '#c27a2c').circle(28, 6, 2, '#c27a2c');
+      p.circle(26, 3, 2, '#c27a2c').px(24, 3, '#3a1d0e').px(23, 4, '#3a1d0e');
+      p.circle(6, 13, 3, '#c27a2c').rect(2, 11, 3, 2, '#c27a2c').rect(2, 15, 3, 1, '#c27a2c');
+      p.px(10, 12, OUT).px(12, 12, OUT);
+      const o = i ? 1 : 0;
+      for (let k = 0; k < 3; k++) p.rect(12 + k * 4 + o, 17, 1, 2, '#8a5418');
+    }],
+    flyer: [32, 22, 2, (p, i) => { // avvoltoio
+      p.ellipse(16, 12, 7, 4, '#4a3428').circle(7, 9, 3, '#e8a090');
+      p.poly([[4, 9], [1, 11], [5, 11]], '#d8c070').px(6, 8, OUT);
+      p.rect(9, 10, 4, 2, '#f0e6d0');
+      p.poly([[21, 12], [31, 10], [30, 15]], '#4a3428');
+      if (i === 0) p.poly([[12, 10], [20, 1], [25, 10]], '#5e4434');
+      else p.poly([[12, 13], [21, 21], [25, 13]], '#5e4434');
+    }],
+    shooter: [26, 24, 2, (p, i) => { // serpente che sputa veleno
+      p.ellipse(14, 19, 10, 4, '#6aa83a').ellipse(14, 18, 7, 2, '#8cc858');
+      for (let x = 7; x < 22; x += 4) p.rect(x, 18, 2, 1, '#3f6a20');
+      p.rect(9, 8, 5, 10, '#6aa83a').rect(9, 8, 2, 10, '#8cc858');
+      p.ellipse(8, 7, 5, 3, '#6aa83a').px(6, 6, '#ffd23f').px(6, 5, OUT);
+      if (i) p.rect(2, 7, 3, 2, '#c43a3a');
+      else p.rect(2, 8, 2, 1, '#c43a3a');
+    }],
+    obstacle: [26, 24, 2, (p, i) => {
+      if (i === 0) { // roccia
+        p.ellipse(13, 16, 11, 7, '#b89a76').ellipse(11, 14, 8, 5, '#d0b48e');
+        p.rect(6, 19, 15, 2, '#8a6e52').px(16, 12, '#8a6e52');
+      } else { // anfora
+        p.ellipse(13, 15, 7, 8, '#c4622d').rect(10, 3, 6, 6, '#c4622d').rect(9, 2, 8, 2, '#a84e22');
+        p.rect(6, 6, 2, 6, '#a84e22').rect(18, 6, 2, 6, '#a84e22');
+        p.rect(7, 13, 12, 2, '#2f6fd6').rect(9, 9, 2, 10, '#e07a40');
+      }
+    }],
+    explosive: [20, 24, 1, (p) => { // barile di polvere da sparo
+      p.ellipse(10, 13, 8, 10, '#8a5a34').rect(3, 6, 14, 1, '#3a2a20').rect(3, 19, 14, 1, '#3a2a20');
+      p.rect(5, 5, 2, 15, '#a8774f');
+      p.line(12, 3, 15, 0, '#d8c070').px(15, 0, '#ff6a2a').px(16, 0, '#ffd23f');
+    }],
+    bullet: [10, 8, 1, (p) => p.ellipse(5, 4, 4, 3, '#9af04a').px(4, 3, '#eaffd8')],
+  },
+
+  medina: {
+    walker: [28, 20, 2, (p, i) => { // gatto arrabbiato
+      p.ellipse(16, 12, 8, 4, '#e8913a').rect(10, 9, 10, 1, '#b8662a').rect(13, 13, 1, 3, '#b8662a').rect(18, 12, 1, 3, '#b8662a');
+      p.circle(6, 9, 4, '#e8913a').poly([[3, 6], [3, 2], [6, 5]], '#e8913a').poly([[7, 5], [10, 2], [10, 6]], '#e8913a');
+      p.px(4, 8, '#7dff6b').px(7, 8, '#7dff6b').rect(5, 11, 2, 1, '#ff9fb0');
+      p.line(24, 11, 27, 4 + (i ? 1 : 0), '#e8913a');
+      const lx = i ? [10, 19] : [12, 21];
+      p.rect(lx[0], 15, 2, 4, '#b8662a').rect(lx[1], 15, 2, 4, '#b8662a');
+    }],
+    flyer: [22, 18, 2, (p, i) => { // piccione
+      p.ellipse(12, 10, 6, 4, '#9aa0b0').circle(6, 7, 3, '#8a90a0').rect(5, 9, 4, 2, '#5fbf9f');
+      p.poly([[3, 7], [1, 8], [3, 8]], '#e8a060').px(5, 6, '#ff6a2a');
+      p.poly([[17, 10], [21, 8], [21, 12]], '#6a7080');
+      if (i === 0) p.poly([[9, 8], [14, 1], [17, 8]], '#b0b6c4');
+      else p.poly([[9, 11], [15, 17], [17, 11]], '#b0b6c4');
+    }],
+    shooter: [26, 24, 2, (p, i) => { // lanciafuochi d'artificio
+      p.rect(4, 18, 18, 5, '#8a5a34').rect(4, 18, 18, 1, '#a8774f');
+      p.poly([[7, 18], [3, 4], [9, 2], [13, 17]], '#3a6ee8');
+      p.poly([[5, 9], [10, 8], [11, 11], [6, 12]], '#ffd23f');
+      p.rect(2, 1, 8, 3, '#e53b3b');
+      if (i) for (const [x, y] of [[1, 0], [5, 0], [9, 1], [3, 2]]) p.px(x, y, '#ffffff');
+    }],
+    obstacle: [26, 22, 2, (p, i) => {
+      if (i === 0) { // cassetta di arance
+        p.rect(2, 9, 22, 12, '#b07a4a');
+        for (let x = 2; x < 24; x += 6) p.rect(x, 9, 1, 12, '#8a5a34');
+        p.rect(2, 14, 22, 1, '#8a5a34');
+        for (let x = 5; x < 22; x += 5) p.circle(x, 7, 3, '#ff8a1c');
+        p.px(6, 5, '#ffd08a').px(16, 5, '#ffd08a');
+      } else { // vaso
+        p.ellipse(13, 14, 9, 7, '#c4622d').rect(8, 3, 10, 5, '#c4622d').rect(7, 2, 12, 2, '#a84e22');
+        p.rect(5, 13, 16, 2, '#2f6fd6').rect(7, 10, 2, 9, '#e07a40');
+      }
+    }],
+    explosive: [20, 26, 1, (p) => { // bombola del gas
+      p.rect(3, 6, 14, 18, '#e8603a').ellipse(10, 6, 7, 3, '#e8603a').rect(3, 6, 3, 18, '#ff8a60');
+      p.rect(8, 1, 4, 3, '#9aa3ad').rect(3, 20, 14, 1, '#a8401e');
+      p.rect(7, 11, 6, 5, '#f4f4f4').rect(9, 12, 2, 3, '#e53b3b');
+    }],
+    bullet: [12, 8, 1, (p) => { // razzo
+      p.rect(3, 2, 8, 4, '#e53b3b').poly([[0, 4], [3, 1], [3, 7]], '#ffd23f').rect(10, 3, 2, 2, '#ffd23f');
+    }],
+  },
+
+  sea: {
+    walker: [28, 18, 2, (p, i) => { // granchio
+      p.ellipse(14, 12, 9, 5, '#e8503a').ellipse(14, 10, 6, 2, '#ff7a5c');
+      p.line(10, 7, 10, 4, '#e8503a').line(17, 7, 17, 4, '#e8503a');
+      p.rect(9, 3, 3, 2, '#ffffff').px(10, 3, OUT).rect(16, 3, 3, 2, '#ffffff').px(17, 3, OUT);
+      const up = i ? 2 : 0;
+      p.circle(3, 8 - up, 3, '#e8503a').px(1, 6 - up, '#1b1326').circle(25, 8 - (2 - up), 3, '#e8503a');
+      for (let k = 0; k < 3; k++) p.line(8 + k * 6, 16, 8 + k * 6 + (i ? 1 : -1), 17, '#a8301e');
+    }],
+    flyer: [32, 18, 2, (p, i) => { // gabbiano
+      p.ellipse(16, 10, 8, 3, '#f4f4f4').circle(8, 8, 3, '#f4f4f4');
+      p.poly([[5, 8], [1, 9], [5, 10]], '#ffcf3a').px(7, 7, OUT);
+      p.poly([[23, 9], [30, 8], [29, 12]], '#c8ced8');
+      if (i === 0) p.poly([[12, 9], [19, 1], [26, 1], [21, 9]], '#9aa6b8').rect(24, 1, 3, 2, OUT);
+      else p.poly([[12, 11], [20, 17], [27, 17], [21, 11]], '#9aa6b8').rect(25, 16, 3, 2, OUT);
+    }],
+    shooter: [26, 26, 2, (p, i) => { // polpo che spara inchiostro
+      p.ellipse(14, 9, 9, 8, '#c04fd0').ellipse(15, 6, 5, 3, '#e58af0');
+      p.circle(9, 10, 2, '#ffffff').px(8, 10, OUT).circle(16, 10, 2, '#ffffff').px(15, 10, OUT);
+      p.circle(5, 14, i ? 3 : 2, '#9a35ad');
+      for (let k = 0; k < 5; k++) {
+        const x = 7 + k * 4;
+        p.line(x, 16, x + ((k + i) % 2 ? 2 : -2), 24, '#c04fd0');
+      }
+    }],
+    obstacle: [22, 30, 2, (p, i) => {
+      if (i === 0) { // boa
+        p.ellipse(11, 22, 9, 6, '#e53b3b').rect(4, 21, 15, 3, '#f4f4f4');
+        p.rect(9, 6, 4, 14, '#f4f4f4').rect(9, 10, 4, 3, '#e53b3b').rect(9, 16, 4, 3, '#e53b3b');
+        p.circle(11, 4, 3, '#ffd23f');
+      } else { // scoglio
+        p.ellipse(11, 22, 10, 8, '#4a5866').ellipse(9, 19, 6, 5, '#62727f').rect(1, 27, 21, 2, '#ffffff');
+      }
+    }],
+    explosive: [24, 24, 1, (p) => { // mina marina
+      p.circle(12, 12, 8, '#3a3f4a').circle(10, 10, 4, '#555c6a');
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        p.rect(Math.round(11 + Math.cos(a) * 10), Math.round(11 + Math.sin(a) * 10), 2, 2, '#9aa3ad');
+      }
+      p.circle(12, 12, 2, '#ff3048');
+    }],
+    bullet: [10, 10, 1, (p) => p.circle(5, 5, 4, '#1b1430').px(4, 3, '#6a5a8a')],
+    special: [46, 26, 1, (p) => { // squalo
+      p.ellipse(22, 15, 18, 7, '#7d8ea0').ellipse(22, 18, 14, 4, '#e8eef4');
+      p.poly([[22, 9], [28, 0], [30, 9]], '#7d8ea0').poly([[38, 14], [45, 7], [44, 21]], '#7d8ea0');
+      p.px(9, 12, OUT).rect(5, 17, 9, 2, '#ffffff').rect(5, 18, 9, 1, '#c43a3a');
+      for (let x = 15; x < 22; x += 2) p.px(x, 13, '#5c6c80');
+    }],
+  },
+
+  dolomiti: {
+    walker: [24, 22, 2, (p, i) => { // marmotta
+      p.ellipse(13, 13, 8, 7, '#8a6440').ellipse(13, 15, 5, 4, '#c8a47a');
+      p.circle(7, 7, 4, '#8a6440').circle(5, 4, 1, '#6a4a2c').circle(10, 4, 1, '#6a4a2c');
+      p.px(6, 6, OUT).rect(3, 8, 2, 1, '#3a2a20').rect(4, 10, 2, 2, '#ffffff');
+      const lx = i ? [7, 15] : [9, 17];
+      p.rect(lx[0], 19, 3, 2, '#6a4a2c').rect(lx[1], 19, 3, 2, '#6a4a2c');
+    }],
+    flyer: [36, 22, 2, (p, i) => { // aquila
+      p.ellipse(18, 12, 8, 4, '#5a3a22').circle(8, 9, 3, '#f0ece0');
+      p.poly([[5, 9], [1, 11], [5, 12]], '#ffcf3a').px(7, 8, OUT);
+      p.poly([[24, 12], [35, 10], [34, 15]], '#f0ece0');
+      if (i === 0) p.poly([[12, 10], [20, 0], [30, 2], [24, 10]], '#6e4a2e');
+      else p.poly([[12, 13], [21, 21], [30, 20], [24, 13]], '#6e4a2e');
+    }],
+    shooter: [32, 30, 2, (p, i) => { // cannone sparaneve
+      p.line(10, 29, 14, 18, '#5a6170').line(22, 29, 17, 18, '#5a6170');
+      p.rect(9, 10, 18, 10, '#e0e8f0').rect(9, 10, 18, 2, '#ffffff');
+      p.rect(9, 14, 18, 2, '#e53b3b').ellipse(26, 15, 4, 6, '#9aa6b8');
+      p.rect(2, 12, 8, 6, '#c8d2de').rect(1, 11, 2, 8, '#5a6170');
+      if (i) for (const [x, y] of [[0, 9], [0, 20], [2, 8]]) p.rect(x, y, 2, 2, '#ffffff');
+    }],
+    obstacle: [24, 30, 2, (p, i) => {
+      if (i === 0) { // pupazzo di neve
+        p.circle(12, 22, 7, '#ffffff').circle(12, 11, 5, '#ffffff').rect(6, 25, 13, 2, '#d6e4f5');
+        p.px(10, 10, OUT).px(13, 10, OUT).rect(6, 12, 5, 1, '#ff8a1c');
+        p.rect(8, 4, 8, 2, '#2a2a38').rect(9, 1, 6, 3, '#2a2a38').rect(7, 16, 10, 2, '#e53b3b');
+      } else { // roccia innevata
+        p.ellipse(12, 22, 11, 7, '#7a8494').ellipse(11, 18, 9, 4, '#ffffff').rect(4, 26, 17, 2, '#5c6474');
+      }
+    }],
+    explosive: [20, 26, 1, (p) => { // cassa di dinamite
+      p.rect(2, 8, 16, 16, '#c43a3a').rect(2, 8, 16, 2, '#e85a5a');
+      p.rect(5, 13, 10, 5, '#f4f4f4').rect(6, 14, 1, 3, '#c43a3a').rect(9, 14, 2, 3, '#c43a3a').rect(13, 14, 1, 3, '#c43a3a');
+      p.ellipse(10, 7, 9, 2, '#ffffff');
+    }],
+    bullet: [10, 10, 1, (p) => p.circle(5, 5, 4, '#ffffff').circle(6, 6, 2, '#d6e4f5')],
+    special: [30, 30, 1, (p) => { // palla di neve gigante
+      p.circle(15, 15, 13, '#ffffff').circle(17, 17, 10, '#e6eefa');
+      p.rect(9, 8, 3, 2, '#7a8494').rect(18, 20, 2, 2, '#7a8494').line(20, 9, 23, 6, '#6a4a2c');
+      p.rect(7, 7, 2, 2, '#ffffff');
+    }],
+  },
+};
+
+// Ruoli presenti in ogni zona: walker, flyer, shooter, obstacle, explosive, bullet, special.
+// Un quinto elemento facoltativo ({ outline }) cambia il contorno, utile sugli sfondi scuri.
+export function createZoneTextures(scene, zone) {
+  const art = ZONE_ART[zone];
+  for (const [role, [w, h, frames, draw, opts]] of Object.entries(art)) {
+    makeSheet(scene, zoneKey(zone, role), w, h, frames, draw, { outline: OUT, ...opts });
+  }
+}
+
+export const zoneKey = (zone, role) => `saw:${zone}:${role}`;
+
+// Colonne del tratto in volo e muro da sfondare: dipendono dai colori della zona (zones.js).
+export function createZoneExtras(scene, zone) {
+  const [body, light, dark, accent] = zone.pillar;
+  makeSheet(scene, `saw:pillar:${zone.id}`, 28, 16, 1, (p) => {
+    p.rect(0, 0, 28, 16, body);
+    p.rect(1, 0, 3, 16, light).rect(24, 0, 3, 16, dark);
+    p.rect(0, 15, 28, 1, dark).rect(13, 0, 1, 8, dark).rect(7, 8, 1, 7, dark).rect(20, 8, 1, 7, dark);
+    p.rect(9, 3, 2, 2, accent).rect(17, 11, 2, 2, accent);
+    p.rect(0, 0, 1, 16, OUT).rect(27, 0, 1, 16, OUT);
+  });
+  makeSheet(scene, `saw:pillarcap:${zone.id}`, 36, 12, 1, (p) => {
+    p.rect(0, 0, 36, 12, OUT).rect(1, 1, 34, 10, body).rect(1, 1, 34, 3, light).rect(1, 9, 34, 2, dark);
+    p.rect(4, 6, 28, 2, accent);
+  });
+  makeSheet(scene, `saw:wall:${zone.id}`, 72, 128, 3, (p, i) => drawWall(p, i, zone.wall.style, zone.wall.colors), { outline: OUT });
+}
+
+const CRACKS = [
+  [[36, 30, 28, 50], [28, 50, 34, 66], [36, 30, 47, 44], [47, 44, 42, 60]],
+  [[20, 76, 30, 92], [30, 92, 24, 108], [50, 80, 58, 96], [58, 96, 51, 112], [34, 66, 40, 84], [42, 60, 54, 70]],
+];
+
+function drawWall(p, i, style, [body, light, dark, accent]) {
+  if (style === 'shutter') {
+    // saracinesca di un negozio, con i graffiti
+    p.rect(0, 0, 72, 128, '#3a3c48').rect(4, 10, 64, 118, body);
+    for (let y = 12; y < 128; y += 6) p.rect(4, y, 64, 2, light).rect(4, y + 4, 64, 1, dark);
+    p.rect(0, 0, 72, 10, '#5a5f6e').rect(0, 0, 72, 2, '#8a93a3');
+    p.ellipse(24, 58, 14, 9, accent).ellipse(48, 76, 12, 7, '#4ef0ff').rect(14, 92, 40, 4, '#ffd23f');
+    p.rect(30, 116, 12, 4, dark);
+  } else if (style === 'gate') {
+    // portone della medina, ad arco con le borchie
+    p.rect(0, 30, 72, 98, '#f4f1ea').ellipse(36, 30, 36, 30, '#f4f1ea');
+    p.rect(8, 36, 56, 92, body).ellipse(36, 36, 28, 24, body);
+    p.rect(35, 20, 2, 108, dark).rect(8, 36, 3, 92, light);
+    for (let y = 44; y < 124; y += 14) for (const x of [16, 28, 44, 56]) p.rect(x, y, 3, 3, accent);
+    p.circle(30, 84, 3, accent).circle(42, 84, 3, accent);
+  } else if (style === 'ice') {
+    // blocco di ghiaccio
+    p.rect(2, 4, 68, 124, body).rect(2, 4, 68, 6, light).rect(2, 4, 6, 124, light).rect(64, 4, 6, 124, dark);
+    for (let k = 0; k < 5; k++) p.line(14 + k * 10, 20 + k * 18, 30 + k * 10, 10 + k * 18, accent);
+    p.rect(10, 110, 50, 2, dark).rect(0, 120, 72, 8, '#ffffff');
+  } else {
+    // masso
+    p.ellipse(36, 74, 34, 52, body).ellipse(30, 60, 26, 34, light);
+    p.ellipse(44, 96, 22, 24, dark).ellipse(36, 78, 28, 40, body);
+    p.circle(22, 48, 6, dark).circle(48, 66, 5, dark).circle(30, 100, 7, dark);
+    p.circle(21, 47, 3, light).rect(10, 122, 52, 6, accent);
+  }
+  // crepe: più si tocca, più si rompe
+  for (let k = 0; k < i; k++) {
+    for (const [x0, y0, x1, y1] of CRACKS[k]) p.line(x0, y0, x1, y1, OUT).line(x0 + 1, y0, x1 + 1, y1, '#ffffff');
+  }
+  if (i === 2) p.poly([[30, 40], [40, 36], [44, 48], [34, 52]], OUT).poly([[18, 96], [26, 92], [28, 104]], OUT);
+}
+
+export const hasRole = (zone, role) => Boolean(ZONE_ART[zone]?.[role]);

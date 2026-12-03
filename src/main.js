@@ -3,6 +3,9 @@ import { BootScene } from './scenes/BootScene.js';
 import { HomeScene } from './scenes/HomeScene.js';
 import { ShopScene } from './scenes/ShopScene.js';
 import { WardrobeScene } from './scenes/WardrobeScene.js';
+import { ResultsScene } from './scenes/ResultsScene.js';
+import { MINIGAMES } from './minigames/registry.js';
+import { unlockAudio } from './audio/sfx.js';
 
 // iOS ignora user-scalable=no: blocchiamo a mano pinch e zoom col doppio tap.
 function blockBrowserGestures() {
@@ -25,13 +28,21 @@ async function loadFonts() {
   }
 }
 
+// iOS fa partire l'audio solo dentro un tocco dell'utente.
+function setupAudioUnlock() {
+  for (const type of ['pointerdown', 'touchend', 'keydown']) {
+    document.addEventListener(type, unlockAudio, { passive: true });
+  }
+}
+
 async function start() {
   blockBrowserGestures();
+  setupAudioUnlock();
   await loadFonts();
 
   const game = new Phaser.Game({
     ...PHASER_CONFIG,
-    scene: [BootScene, HomeScene, ShopScene, WardrobeScene],
+    scene: [BootScene, HomeScene, ShopScene, WardrobeScene, ResultsScene, ...MINIGAMES.map((minigame) => minigame.scene)],
   });
 
   document.getElementById('boot-msg')?.remove();

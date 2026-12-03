@@ -2,7 +2,8 @@ import { AYO, COLORS, GAME_TITLE, TEXT_SIZE } from '../config.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { createBackground } from '../backgrounds.js';
 import { getItem } from '../catalog.js';
-import { getEquipped, getPoints } from '../save.js';
+import { MINIGAMES } from '../minigames/registry.js';
+import { getEquipped, getPoints, getRecord } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { SpeechBubble } from '../ui/SpeechBubble.js';
@@ -20,8 +21,9 @@ const BUTTON_H = 56;
 const CARD_H = 56;
 const CARD_GAP = 8;
 const LIST_LABEL_H = 20;
-// Finché non esiste il registro dei minigiochi mostriamo due card "in arrivo".
-const PLACEHOLDER_CARDS = 2;
+// Le card dei minigiochi vengono dal registro; se sono meno di due si completano con card "in arrivo".
+const MIN_CARDS = 2;
+const CARD_COUNT = Math.max(MIN_CARDS, MINIGAMES.length);
 
 export class HomeScene extends Phaser.Scene {
   constructor() {
@@ -56,7 +58,7 @@ export class HomeScene extends Phaser.Scene {
     const headerBottom = safe.top + HEADER_H;
     const barTop = H - safe.bottom - BAR_H;
 
-    const listH = LIST_LABEL_H + PLACEHOLDER_CARDS * CARD_H + (PLACEHOLDER_CARDS - 1) * CARD_GAP;
+    const listH = LIST_LABEL_H + CARD_COUNT * CARD_H + (CARD_COUNT - 1) * CARD_GAP;
     const listTop = barTop - 12 - listH;
 
     // Ayo occupa lo spazio rimasto tra intestazione ed elenco, con il fattore intero più grande che ci sta.
@@ -137,28 +139,62 @@ export class HomeScene extends Phaser.Scene {
 
     const cardW = even(L.right - L.left);
     const x = Math.round(L.left + cardW / 2);
-    for (let i = 0; i < PLACEHOLDER_CARDS; i++) {
+    for (let i = 0; i < CARD_COUNT; i++) {
       const y = L.listTop + LIST_LABEL_H + i * (CARD_H + CARD_GAP) + CARD_H / 2;
-      const card = new PixelButton(this, x, y, {
-        width: cardW,
-        height: CARD_H,
-        onClick: () => this.comingSoon('I minigiochi arriveranno presto!'),
-      });
-      card.setAlpha(0.85);
-
-      const iconX = -cardW / 2 + 10;
-      const box = new Phaser.GameObjects.Graphics(this);
-      box.fillStyle(hex(COLORS.ink));
-      box.fillRect(iconX, -18, 36, 36);
-      const mark = pixelText(this, iconX + 18, 0, '?', { color: COLORS.mist, add: false }).setOrigin(0.5);
-      const title = pixelText(this, iconX + 50, -8, 'In arrivo', { add: false }).setOrigin(0, 0.5);
-      const subtitle = pixelText(this, iconX + 50, 12, 'Nuovo minigioco', {
-        size: TEXT_SIZE.small,
-        color: COLORS.mist,
-        add: false,
-      }).setOrigin(0, 0.5);
-      card.content.add([box, mark, title, subtitle]);
+      const game = MINIGAMES[i];
+      if (game) this.createMinigameCard(game, x, y, cardW);
+      else this.createPlaceholderCard(x, y, cardW);
     }
+  }
+
+  createMinigameCard(game, x, y, cardW) {
+    game.createIcon?.(this);
+    const card = new PixelButton(this, x, y, {
+      width: cardW,
+      height: CARD_H,
+      face: COLORS.teal,
+      faceLight: COLORS.mist,
+      onClick: () => goTo(this, game.sceneKey, { minigameId: game.id }),
+    });
+
+    const iconX = -cardW / 2 + 10;
+    const box = new Phaser.GameObjects.Graphics(this);
+    box.fillStyle(hex(COLORS.ink));
+    box.fillRect(iconX - 2, -20, 40, 40);
+    const icon = new Phaser.GameObjects.Image(this, iconX + 18, 0, game.icon);
+    const textX = iconX + 50;
+    const room = cardW / 2 - textX - 10;
+    const size = game.name.length * TEXT_SIZE.normal <= room ? TEXT_SIZE.normal : TEXT_SIZE.small;
+    const title = pixelText(this, textX, -8, game.name, { size, add: false }).setOrigin(0, 0.5);
+    const record = getRecord(game.id);
+    const subtitle = pixelText(this, textX, 12, record > 0 ? `Record: ${record}` : 'Gioca!', {
+      size: TEXT_SIZE.small,
+      color: COLORS.gold,
+      add: false,
+    }).setOrigin(0, 0.5);
+    card.content.add([box, icon, title, subtitle]);
+  }
+
+  createPlaceholderCard(x, y, cardW) {
+    const card = new PixelButton(this, x, y, {
+      width: cardW,
+      height: CARD_H,
+      onClick: () => this.comingSoon('Altri minigiochi in arrivo!'),
+    });
+    card.setAlpha(0.85);
+
+    const iconX = -cardW / 2 + 10;
+    const box = new Phaser.GameObjects.Graphics(this);
+    box.fillStyle(hex(COLORS.ink));
+    box.fillRect(iconX, -18, 36, 36);
+    const mark = pixelText(this, iconX + 18, 0, '?', { color: COLORS.mist, add: false }).setOrigin(0.5);
+    const title = pixelText(this, iconX + 50, -8, 'In arrivo', { add: false }).setOrigin(0, 0.5);
+    const subtitle = pixelText(this, iconX + 50, 12, 'Nuovo minigioco', {
+      size: TEXT_SIZE.small,
+      color: COLORS.mist,
+      add: false,
+    }).setOrigin(0, 0.5);
+    card.content.add([box, mark, title, subtitle]);
   }
 
   createBottomBar(L) {

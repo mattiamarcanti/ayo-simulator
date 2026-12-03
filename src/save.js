@@ -150,6 +150,23 @@ function setEquipped(next) {
   writeSave();
 }
 
+export const isSoundOn = () => state?.settings?.sound !== false;
+
+// Record personale di un minigioco (0 se non c'è ancora).
+export function getRecord(minigameId) {
+  const value = state.records?.[minigameId];
+  return Number.isFinite(value) ? value : 0;
+}
+
+// Salva il punteggio se batte il record. Restituisce true se è un nuovo record.
+export function submitRecord(minigameId, score) {
+  const value = Math.max(0, Math.floor(score));
+  if (value <= getRecord(minigameId)) return false;
+  state.records = { ...state.records, [minigameId]: value };
+  writeSave();
+  return true;
+}
+
 export function addPoints(amount) {
   state.points = Math.max(0, state.points + Math.floor(amount));
   writeSave();

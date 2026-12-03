@@ -1,0 +1,115 @@
+// Effetti sonori sintetizzati con Web Audio: nessun file da scaricare, funzionano offline.
+// Su iOS l'audio parte solo dopo un tocco: unlockAudio() va chiamata al primo tocco (vedi main.js).
+import { isSoundOn } from '../save.js';
+
+let ctx = null;
+let master = null;
+let noiseBuffer = null;
+
+export function unlockAudio() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    if (!ctx) {
+      ctx = new AudioCtx();
+      master = ctx.createGain();
+      master.gain.value = 0.3;
+      master.connect(ctx.destination);
+    }
+    if (ctx.state !== 'running') {
+      ctx.resume?.();
+      // un suono muto fa partire davvero l'audio sui vecchi iOS
+      const source = ctx.createBufferSource();
+      source.buffer = ctx.createBuffer(1, 1, 22050);
+      source.connect(ctx.destination);
+      source.start(0);
+    }
+  } catch {
+    // niente audio: il gioco funziona lo stesso
+  }
+}
+
+const ready = () => ctx && ctx.state === 'running' && isSoundOn();
+
+function envelope(t0, duration, volume, attack = 0.005) {
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(volume, t0 + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+  gain.connect(master);
+  return gain;
+}
+
+function tone(freq, duration, { type = 'square', to = null, volume = 0.3, delay = 0 } = {}) {
+  const t0 = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if (to) osc.frequency.exponentialRampToValueAtTime(to, t0 + duration);
+  osc.connect(envelope(t0, duration, volume));
+  osc.start(t0);
+  osc.stop(t0 + duration + 0.02);
+}
+
+function noise(duration, { volume = 0.4, delay = 0, from = 3000, to = 200 } = {}) {
+  if (!noiseBuffer) {
+    noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  const t0 = ctx.currentTime + delay;
+  const source = ctx.createBufferSource();
+  source.buffer = noiseBuffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(from, t0);
+  filter.frequency.exponentialRampToValueAtTime(to, t0 + duration);
+  source.connect(filter).connect(envelope(t0, duration, volume));
+  source.start(t0);
+  source.stop(t0 + duration + 0.02);
+}
+
+const notes = (list, step, options) => list.forEach((f, i) => tone(f, step * 1.4, { ...options, delay: i * step }));
+
+const SOUNDS = {
+  jump: () => tone(330, 0.14, { to: 700, volume: 0.22 }),
+  double: () => tone(440, 0.15, { to: 990, volume: 0.22 }),
+  triple: () => notes([660, 880, 1320], 0.05, { volume: 0.2 }),
+  flap: () => tone(500, 0.1, { to: 760, type: 'triangle', volume: 0.25 }),
+  coin: () => { tone(988, 0.07, { volume: 0.16 }); tone(1319, 0.2, { volume: 0.16, delay: 0.06 }); },
+  stomp: () => { tone(380, 0.12, { to: 90, volume: 0.32 }); noise(0.08, { volume: 0.2 }); },
+  hurt: () => tone(440, 0.4, { to: 70, type: 'sawtooth', volume: 0.25 }),
+  explosion: () => { noise(0.6, { volume: 0.6, from: 2500, to: 60 }); tone(110, 0.4, { to: 35, type: 'triangle', volume: 0.45 }); },
+  break: () => noise(0.18, { volume: 0.35, from: 4000, to: 400 }),
+  powerup: () => notes([523, 659, 784, 1047, 1319], 0.06, { volume: 0.2 }),
+  oneup: () => notes([659, 784, 1319, 1047, 1175, 1568], 0.07, { volume: 0.18 }),
+  shrink: () => notes([784, 659, 523, 392], 0.06, { volume: 0.2 }),
+  portal: () => {
+    tone(180, 0.9, { to: 1400, type: 'sine', volume: 0.35 });
+    tone(240, 0.9, { to: 1800, type: 'triangle', volume: 0.18, delay: 0.05 });
+  },
+  zone: () => notes([523, 659, 784, 1047], 0.12, { volume: 0.2, type: 'triangle' }),
+  loop: () => tone(300, 0.7, { to: 1200, type: 'triangle', volume: 0.25 }),
+  spring: () => tone(170, 0.32, { to: 900, type: 'sine', volume: 0.4 }),
+  bump: () => tone(150, 0.09, { volume: 0.3 }),
+  shoot: () => tone(900, 0.12, { to: 240, volume: 0.1 }),
+  start: () => notes([392, 523, 659, 784], 0.08, { volume: 0.2 }),
+  hit: () => { tone(620, 0.2, { to: 200, volume: 0.2 }); noise(0.06, { volume: 0.15 }); },
+  flip: () => {
+    tone(220, 0.6, { to: 880, type: 'sine', volume: 0.3 });
+    tone(880, 0.6, { to: 220, type: 'triangle', volume: 0.15, delay: 0.06 });
+  },
+  crack: () => { noise(0.07, { volume: 0.3, from: 5000, to: 700 }); tone(160 + Math.random() * 80, 0.06, { volume: 0.18 }); },
+  swipe: () => noise(0.09, { volume: 0.2, from: 1200, to: 6000 }),
+  fall: () => tone(520, 0.4, { to: 110, type: 'triangle', volume: 0.3 }),
+  gameover: () => notes([523, 392, 330, 262, 196], 0.22, { type: 'triangle', volume: 0.3 }),
+};
+
+export function playSfx(name) {
+  if (!ready()) return;
+  try {
+    SOUNDS[name]?.();
+  } catch {
+    // un suono perso non deve fermare il gioco
+  }
+}
