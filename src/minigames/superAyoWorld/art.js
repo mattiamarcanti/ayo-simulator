@@ -15,7 +15,11 @@ export const BOARDS = {
 };
 
 // Indici dei fotogrammi in 'saw:powerups'. 'ghost' non si raccoglie: è l'icona di Ayo colpito.
-export const POWERUPS = ['giant', 'tiny', 'star', 'magnet', 'cloud', 'heart', 'flip', 'ghost'];
+// 'mystery' è la sfera arcobaleno che esce dal blocco arcobaleno (il potere si scopre nel riquadro in alto).
+export const POWERUPS = ['giant', 'tiny', 'star', 'magnet', 'heart', 'flip', 'ghost', 'mystery'];
+
+// Colori delle fasce arcobaleno (blocco e sfera dei poteri).
+const RAINBOW = ['#ff4f6a', '#ff9a3c', '#ffd23f', '#5ee87a', '#4ec8ff', '#a86bff'];
 
 export function createCommonTextures(scene) {
   drawCoins(scene);
@@ -29,6 +33,71 @@ export function createCommonTextures(scene) {
   drawIcons(scene);
   drawBooster(scene);
   drawLaneProps(scene);
+  drawJetpack(scene);
+}
+
+// Tratto col jetpack: lo zaino (stessa misura di Ayo, si sovrappone a lui), l'icona da raccogliere,
+// le barre elettriche, il missile e il cartello che lo annuncia.
+function drawJetpack(scene) {
+  // fotogrammi: 0 = fiammella, 1 e 2 = spinta piena
+  makeSheet(scene, 'saw:jetpack', 50, 98, 3, (p, i) => {
+    for (const x0 of [3, 40]) {
+      p.rect(x0 + 1, 24, 5, 2, '#c9ced6');
+      p.rect(x0, 26, 7, 30, '#c9ced6').rect(x0, 26, 2, 30, '#ffffff').rect(x0 + 5, 26, 2, 30, '#8a93a3');
+      p.rect(x0, 34, 7, 3, '#e53b3b').rect(x0, 46, 7, 3, '#e53b3b');
+      p.rect(x0 + 1, 56, 5, 3, '#3a3a48');
+      if (i === 0) {
+        p.rect(x0 + 2, 59, 3, 3, '#ff9a3c').px(x0 + 3, 61, '#ffd23f');
+      } else {
+        const h = i === 1 ? 15 : 12;
+        p.poly([[x0, 59], [x0 + 7, 59], [x0 + 3.5, 59 + h]], '#ef5a2a');
+        p.poly([[x0 + 1, 59], [x0 + 6, 59], [x0 + 3.5, 59 + h - 4]], '#ffb03b');
+        p.rect(x0 + 2, 59, 3, Math.round(h / 2) - 1, '#fff3b0');
+      }
+    }
+  }, { outline: OUT });
+
+  makeSheet(scene, 'saw:jetpackicon', 24, 26, 1, (p) => {
+    p.rect(10, 6, 4, 4, '#5a6478');
+    for (const x0 of [3, 14]) {
+      p.rect(x0 + 1, 1, 5, 2, '#c9ced6');
+      p.rect(x0, 3, 7, 15, '#c9ced6').rect(x0, 3, 2, 15, '#ffffff').rect(x0 + 5, 3, 2, 15, '#8a93a3');
+      p.rect(x0, 8, 7, 2, '#e53b3b');
+      p.rect(x0 + 1, 18, 5, 2, '#3a3a48');
+      p.poly([[x0 + 1, 20], [x0 + 6, 20], [x0 + 3.5, 24]], '#ffb03b');
+    }
+  }, { outline: OUT });
+
+  makeSheet(scene, 'saw:zapnode', 16, 16, 1, (p) => {
+    p.circle(8, 8, 6, '#5a6478').circle(8, 8, 4, '#2b2f3c').circle(8, 8, 2, '#ffe14d').px(7, 7, '#ffffff');
+    p.rect(4, 4, 2, 1, '#9aa3ad');
+  }, { outline: OUT });
+
+  // pezzo di scarica elettrica che si ripete lungo la barra (senza contorno: si affianca senza giunture)
+  const zig = [6, 5, 4, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 5, 6, 6];
+  makeSheet(scene, 'saw:zapbeam', 16, 12, 1, (p) => {
+    p.rect(0, 2, 16, 8, 'rgba(78,240,255,0.22)');
+    p.rect(0, 4, 16, 4, 'rgba(78,240,255,0.45)');
+    p.rect(0, 5, 16, 2, '#9ff6ff');
+    zig.forEach((y, x) => p.px(x, y, '#ffffff'));
+    p.px(3, 2, '#ffe14d').px(11, 9, '#ffe14d');
+  });
+
+  // missile che arriva da destra (punta a sinistra)
+  makeSheet(scene, 'saw:rocket', 38, 16, 2, (p, i) => {
+    p.poly([[1, 8], [9, 3], [9, 13]], '#e53b3b');
+    p.rect(9, 3, 18, 10, '#d7dee8').rect(9, 3, 18, 2, '#ffffff').rect(9, 11, 18, 2, '#9aa3ad');
+    p.rect(13, 3, 3, 10, '#e53b3b');
+    p.poly([[21, 3], [27, 3], [28, 1]], '#e53b3b').poly([[21, 13], [27, 13], [28, 15]], '#e53b3b');
+    p.rect(27, 5, 3, 6, '#3a3a48');
+    if (i === 0) p.poly([[30, 5], [37, 8], [30, 11]], '#ffb03b').rect(30, 7, 3, 2, '#fff3b0');
+    else p.poly([[30, 6], [35, 8], [30, 10]], '#ffd23f');
+  }, { outline: OUT });
+
+  makeSheet(scene, 'saw:warn', 24, 22, 2, (p, i) => {
+    p.poly([[12, 1], [23, 20], [1, 20]], i ? '#ff4040' : '#ffd23f');
+    p.rect(11, 7, 2, 7, OUT).rect(11, 16, 2, 2, OUT);
+  }, { outline: OUT });
 }
 
 // Pedana che fa partire il tratto in volo.
@@ -111,6 +180,19 @@ function drawBlocks(scene) {
     }
   }, { outline: '#3a1d0e' });
 
+  // Blocco arcobaleno: contiene un potere. Le fasce scorrono (fotogrammi 0-5); usato diventa marrone ('saw:qblock' 1).
+  makeSheet(scene, 'saw:rbblock', 22, 22, RAINBOW.length, (p, i) => {
+    for (let y = 1; y < 21; y++) {
+      for (let x = 1; x < 21; x++) p.px(x, y, RAINBOW[(Math.floor((x + y) / 4) + RAINBOW.length - i) % RAINBOW.length]);
+    }
+    p.rect(1, 1, 20, 2, 'rgba(255,255,255,0.55)').rect(1, 1, 2, 20, 'rgba(255,255,255,0.55)');
+    p.rect(1, 19, 20, 2, 'rgba(26,12,40,0.35)').rect(19, 1, 2, 20, 'rgba(26,12,40,0.35)');
+    p.rect(6, 5, 10, 12, 'rgba(26,12,40,0.45)');
+    QMARK.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === '#') p.rect(9 + x, 7 + y + 1, 1, 1, '#2a1240').rect(8 + x, 7 + y, 1, 1, '#ffffff');
+    }));
+  }, { outline: '#2a1240' });
+
   makeSheet(scene, 'saw:spring', 24, 20, 2, (p, i) => {
     const top = i === 0 ? 3 : 10;
     p.rect(1, 16, 22, 3, '#5a6170').rect(1, 16, 22, 1, '#8a93a3');
@@ -155,10 +237,6 @@ function drawPowerups(scene) {
       p.rect(3, 4, 5, 10, '#e53b3b').rect(12, 4, 5, 10, '#e53b3b').rect(3, 12, 14, 5, '#e53b3b');
       p.rect(4, 12, 12, 1, '#ff7070').rect(3, 4, 1, 12, '#ff7070');
       p.rect(3, 2, 5, 3, '#e6edf5').rect(12, 2, 5, 3, '#e6edf5');
-    } else if (kind === 'cloud') {
-      p.circle(6, 11, 4, '#ffffff').circle(11, 9, 5, '#ffffff').circle(15, 12, 3, '#ffffff');
-      p.rect(4, 12, 13, 4, '#ffffff').rect(4, 14, 13, 2, '#cfe3f5');
-      p.px(9, 10, OUT).px(13, 10, OUT).rect(10, 12, 3, 1, '#ff8fb0');
     } else if (kind === 'heart') {
       p.circle(6, 7, 4, '#ff3d5a').circle(13, 7, 4, '#ff3d5a').poly([[2, 8], [18, 8], [10, 17]], '#ff3d5a');
       p.rect(4, 5, 2, 2, '#ffc0cc').rect(10, 11, 1, 3, '#ffffff').rect(9, 12, 3, 1, '#ffffff');
@@ -173,6 +251,13 @@ function drawPowerups(scene) {
       }
       p.poly([[13, 9], [20, 9], [16.5, 13.5]], '#c34dff');
       p.poly([[0, 11], [7, 11], [3.5, 6.5]], '#5ee87a');
+    } else if (kind === 'mystery') {
+      // sfera arcobaleno con il punto di domanda
+      RAINBOW.forEach((color, k) => p.circle(10, 10, 9 - k, color));
+      p.circle(10, 10, 5, '#ffffff');
+      QMARK.forEach((row, y) => [...row].forEach((ch, x) => {
+        if (ch === '#') p.rect(8 + x, 6 + y, 1, 1, '#2a1240');
+      }));
     } else {
       // cuore incrinato: Ayo è stato colpito e lampeggia
       p.circle(6, 7, 4, '#ff8fa3').circle(13, 7, 4, '#ff8fa3').poly([[2, 8], [18, 8], [10, 17]], '#ff8fa3');
@@ -590,6 +675,52 @@ const ZONE_ART = {
       p.circle(15, 15, 13, '#ffffff').circle(17, 17, 10, '#e6eefa');
       p.rect(9, 8, 3, 2, '#7a8494').rect(18, 20, 2, 2, '#7a8494').line(20, 9, 23, 6, '#6a4a2c');
       p.rect(7, 7, 2, 2, '#ffffff');
+    }],
+  },
+  sport: {
+    walker: [22, 22, 2, (p, i) => { // pallone da calcio arrabbiato che rotola
+      p.circle(11, 11, 9, '#f4f4f4');
+      const patches = i ? [[11, 3], [3, 13], [18, 14], [11, 19]] : [[6, 4], [17, 6], [12, 18], [3, 16]];
+      for (const [x, y] of patches) p.circle(x, y, 2, '#2a2a38');
+      p.rect(4, 8, 4, 4, '#ffffff').rect(11, 8, 4, 4, '#ffffff');
+      p.rect(4, 9, 2, 2, OUT).rect(11, 9, 2, 2, OUT);
+      p.line(4, 6, 8, 7, OUT).line(11, 7, 15, 6, OUT);
+    }],
+    flyer: [28, 22, 2, (p, i) => { // pallone da pallavolo con le ali
+      if (i === 0) p.poly([[14, 11], [22, 1], [27, 4], [20, 12]], '#ffffff');
+      else p.poly([[14, 13], [22, 21], [27, 18], [20, 12]], '#ffffff');
+      p.circle(11, 12, 8, '#ffd23f');
+      p.ellipse(11, 12, 3, 8, '#3a7fd0').rect(3, 11, 16, 2, '#f4f4f4');
+      p.rect(7, 6, 2, 2, '#fff6c8');
+      p.rect(5, 10, 2, 2, OUT);
+    }],
+    shooter: [30, 26, 2, (p, i) => { // sparapalline da tennis
+      p.rect(6, 22, 3, 3, '#3a3a48').rect(20, 22, 3, 3, '#3a3a48');
+      p.rect(4, 8, 22, 14, '#3f8a4a').rect(4, 8, 22, 2, '#5ec06c').rect(4, 19, 22, 3, '#2f6a38');
+      p.rect(9, 2, 14, 7, '#2f6a38').rect(10, 3, 12, 4, '#d4f04a');
+      p.rect(0, 12, 6, 6, '#5a6170').rect(0, 12, 6, 1, '#8a93a6');
+      p.rect(14, 12, 8, 4, '#f4f4f4').px(16, 13, '#3f8a4a');
+      if (i) p.rect(0, 10, 2, 2, '#ffffff').rect(0, 18, 2, 2, '#ffffff');
+    }],
+    obstacle: [24, 28, 2, (p, i) => {
+      if (i === 0) { // ostacolo da atletica
+        p.rect(3, 10, 2, 17, '#5a6170').rect(19, 10, 2, 17, '#5a6170');
+        p.rect(1, 25, 6, 2, '#3a3a48').rect(17, 25, 6, 2, '#3a3a48');
+        p.rect(1, 6, 22, 6, '#f4f4f4');
+        for (let x = 1; x < 23; x += 8) p.rect(x, 6, 4, 6, '#e53b3b');
+      } else { // borsone della palestra
+        p.ellipse(12, 21, 11, 6, '#3a7fd0').rect(2, 20, 21, 2, '#24548e');
+        p.rect(4, 17, 16, 1, '#ffd23f').ellipse(12, 15, 6, 3, '#2a2a38').ellipse(12, 15, 4, 1, '#3a7fd0');
+      }
+    }],
+    explosive: [20, 26, 1, (p) => { // bottiglia di gassosa agitata
+      p.rect(8, 1, 4, 3, '#e53b3b');
+      p.rect(7, 4, 6, 4, '#7ad8a0').rect(4, 8, 12, 16, '#7ad8a0').rect(4, 8, 3, 16, '#bff2d4');
+      p.rect(4, 13, 12, 6, '#f4f4f4').rect(7, 15, 6, 2, '#e53b3b');
+      for (const [x, y] of [[11, 10], [13, 21], [9, 22], [12, 6]]) p.px(x, y, '#ffffff');
+    }],
+    bullet: [10, 10, 1, (p) => { // pallina da tennis
+      p.circle(5, 5, 4, '#d4f04a').line(2, 2, 4, 6, '#ffffff').line(5, 7, 8, 4, '#ffffff');
     }],
   },
 };

@@ -2,6 +2,7 @@
 // Si occupa anche del movimento di nemici, proiettili, monete ed effetti.
 import { playSfx } from '../../audio/sfx.js';
 import { POWERUPS, hasRole, zoneKey } from './art.js';
+import { COIN_WORDS, WORD_ROWS, wordCells } from './coinWords.js';
 import { LOOP_IDS } from './loops.js';
 
 // Il terreno è a y = 0: tutto quello che sta sopra ha y negativa.
@@ -35,11 +36,19 @@ const RIDER_HALF = 44; // metà dell'altezza di Ayo: le monete del giro stanno s
 
 // Tratti speciali: escono a turno da un mazzo mescolato, così compaiono tutti con la stessa frequenza.
 // Ognuno ha il suo pattern più sotto (PATTERNS).
-const SPECIALS = ['loop', 'flight', 'lanes', 'smash', 'flip'];
+const SPECIALS = ['loop', 'flight', 'lanes', 'smash', 'flip', 'jetpack'];
+const FLYING_SPECIALS = ['flight', 'jetpack']; // due tratti in volo non escono uno dopo l'altro
+// Poteri dei blocchi arcobaleno, tutti con la stessa probabilità. Per aggiungerne uno: il nome qui,
+// l'icona in art.js (POWERUPS) e l'effetto in SuperAyoWorldScene.js (startPower / applyPowerup).
+export const BLOCK_POWERS = ['giant', 'tiny', 'star', 'magnet', 'heart'];
 const SPECIAL_EVERY = 1700; // circa un tratto speciale ogni tanti pixel di zona
 const SPECIAL_GAP = 500; // strada normale minima tra due tratti speciali
 const FLIP_ROOM = 1800; // zona che deve restare davanti per far uscire il "sottosopra"
 const FLIGHT_MAX_SHIFT = 150; // di quanto può spostarsi in altezza il passaggio tra una colonna e la successiva
+// tratto col jetpack
+const JETPACK_TIME = 9; // secondi di volo (alla velocità di quando il tratto viene costruito)
+const WORD_STEP = 15; // distanza tra le monete di una scritta
+const ZAP_STEP = 10; // distanza tra i pezzi di collisione lungo una barra elettrica
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const randInt = (min, max) => Math.floor(rand(min, max + 1));
@@ -80,6 +89,8 @@ export class LevelGenerator {
     this.endX = Infinity;
     this.deck = []; // tratti speciali ancora da giocare, dura per tutta la partita
     this.lastSpecial = null;
+    this.wordDeck = []; // scritte di monete ancora da usare (si rimescolano finite tutte)
+    this.powerBag = []; // poteri dei blocchi arcobaleno ancora da dare (vedi randomPower)
   }
 
   get rider() {
@@ -108,7 +119,8 @@ export class LevelGenerator {
   // Le carte saltate restano lì e usciranno subito dopo: alla lunga ogni tratto esce lo stesso numero di volte.
   drawSpecial() {
     const flipRoom = this.zone.length - this.cursor >= FLIP_ROOM;
-    const ok = (name) => name !== this.lastSpecial && (name !== 'flip' || flipRoom);
+    const bothFlying = (name) => FLYING_SPECIALS.includes(name) && FLYING_SPECIALS.includes(this.lastSpecial);
+    const ok = (name) => name !== this.lastSpecial && !bothFlying(name) && (name !== 'flip' || flipRoom);
     let i = this.deck.findIndex(ok);
     if (i < 0) {
       this.deck.push(...shuffle(SPECIALS));
@@ -162,7 +174,7 @@ export class LevelGenerator {
     } else {
       const sign = this.scene.add.image(px - 80, GROUND, 'saw:sign').setOrigin(0.5, 1).setDepth(DEPTH.decor);
       this.decor.push(sign);
-      this.label(px - 80, GROUND - 66, next.zone.area.toUpperCase());
+      this.label(px - 80, GROUND - 66, (next.zone.area ?? next.zone.location).toUpperCase());
     }
   }
 
@@ -280,28 +292,27 @@ export class LevelGenerator {
     return sprite;
   }
 
+  // Blocco "?": giallo con monete, arcobaleno con un potere (content.type === 'power').
   qblock(x, y, content) {
-    const block = this.scene.solids.create(x, y, 'saw:qblock', 0).setDepth(DEPTH.platforms);
+    const rainbow = content.type === 'power';
+    const block = this.scene.solids.create(x, y, rainbow ? 'saw:rbblock' : 'saw:qblock', 0).setDepth(DEPTH.platforms);
     block.body.checkCollision.left = false;
     block.body.checkCollision.right = false;
     block.isBlock = true;
+    block.isRainbow = rainbow;
     block.content = content;
     block.baseY = y;
-    if (content.type === 'power') this.lastPowerAt = x;
+    if (rainbow) this.lastPowerAt = x;
     return block;
   }
 
+  // Potere del blocco arcobaleno, scelto quando lo si prende (vedi scene.receivePower).
+  // Tutti hanno la stessa probabilità: escono da un sacchetto mescolato, quindi ogni giro di
+  // BLOCK_POWERS.length blocchi arcobaleno li dà tutti una volta (nessuno resta a lungo senza uscire).
   // Il "sottosopra" non esce dai blocchi: è uno dei tratti speciali (vedi SPECIALS).
   randomPower() {
-    const lives = this.scene.lives;
-    return weightedPick({
-      giant: 1.6,
-      tiny: 1,
-      star: 1.2,
-      magnet: 1.8,
-      cloud: 1.3,
-      heart: lives < 3 ? 2.5 : 0.6,
-    });
+    if (!this.powerBag.length) this.powerBag = shuffle(BLOCK_POWERS);
+    return this.powerBag.pop();
   }
 
   obstacle(x, kind = 'obstacle') {
@@ -415,6 +426,12 @@ export class LevelGenerator {
       for (const c of this.coins) c.setFrame(frame);
     }
 
+    // le fasce dei blocchi arcobaleno scorrono
+    const rainbowFrame = Math.floor(this.time * 10) % 6;
+    for (const s of this.scene.solids.getChildren()) {
+      if (s.isRainbow && !s.used) s.setFrame(rainbowFrame);
+    }
+
     if (this.zone.id === 'sea') {
       const wave = Math.round(this.time * 24);
       for (const g of this.grounds) g.sprite.tilePositionX = g.sprite.baseTileX + wave;
@@ -472,6 +489,10 @@ export class LevelGenerator {
         e.x += e.vx * dt;
         e.y += e.vy * dt;
         e.life -= dt;
+        if (e.rocket) {
+          e.setFrame(Math.floor(e.t * 16) % 2);
+          if (Math.random() < 0.7) this.scene.burst('fire', e.x + 18, e.y, 1);
+        }
         if (e.life <= 0 || e.x < view.left - 60) e.destroy();
         break;
       case 'shell':
@@ -591,6 +612,7 @@ export class LevelGenerator {
       const step = (300 + 900 * k) * dt;
       if (dist <= step + 10) {
         if (item.isCoin) this.scene.collectCoin(item.x, item.y);
+        else if (item.kind === 'mystery') this.scene.receivePower();
         else this.scene.applyPowerup(item.kind);
         item.destroy();
         return false;
@@ -622,18 +644,24 @@ export class LevelGenerator {
         }
       }
       if (c.x + COIN_HALF < left || c.x - COIN_HALF > right || c.y + COIN_HALF < top || c.y - COIN_HALF > bottom) return true;
-      this.scene.collectCoin(c.x, c.y);
-      c.destroy();
+      this.takeCoin(c);
       return false;
     });
+  }
+
+  // Moneta presa. Se era l'ultima di una scritta, arriva il bonus.
+  takeCoin(c) {
+    this.scene.collectCoin(c.x, c.y);
+    const word = c.word;
+    if (word && --word.left === 0) this.scene.completeWord(word.text, c.x, c.y);
+    c.destroy();
   }
 
   // Monete nel giro della morte (lì il corpo fisico è spento).
   collectCoinsNear(x, y, radius) {
     this.coins = this.coins.filter((c) => {
       if (Math.hypot(c.x - x, c.y - y) > radius) return true;
-      this.scene.collectCoin(c.x, c.y);
-      c.destroy();
+      this.takeCoin(c);
       return false;
     });
   }
@@ -675,7 +703,7 @@ export class LevelGenerator {
     this.scene.tweens.add({ targets: block, y: block.baseY - 6, duration: 70, yoyo: true, onComplete: () => block.setY(block.baseY) });
     const c = block.content;
     if (c.type === 'power') {
-      this.spawnItem(c.kind, block.x, block.baseY - 16);
+      this.spawnItem('mystery', block.x, block.baseY - 16);
       playSfx('bump');
       this.useBlock(block);
     } else {
@@ -687,14 +715,14 @@ export class LevelGenerator {
 
   useBlock(block) {
     block.used = true;
-    block.setFrame(1);
+    block.setTexture('saw:qblock', 1);
   }
 
   // Ayo gigante distrugge il blocco, ma il contenuto esce lo stesso.
   smashBlock(block) {
     if (!block.used) {
       const c = block.content;
-      if (c.type === 'power') this.spawnItem(c.kind, block.x, block.baseY);
+      if (c.type === 'power') this.spawnItem('mystery', block.x, block.baseY);
       else for (let i = 0; i < (c.type === 'multi' ? c.left : 1); i++) this.popCoin(block.x + i * 6, block.baseY);
     }
     this.scene.burst('brick', block.x, block.y, 14);
@@ -735,6 +763,12 @@ export class LevelGenerator {
       e.kind = 'squashed';
       e.t = 0;
       this.scene.burst('dust', e.x, e.y - 4, 8);
+      return;
+    }
+    if (e.rocket) {
+      const { x, y } = e;
+      e.destroy();
+      this.explode(x, y, { radius: 30 });
       return;
     }
     if (e.kind === 'bullet' || e.kind === 'shell' || e.kind === 'meteor') {
@@ -781,6 +815,109 @@ export class LevelGenerator {
     const y = o.y - o.displayHeight / 2;
     o.destroy();
     this.explode(x, y, { radius: 60 });
+  }
+
+  // ------------------------------------------------------------------ tratto col jetpack
+
+  // Barra elettrica tra due sfere, centrata in (cx, cy) e inclinata di "angle".
+  // La collisione è fatta di quadratini lungo la barra (i corpi della fisica non ruotano).
+  zapper(cx, cy, length, angle) {
+    const scene = this.scene;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const beam = scene.add.tileSprite(Math.round(cx), Math.round(cy), Math.round(length), 12, 'saw:zapbeam')
+      .setRotation(angle)
+      .setDepth(DEPTH.enemies);
+    beam.animate = (t) => {
+      beam.tilePositionX = Math.floor(t * 90) % 16;
+      beam.setAlpha(Math.floor(t * 20) % 5 === 0 ? 0.55 : 1);
+    };
+    const ends = [-1, 1].map((k) => scene.add.image(
+      Math.round(cx + (cos * length * k) / 2),
+      Math.round(cy + (sin * length * k) / 2),
+      'saw:zapnode',
+    ).setDepth(DEPTH.enemies));
+    const zap = { objects: [beam, ...ends], zones: [] };
+    this.decor.push(beam, ...ends);
+    const n = Math.max(1, Math.round(length / ZAP_STEP));
+    for (let i = 0; i <= n; i++) {
+      const s = -length / 2 + (length * i) / n;
+      const zone = scene.add.zone(cx + cos * s, cy + sin * s, 12, 12);
+      scene.hazards.add(zone);
+      zone.zapper = zap;
+      zap.zones.push(zone);
+    }
+    return zap;
+  }
+
+  // Ayo gigante o invincibile spacca la barra.
+  breakZapper(zap) {
+    if (zap.broken) return;
+    zap.broken = true;
+    const [beam] = zap.objects;
+    if (beam.active) this.scene.burst('spark', beam.x, beam.y, 18);
+    playSfx('break');
+    zap.objects.forEach((o) => o.destroy());
+    zap.zones.forEach((z) => z.destroy());
+  }
+
+  // Scritta di monete con l'angolo in alto a sinistra in (x, top). Restituisce la larghezza.
+  coinWord(x, top, text) {
+    const { cells, width } = wordCells(text);
+    const word = { text: text.toUpperCase(), left: cells.length };
+    for (const [col, row] of cells) this.coin(x + col * WORD_STEP, top + row * WORD_STEP).word = word;
+    return width * WORD_STEP;
+  }
+
+  nextWord() {
+    if (!COIN_WORDS.length) return null;
+    if (!this.wordDeck.length) this.wordDeck = shuffle(COIN_WORDS);
+    return this.wordDeck.pop();
+  }
+
+  // Un pezzo del tratto col jetpack a partire da x, tra le altezze top e bottom. Restituisce la larghezza.
+  jetpackChunk(x, top, bottom, d, type) {
+    const band = bottom - top;
+    const mid = (top + bottom) / 2;
+    switch (type) {
+      case 'word': {
+        const text = this.nextWord();
+        if (!text) return this.jetpackChunk(x, top, bottom, d, 'wave');
+        const h = (WORD_ROWS - 1) * WORD_STEP;
+        const y = Math.round(rand(top + 20, bottom - h - 20));
+        return this.coinWord(x, y, text) + 260;
+      }
+      case 'wave': {
+        const y = rand(top + 70, bottom - 70);
+        for (let i = 0; i < 14; i++) this.coin(x + i * 26, y + Math.sin(i * 0.6) * 55);
+        return 14 * 26 + 200;
+      }
+      case 'block': {
+        const y = rand(top + 20, bottom - 60);
+        for (let row = 0; row < 3; row++) this.coinRow(x, y + row * 20, 8, 20);
+        return 8 * 20 + 220;
+      }
+      case 'gate': {
+        // due barre verticali, una dall'alto e una dal basso, con il passaggio (e le monete) in mezzo
+        const gap = Math.round(Math.max(190, 230 - d * 40));
+        const gapTop = Math.round(rand(top + 40, bottom - 40 - gap));
+        if (gapTop - top > 40) this.zapper(x, (top + gapTop) / 2, gapTop - top - 10, Math.PI / 2);
+        if (bottom - gapTop - gap > 40) this.zapper(x, (gapTop + gap + bottom) / 2, bottom - gapTop - gap - 10, Math.PI / 2);
+        for (let k = -1; k <= 1; k++) this.coin(x, gapTop + gap / 2 + k * 26);
+        return Math.round(rand(320, 380) - d * 30);
+      }
+      default: {
+        // una barra sola, dritta o storta, con le monete dall'altra parte
+        const angle = pick([0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]);
+        const length = Math.round(angle === 0 ? rand(120, 200) : Math.min(band * 0.45, rand(100, 150 + d * 40)));
+        const half = (Math.abs(Math.sin(angle)) * length) / 2;
+        const cy = rand(top + half + 10, bottom - half - 10);
+        this.zapper(x, cy, length, angle);
+        const coinsY = cy < mid ? Math.min(bottom - 20, cy + half + 70) : Math.max(top + 20, cy - half - 70);
+        this.coinRow(x - 60, coinsY, 5, 26);
+        return Math.round(rand(300, 360) - d * 30);
+      }
+    }
   }
 
   // Giro della morte con l'entrata in x0. def viene da scene.loopDef (forma, percorso, texture).
@@ -871,7 +1008,7 @@ const PATTERNS = {
     }
     g.platform(x + 200, -118, 5);
     g.coinRow(x + 220, -146, 5);
-    g.qblock(x + 280, -262, chance(0.45) ? { type: 'power', kind: g.randomPower() } : { type: 'multi', left: 5 });
+    g.qblock(x + 280, -262, chance(0.45) ? { type: 'power' } : { type: 'multi', left: 5 });
     if (!withGap && chance(0.5)) g.walker(x + 560, x + 400, x + w - 20);
     return w;
   },
@@ -881,7 +1018,7 @@ const PATTERNS = {
     g.addGround(x, x + w);
     const bx = x + 250;
     g.qblock(bx, -150, { type: 'coin' });
-    g.qblock(bx + 22, -150, { type: 'power', kind: g.randomPower() });
+    g.qblock(bx + 22, -150, { type: 'power' });
     g.qblock(bx + 44, -150, { type: 'coin' });
     g.coinRow(bx - 4, -190, 3, 26);
     return w;
@@ -935,6 +1072,51 @@ const PATTERNS = {
       for (let k = -1; k <= 1; k++) g.coin(px, gapTop + gapH / 2 + k * 26);
       g.triggers.push({ x: px + 24, fire: () => scene.passPillar() });
       px += Math.round(rand(340, 400) - d * 30);
+    }
+    g.triggers.push({ x: end, fire: () => scene.endFlight() });
+    g.coinRow(end + 80, -40, 5);
+    return w;
+  },
+
+  // Tratto col jetpack: si raccoglie lo zaino e per un po' si vola tenendo premuto,
+  // tra barre elettriche, missili da destra (li lancia la scena) e monete, anche a forma di scritta.
+  jetpack(g, x, d) {
+    const scene = g.scene;
+    const start = x + 300;
+    const len = Math.round(JETPACK_TIME * (scene.speed + 20));
+    const end = start + len;
+    const w = end - x + 360;
+    g.addGround(x, x + w);
+
+    const py = GROUND - 56;
+    const glow = scene.add.image(start, py, 'saw:glow').setScale(3).setTint(0xff9a3c).setAlpha(0.7).setDepth(DEPTH.items);
+    const icon = scene.add.image(start, py, 'saw:jetpackicon').setScale(2).setDepth(DEPTH.items);
+    icon.animate = (t) => icon.setY(py + Math.round(Math.sin(t * 5) * 4));
+    g.decor.push(glow, icon);
+    g.blinkLabel(start, GROUND - 130, 'JETPACK!');
+    const ceil = scene.flightCeiling();
+    g.triggers.push({
+      x: start - 10,
+      fire: () => {
+        icon.setVisible(false);
+        glow.setVisible(false);
+        scene.startFlight(ceil, 'jetpack', end);
+      },
+    });
+
+    const top = ceil + 24;
+    const bottom = GROUND - 24;
+    let cx = start + 460;
+    let words = 0;
+    let index = 0;
+    while (cx < end - 300) {
+      // la prima scritta arriva presto; poi barre, monete e al massimo un'altra scritta
+      let type;
+      if (index === 1 || (words < 2 && index > 3 && chance(0.25))) type = 'word';
+      else type = weightedPick({ zapper: 3, gate: 1 + d * 1.5, wave: 1.1, block: 0.7 });
+      if (type === 'word') words += 1;
+      cx += g.jetpackChunk(cx, top, bottom, d, type);
+      index += 1;
     }
     g.triggers.push({ x: end, fire: () => scene.endFlight() });
     g.coinRow(end + 80, -40, 5);

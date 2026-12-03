@@ -66,6 +66,14 @@ const THEMES = {
     edge: '#e6f6ff',
     line: '#bfe6ff',
   },
+  sport: {
+    // pista di atletica tra il prato
+    bg: '#4aa85a',
+    specks: ['#5ec06c', '#3d8f4c', '#7ad86a'],
+    track: '#c4483a',
+    edge: '#f4f4f4',
+    line: '#f4f4f4',
+  },
   dolomiti: {
     bg: '#e6eefa',
     specks: ['#ffffff', '#cddcf0', '#d8e4f5'],

@@ -214,6 +214,38 @@ Contratto comune:
 - Risultati converte il punteggio in punti, aggiorna salvataggio e record.
 - Aggiungere un minigioco = creare la scena + aggiungere una voce al registro, senza toccare Home o Risultati.
 
+**Super Ayo World** (`src/minigames/superAyoWorld/`):
+- I tratti speciali (giro della morte, volo, jetpack, discesa, muro, sottosopra) sono in `SPECIALS` di `LevelGenerator.js`.
+- I poteri escono solo dai blocchi arcobaleno, finiscono nel riquadro in alto e si usano toccandolo. I blocchi gialli danno monete.
+- Le scritte di monete del jetpack sono in `COIN_WORDS` di `coinWords.js`.
+- I poteri attivi continuano anche quando si cambia scenario. Solo il "sottosopra" finisce, perché il nuovo scenario parte dritto.
+- I poteri dei blocchi arcobaleno (`BLOCK_POWERS` in `LevelGenerator.js`) escono tutti con la stessa probabilità, da un sacchetto mescolato: ogni 5 blocchi arcobaleno escono tutti e 5 (gigante, mini, stella, calamita, cuore), ciascuno una volta.
+- Colpi:
+  - **Colpo normale:** Ayo lampeggia; un secondo colpo mentre lampeggia toglie una vita.
+  - **Colpo pesante:** il muro "tocca veloce" non sfondato in tempo e il missile del jetpack tolgono subito una vita intera.
+
+**Scenari di Super Ayo World.** Ci sono scenari principali, che possono avere scenari secondari:
+
+| Scenario principale | Scenari secondari | id |
+| --- | --- | --- |
+| Pescarola | Via Agucchi, Centro Sportivo | `pescarola`, `sport` |
+| Tunisia | Città, Mare, Deserto | `medina`, `sea`, `desert` |
+| Dolomiti | nessuno | `dolomiti` |
+| Spazio | nessuno | `space` |
+
+- Durante la partita capitano tutti gli scenari secondari, più gli scenari principali che non ne hanno.
+- Uno scenario secondario mostra il titolo del suo principale e, come sottotitolo, il proprio nome (es. "PESCAROLA" / "Centro Sportivo"). Uno scenario principale senza secondari mostra solo il titolo (es. "DOLOMITI").
+- L'ordine è casuale: ogni "giro" li attraversa tutti una volta, mescolati, e il giro nuovo non comincia con lo scenario appena finito.
+- Si può passare da uno scenario a qualunque altro, anche di un principale diverso: tra principali diversi c'è un portale, tra secondari dello stesso principale un cartello.
+- Tutti gli scenari durano uguale: `ZONE_LENGTH` in `zones.js`.
+
+Per aggiungere uno scenario:
+1. Una voce in `SCENARIOS` di `src/minigames/superAyoWorld/zones.js`: un secondario dentro `areas` del suo principale, oppure un principale nuovo con o senza `areas`.
+2. I disegni dei nemici in `ZONE_ART` di `art.js`, con lo stesso `id`.
+3. Lo sfondo, il terreno e le piattaforme in `PAINTERS` di `scenery.js`, con lo stesso `id`.
+
+Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fondo dei buchi in `PIT_COLORS` di `SuperAyoWorldScene.js`. Per togliere uno scenario basta togliere la sua voce da `SCENARIOS`.
+
 ---
 
 ## Struttura delle cartelle

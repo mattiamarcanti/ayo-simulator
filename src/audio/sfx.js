@@ -75,7 +75,6 @@ const SOUNDS = {
   jump: () => tone(330, 0.14, { to: 700, volume: 0.22 }),
   double: () => tone(440, 0.15, { to: 990, volume: 0.22 }),
   triple: () => notes([660, 880, 1320], 0.05, { volume: 0.2 }),
-  flap: () => tone(500, 0.1, { to: 760, type: 'triangle', volume: 0.25 }),
   coin: () => { tone(988, 0.07, { volume: 0.16 }); tone(1319, 0.2, { volume: 0.16, delay: 0.06 }); },
   stomp: () => { tone(380, 0.12, { to: 90, volume: 0.32 }); noise(0.08, { volume: 0.2 }); },
   hurt: () => tone(440, 0.4, { to: 70, type: 'sawtooth', volume: 0.25 }),

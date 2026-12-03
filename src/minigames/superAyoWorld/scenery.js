@@ -500,6 +500,95 @@ const PAINTERS = {
     },
     loop: ['#ffffff', '#e53b3b', '#7a8494'],
   },
+
+  // Pescarola, Centro Sportivo: palazzi e alberi, la tribuna con i fari, la rete col canestro e la pista di atletica.
+  sport: {
+    sky(p, w, h, rng) {
+      skyGradient(p, w, h, [[0, '#3a78d0'], [0.55, '#78b4ee'], [0.9, '#bfe0f6'], [1, '#ffe2b0']]);
+      const sx = Math.round(w * 0.22);
+      const sy = Math.round(h * 0.14);
+      halo(p, sx, sy, 12, '255,240,190');
+      p.circle(sx, sy, 12, '#fff2c0').circle(sx, sy, 9, '#fff8de');
+      for (let k = 0; k < 4; k++) {
+        cloud(p, rng.int(0, w - 40), rng.int(Math.round(h * 0.08), Math.round(h * 0.45)), rng.pick([1, 1, 2]));
+      }
+    },
+    layers: [
+      { factor: 0.12, TW: 512, height: 0.48, draw(p, TW, h, rng) {
+        let x = 0;
+        while (x < TW) {
+          const w = Math.min(rng.int(30, 70), TW - x);
+          const bh = rng.int(Math.round(h * 0.3), Math.round(h * 0.8));
+          p.rect(x, h - bh, w, bh, '#8aa0bc').rect(x, h - bh, w, 2, '#a8bcd4');
+          for (let wy = h - bh + 6; wy < h - 8; wy += 8) {
+            for (let wx = x + 4; wx < x + w - 4; wx += 7) p.rect(wx, wy, 3, 4, '#a8bcd4');
+          }
+          x += w + rng.int(6, 24);
+        }
+        for (let k = 0; k < 16; k++) {
+          const r = rng.int(10, 18);
+          const tx = rng.int(0, TW - 1);
+          wrap(TW, tx - r, r * 2 + 1, (xx) => p.circle(xx + r, h - r + 4, r, k % 2 ? '#4f8a5e' : '#5a9a68'));
+        }
+        p.rect(0, h - 6, TW, 6, '#4f8a5e');
+      } },
+      { factor: 0.35, TW: 640, height: 0.42, draw(p, TW, h, rng) {
+        // tribuna con il pubblico
+        const top = Math.round(h * 0.4);
+        p.rect(0, top, TW, h - top, '#4a5a78');
+        for (let y = top + 7; y < h - 8; y += 6) {
+          p.rect(0, y, TW, 1, '#3a4864');
+          for (let x = rng.int(0, 3); x < TW - 2; x += rng.int(3, 6)) {
+            if (rng.chance(0.65)) p.rect(x, y - 3, 2, 3, rng.pick(['#ff4f6a', '#ffd23f', '#4ec8ff', '#f4f4f4', '#7dff6b', '#ff9a3c']));
+          }
+        }
+        p.rect(0, h - 8, TW, 8, '#3a4864');
+        p.rect(0, top - 8, TW, 4, '#c8d0dc').rect(0, top - 4, TW, 4, '#8a93a6');
+        for (let x = 20; x < TW; x += 80) p.rect(x, top - 4, 3, h - top + 4, '#6a7488');
+        // torri dei fari
+        for (const lx of [110, 430]) {
+          p.rect(lx, 10, 4, h - 10, '#5a6170');
+          p.rect(lx - 12, 0, 28, 13, '#3a404c');
+          for (let k = 0; k < 4; k++) for (let j = 0; j < 2; j++) p.rect(lx - 10 + k * 7, 2 + j * 6, 5, 4, '#fff6c8');
+        }
+      } },
+      { factor: 0.7, TW: 576, height: 0.3, draw(p, TW, h) {
+        // rete metallica a rombi
+        const ft = Math.max(0, h - 58);
+        for (let y = ft; y < h; y++) {
+          for (let x = 0; x < TW; x++) {
+            if ((x + y) % 8 === 0 || (x - y + 4096) % 8 === 0) p.px(x, y, 'rgba(40,52,64,0.45)');
+          }
+        }
+        p.rect(0, ft, TW, 3, '#5a6170').rect(0, ft, TW, 1, '#8a93a6');
+        for (let x = 0; x < TW; x += 48) p.rect(x, ft, 3, h - ft, '#4a5060');
+        // canestro
+        const bx = 300;
+        const top = Math.max(0, h - 130);
+        p.rect(bx, top + 12, 5, h - top - 12, '#3a404c');
+        p.rect(bx - 24, top, 26, 18, '#f4f4f4').rect(bx - 24, top, 26, 1, '#c8d0dc');
+        p.rect(bx - 16, top + 6, 10, 8, '#e53b3b').rect(bx - 14, top + 8, 6, 4, '#f4f4f4');
+        p.rect(bx - 34, top + 15, 12, 2, '#ff7a1c');
+        for (let k = 0; k < 4; k++) p.line(bx - 33 + k * 3, top + 17, bx - 31 + k * 2, top + 25, '#f4f4f4');
+      } },
+    ],
+    ground(p, D) {
+      p.rect(0, 0, 64, D, '#5a2a22');
+      p.rect(0, 0, 64, 3, '#7ad86a').rect(0, 3, 64, 14, '#c4483a').rect(0, 3, 64, 1, '#e06a58');
+      p.rect(0, 9, 64, 1, '#f4f4f4').rect(0, 16, 64, 1, '#9a3428');
+      const rng = makeRng(11);
+      for (let i = 0; i < 40; i++) p.px(rng.int(0, 63), rng.int(4, 15), '#a83a2e');
+      for (let i = 0; i < 60; i++) p.px(rng.int(0, 63), rng.int(20, D - 1), rng.pick(['#6a3428', '#4a221c']));
+      for (let y = 70; y < D; y += 8) p.dither(0, y, 64, 1, '#3e1c18');
+    },
+    platform(p) {
+      // panchina
+      p.rect(0, 2, 32, 4, '#3a7fd0').rect(0, 2, 32, 1, '#6aa8ec').rect(0, 6, 32, 2, '#24548e');
+      p.rect(3, 8, 3, 4, '#5a6170').rect(26, 8, 3, 4, '#5a6170');
+      p.rect(0, 9, 32, 1, '#5a6170');
+    },
+    loop: ['#ffffff', '#d84a3a', '#5a6170'],
+  },
 };
 
 // Crea le texture della zona per lo schermo W × H con il terreno a groundY.

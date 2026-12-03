@@ -1,7 +1,8 @@
 // Super Ayo World: Ayo corre da solo sulla sua tavola; un tocco = salto (fino a 3 di fila).
-// Le location (Pescarola, lo Spazio, la Tunisia, le Dolomiti...) arrivano in ordine casuale,
-// collegate da portali. Lungo la strada: giri della morte, tratti in volo, discese a corsie,
-// muri da sfondare e un bonus che capovolge il mondo.
+// Gli scenari (Pescarola - Via Agucchi, Tunisia - Mare, Dolomiti...) arrivano in ordine casuale,
+// collegati da portali (vedi zones.js). Lungo la strada: giri della morte, tratti in volo, tratti col jetpack,
+// discese a corsie, muri da sfondare e un bonus che capovolge il mondo.
+// I poteri escono dai blocchi arcobaleno e finiscono nel riquadro in alto: si usano toccandolo.
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
 import { getRecord } from '../../save.js';
@@ -12,7 +13,7 @@ import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { POWERUPS, createCommonTextures, createZoneExtras, createZoneTextures } from './art.js';
 import { LaneRun } from './LaneRun.js';
-import { DEPTH, GROUND, LevelGenerator } from './LevelGenerator.js';
+import { BLOCK_POWERS, DEPTH, GROUND, LevelGenerator } from './LevelGenerator.js';
 import { LOOP_IDS, LOOP_SHAPES, buildLoopPath, loopSpan, makeLoopTexture } from './loops.js';
 import { BODY_H, Rider } from './Rider.js';
 import { createScenery } from './scenery.js';
@@ -24,16 +25,27 @@ const START_LIVES = 3;
 const MAX_LIVES = 5;
 const HIT_INVULNERABLE = 1.6; // dopo aver perso una vita
 const GHOST_GRACE = 0.9; // subito dopo il primo colpo, per non prenderne due insieme
-const POWER_TIME = { giant: 8, tiny: 8, star: 7, magnet: 10, cloud: 8, flip: 12, ghost: 7 };
+const POWER_TIME = { giant: 8, tiny: 8, star: 7, magnet: 10, flip: 12, ghost: 7 };
 const POWER_NAMES = {
   giant: 'AYO GIGANTE!',
   tiny: 'MINI AYO!',
   star: 'INVINCIBILE!',
   magnet: 'CALAMITA!',
-  cloud: 'NUVOLA!',
   heart: '+1 VITA!',
   flip: 'SOTTOSOPRA!',
 };
+// riquadro del potere (in alto, stile Mario Kart)
+const SLOT_SPIN = 1.1; // secondi di "roulette" prima di scoprire il potere
+const SLOT_TICK = 0.07;
+const ROULETTE = BLOCK_POWERS; // icone che girano prima di scoprire il potere
+const SLOT_FULL_BONUS = 300; // blocco arcobaleno preso con un potere già pronto
+const NOT_IN_FLIGHT = ['giant', 'tiny']; // poteri che in volo non si possono usare
+// jetpack: missili da destra, annunciati da un cartello che segue l'altezza di Ayo
+const MISSILE_FIRST = 2; // secondi prima del primo missile
+const MISSILE_TRACK = 1.1; // il cartello insegue Ayo...
+const MISSILE_LOCK = 0.4; // ...poi si ferma e lampeggia, e parte il missile
+const MISSILE_SPEED = 380; // verso sinistra, in più del movimento del mondo
+const WORD_BONUS = 500; // scritta di monete presa tutta
 const BASE_SPEED = 200;
 const MAX_SPEED = 330;
 const LAP_SPEED = 30; // in più a ogni giro completo
@@ -47,6 +59,7 @@ const PIT_COLORS = {
   medina: '#2a1c14',
   sea: '#0f3a66',
   dolomiti: '#1c2a44',
+  sport: '#1a2418',
 };
 // giro della morte
 const LOOP_APPROACH = 190; // pixel prima dell'entrata in cui il tocco non fa saltare
@@ -113,6 +126,11 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.speed = BASE_SPEED;
     this.difficulty = 0;
     this.powers = {};
+    this.stored = null; // potere nel riquadro: { kind, spin, tick, shown }
+    this.slotUsable = false;
+    this.pressPointers = new Set();
+    this.missileWarnings = [];
+    this.wordsDone = 0;
     this.loop = null;
     this.flight = null;
     this.lanes = null;
@@ -218,6 +236,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     r.gravity = this.zone.gravity;
     r.jumpScale = this.zone.jumpScale;
     this.flight = null;
+    this.clearMissileWarnings();
     r.setFlight(false);
     r.noJump = false;
     r.setVehicle(this.zone.vehicle);
@@ -239,7 +258,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
   // La prossima zona del percorso (senza consumarla). Finito un giro se ne mescola un altro.
   nextZone() {
     if (!this.route.length) {
-      this.route = buildRoute(this.zone.location);
+      this.route = buildRoute(this.zoneIndex);
       this.routeNewLap = true;
     }
     const index = this.route[0];
@@ -469,15 +488,22 @@ export class SuperAyoWorldScene extends Phaser.Scene {
       return;
     }
     if (r.invulnerable > 0) return;
+    // il missile del jetpack toglie subito una vita intera
+    const heavy = Boolean(e.rocket);
     if (!e.stompable) this.generator.killEnemy(e, 'pop');
-    this.playerHit();
+    if (heavy) this.heavyHit();
+    else this.playerHit();
   }
 
-  // Colonne del tratto in volo.
+  // Colonne del tratto in volo e barre elettriche del jetpack.
   onHazard(h) {
-    if (!h.active) return;
+    if (!h.active || h.zapper?.broken) return;
     if (this.powered) {
       this.score += 100;
+      if (h.zapper) {
+        this.generator.breakZapper(h.zapper);
+        return;
+      }
       this.burst('brick', h.x, this.rider.body.center.y, 12);
       playSfx('break');
       h.destroy();
@@ -537,6 +563,21 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     return true;
   }
 
+  // Colpo pesante (muro non sfondato in tempo, missile del jetpack): niente lampeggio, si perde subito
+  // una vita intera. Ayo gigante o invincibile non si fa niente.
+  heavyHit() {
+    const r = this.rider;
+    if (this.state !== 'run' || this.powered || !r.solid) return false;
+    if (r.mode === 'tiny') this.endPower('tiny');
+    if (this.flight) this.flight.hits += 1;
+    this.endPower('ghost');
+    this.popText(r.centerX, r.visualTop - 10, '-1 VITA', '#ff8fa3');
+    if (!this.loseLife()) return true;
+    r.invulnerable = HIT_INVULNERABLE;
+    r.knock();
+    return true;
+  }
+
   // Restituisce false se era l'ultima vita.
   loseLife() {
     this.lives = Math.max(0, this.lives - 1);
@@ -576,6 +617,97 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.startPower(kind);
   }
 
+  // ------------------------------------------------------------------ riquadro del potere
+
+  // Sfera arcobaleno presa: parte la roulette nel riquadro. Con un potere già pronto valgono solo punti.
+  receivePower() {
+    if (this.state !== 'run') return;
+    const r = this.rider;
+    if (this.stored) {
+      this.score += SLOT_FULL_BONUS;
+      this.popText(r.centerX, r.visualTop - 10, `+${SLOT_FULL_BONUS}`, COLORS.gold);
+      playSfx('coin');
+      return;
+    }
+    this.stored = { kind: this.generator.randomPower(), spin: SLOT_SPIN, tick: 0, shown: 0 };
+    this.slotUsable = false;
+    playSfx('bump');
+    this.refreshSlot();
+  }
+
+  // Il potere si può usare adesso? (non durante le schermate speciali; in volo solo alcuni)
+  canUsePower(kind) {
+    if (this.state !== 'run' || this.paused || this.frozen) return false;
+    if (this.lanes || this.lanesStarting || this.smash || this.loop) return false;
+    if (this.flight && NOT_IN_FLIGHT.includes(kind)) return false;
+    return true;
+  }
+
+  useStoredPower() {
+    const S = this.stored;
+    if (!S || S.spin > 0 || this.paused) return;
+    if (!this.canUsePower(S.kind)) {
+      playSfx('bump');
+      return;
+    }
+    this.stored = null;
+    this.slotUsable = false;
+    this.refreshSlot();
+    this.applyPowerup(S.kind);
+  }
+
+  updateSlot(dt) {
+    const S = this.stored;
+    if (S && S.spin > 0) {
+      S.spin -= dt;
+      S.tick -= dt;
+      if (S.spin <= 0) {
+        S.spin = 0;
+        playSfx('start');
+        this.refreshSlot();
+      } else if (S.tick <= 0) {
+        S.tick = SLOT_TICK;
+        S.shown = (S.shown + 1) % ROULETTE.length;
+        this.slotIcon?.setFrame(POWERUPS.indexOf(ROULETTE[S.shown]));
+      }
+    }
+    const usable = Boolean(S && S.spin <= 0 && this.canUsePower(S.kind));
+    if (usable !== this.slotUsable) {
+      this.slotUsable = usable;
+      this.refreshSlot();
+    }
+  }
+
+  // Aspetto del riquadro: vuoto, roulette, potere pronto (bordo dorato) o pronto ma non usabile ora.
+  refreshSlot() {
+    const button = this.slotButton;
+    const icon = this.slotIcon;
+    if (!button || !icon) return;
+    const S = this.stored;
+    const ready = Boolean(S && S.spin <= 0);
+    this.tweens.killTweensOf(icon);
+    icon.setScale(2);
+    button.setEnabled(Boolean(S) && (!ready || this.slotUsable));
+    button.setHighlighted(ready && this.slotUsable);
+    if (!S) {
+      icon.setFrame(POWERUPS.indexOf('mystery')).setAlpha(0.3);
+      return;
+    }
+    icon.setAlpha(1);
+    if (!ready) return;
+    icon.setFrame(POWERUPS.indexOf(S.kind));
+    if (this.slotUsable) this.tweens.add({ targets: icon, scale: 2.4, duration: 260, yoyo: true, repeat: -1 });
+  }
+
+  // Scritta di monete presa tutta.
+  completeWord(text, x, y) {
+    this.wordsDone += 1;
+    this.score += WORD_BONUS;
+    this.popText(x, y - 24, `${text}! +${WORD_BONUS}`, COLORS.gold);
+    this.burst('magic', x, y, 14);
+    playSfx('zone');
+  }
+
   startPower(kind) {
     const r = this.rider;
     if (kind === 'giant' || kind === 'tiny') {
@@ -587,7 +719,6 @@ export class SuperAyoWorldScene extends Phaser.Scene {
       this.endPower('ghost');
       this.cameras.main.shake(180, 0.006);
     }
-    if (kind === 'cloud') r.setFlying(true);
     if (kind === 'star') r.setStar(true);
     if (kind === 'flip' && !this.flipped) this.setFlipped(true);
     if (kind === 'ghost') r.ghost = true;
@@ -603,7 +734,6 @@ export class SuperAyoWorldScene extends Phaser.Scene {
       r.setMode('normal');
       playSfx('shrink');
     }
-    if (kind === 'cloud') r.setFlying(false);
     if (kind === 'star') r.setStar(false);
     if (kind === 'flip') this.setFlipped(false, instant);
     if (kind === 'ghost') r.ghost = false;
@@ -617,9 +747,9 @@ export class SuperAyoWorldScene extends Phaser.Scene {
   updatePowers(dt) {
     for (const [kind, p] of Object.entries(this.powers)) {
       p.left -= dt;
-      // nuvola e gigante non finiscono sopra un buco
+      // il gigante non finisce sopra un buco
       const overGap = !this.generator.groundAt(this.rider.centerX);
-      if ((kind === 'cloud' || kind === 'giant') && p.left <= 0 && overGap) p.left = 0.01;
+      if (kind === 'giant' && p.left <= 0 && overGap) p.left = 0.01;
       if (p.left <= 0) this.endPower(kind);
       else if (this.powerBars[kind]) this.powerBars[kind].scaleX = p.left / p.total;
     }
@@ -701,7 +831,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
   checkLoops() {
     const r = this.rider;
     let near = false;
-    const canLoop = r.solid && r.mode !== 'giant' && !r.flying && !this.flight;
+    const canLoop = r.solid && r.mode !== 'giant' && !this.flight;
     for (const loop of this.generator.loops) {
       if (loop.used) continue;
       const ahead = loop.x0 - r.centerX;
@@ -811,18 +941,77 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     return Math.round(GROUND - (L.groundY - L.hudBottom - 26));
   }
 
-  startFlight(ceil) {
+  // style: 'rocket' (colonne) o 'jetpack' (barre elettriche e missili fino a endX).
+  startFlight(ceil, style = 'rocket', endX = Infinity) {
     if (this.state !== 'run' || this.flight) return;
     const r = this.rider;
-    for (const kind of ['giant', 'tiny', 'cloud']) this.endPower(kind);
+    for (const kind of NOT_IN_FLIGHT) this.endPower(kind);
     if (r.rescue) r.endRescue();
-    this.flight = { hits: 0 };
-    r.setFlight(true, ceil);
+    this.flight = { hits: 0, style, endX, missileIn: MISSILE_FIRST };
+    r.setFlight(true, ceil, style);
     r.body.setVelocityY(-380);
     r.jumps = 0;
     playSfx('powerup');
     this.burst('fire', r.centerX - 16, r.body.bottom, 18);
-    this.showHint(['TIENI PREMUTO', 'PER SALIRE!']);
+    this.showHint(style === 'jetpack' ? ['JETPACK!', 'TIENI PREMUTO PER VOLARE'] : ['TIENI PREMUTO', 'PER SALIRE!']);
+  }
+
+  // Jetpack: ogni tanto arriva un missile da destra (prima il cartello, poi il missile).
+  updateJetpack(dt) {
+    const f = this.flight;
+    if (this.rider.centerX > f.endX - this.speed * 2.5) return;
+    f.missileIn -= dt;
+    if (f.missileIn > 0) return;
+    this.warnMissile(0);
+    if (this.difficulty > 0.35 && Math.random() < 0.35) this.warnMissile(0.6);
+    f.missileIn = 2.6 + Math.random() * 1.2 - this.difficulty * 0.8;
+  }
+
+  warnMissile(delay) {
+    const sprite = this.add.image(0, 0, 'saw:warn', 0).setDepth(DEPTH.text).setVisible(false);
+    this.missileWarnings.push({ sprite, t: -delay, y: this.rider.body.center.y, beeped: false });
+  }
+
+  updateMissileWarnings(dt) {
+    if (!this.missileWarnings.length) return;
+    const r = this.rider;
+    const view = this.viewRect;
+    const top = this.flightCeiling() + 16;
+    this.missileWarnings = this.missileWarnings.filter((w) => {
+      w.t += dt;
+      if (w.t < 0) return true;
+      if (!w.beeped) {
+        w.beeped = true;
+        playSfx('shoot');
+      }
+      if (w.t < MISSILE_TRACK) w.y += (r.body.center.y - w.y) * Math.min(1, dt * 5);
+      w.y = Phaser.Math.Clamp(w.y, top, GROUND - 16);
+      const locked = w.t >= MISSILE_TRACK;
+      w.sprite.setVisible(true).setPosition(Math.round(view.right - 22), Math.round(w.y));
+      w.sprite.setFrame(Math.floor(w.t * (locked ? 16 : 6)) % 2);
+      if (w.t < MISSILE_TRACK + MISSILE_LOCK) return true;
+      w.sprite.destroy();
+      this.launchMissile(w.y);
+      return false;
+    });
+  }
+
+  launchMissile(y) {
+    const m = this.enemies.create(this.viewRect.right + 40, y, 'saw:rocket', 0).setDepth(DEPTH.bullets);
+    m.kind = 'bullet';
+    m.rocket = true;
+    m.stompable = false;
+    m.t = 0;
+    m.vx = -(MISSILE_SPEED + this.difficulty * 140);
+    m.vy = 0;
+    m.life = 6;
+    m.body.setSize(30, 10, true);
+    playSfx('explosion');
+  }
+
+  clearMissileWarnings() {
+    this.missileWarnings?.forEach((w) => w.sprite.destroy());
+    this.missileWarnings = [];
   }
 
   passPillar() {
@@ -836,13 +1025,16 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     if (!this.flight) return;
     const f = this.flight;
     this.flight = null;
+    this.clearMissileWarnings();
     const r = this.rider;
     r.setFlight(false);
     if (this.state !== 'run') return;
     const perfect = f.hits === 0;
-    const bonus = perfect ? 1000 : 300;
+    const jetpack = f.style === 'jetpack';
+    const name = jetpack ? 'JETPACK' : 'VOLO';
+    const bonus = jetpack ? (perfect ? 1500 : 400) : (perfect ? 1000 : 300);
     this.score += bonus;
-    this.popText(r.centerX, r.visualTop - 10, perfect ? `VOLO PERFETTO! +${bonus}` : `VOLO FINITO! +${bonus}`, COLORS.gold);
+    this.popText(r.centerX, r.visualTop - 10, `${name} ${perfect ? 'PERFETTO' : 'FINITO'}! +${bonus}`, COLORS.gold);
     playSfx('zone');
   }
 
@@ -851,7 +1043,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
   startLanes() {
     if (this.state !== 'run' || this.lanes || this.lanesStarting) return;
     const r = this.rider;
-    for (const kind of ['giant', 'tiny', 'cloud', 'flip']) this.endPower(kind, { instant: true });
+    for (const kind of ['giant', 'tiny', 'flip']) this.endPower(kind, { instant: true });
     r.release();
     this.freeze('lanes');
     this.lanesStarting = true;
@@ -970,7 +1162,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.breakWall(S.wall, ok, Math.max(0, S.left));
     if (!ok) {
       this.popText(this.rider.centerX, this.rider.visualTop - 30, 'TROPPO LENTO!', '#ff8fa3');
-      this.playerHit();
+      this.heavyHit();
     }
   }
 
@@ -998,7 +1190,9 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.score += 1000;
     this.popText(r.centerX, r.visualTop - 10, 'ZONA SUPERATA! +1000', COLORS.gold);
     if (this.flight) this.endFlight();
-    this.clearPowers({ keep: ['ghost'] });
+    // i poteri continuano nello scenario dopo (il tempo si ferma durante il passaggio);
+    // solo il "sottosopra" finisce, perché il nuovo scenario parte dritto
+    this.endPower('flip', { instant: true });
     r.release();
     r.invulnerable = 0;
 
@@ -1106,6 +1300,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
         vehicle: this.zone.vehicle,
         stomps: this.stomps,
         bestCombo: this.bestCombo,
+        words: this.wordsDone,
       },
     });
   }
@@ -1120,6 +1315,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
 
     if (this.flipAnim) this.updateFlipAnim(dt);
     this.syncHudRoot();
+    this.updateSlot(dt);
 
     if (this.lanes) {
       r.tick(dt);
@@ -1159,6 +1355,8 @@ export class SuperAyoWorldScene extends Phaser.Scene {
       }
       this.lastX = r.centerX;
       this.updatePowers(dt);
+      if (this.flight?.style === 'jetpack') this.updateJetpack(dt);
+      this.updateMissileWarnings(dt);
       this.generator.collectCoins(dt, this.magnet());
       if (!this.loop) this.checkLoops();
       if (r.centerX >= this.generator.endX && !this.loop) this.reachEnd();
@@ -1238,6 +1436,22 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     }));
     this.pauseButton.setVisible(this.state === 'run');
 
+    // riquadro del potere: in alto al centro, a destra dei cuori
+    const slotX = Math.max(Math.round(L.W / 2), L.left + MAX_LIVES * 30 + 34);
+    const useStored = () => this.useStoredPower();
+    this.slotButton = this.ui(new PixelButton(this, slotX, L.hudTop + 40, {
+      width: 56,
+      height: 56,
+      face: COLORS.plum,
+      faceLight: '#8a3f8a',
+      onClick: useStored,
+      onDisabledClick: useStored,
+    }));
+    this.slotIcon = new Phaser.GameObjects.Image(this, 0, 0, 'saw:powerups', POWERUPS.indexOf('mystery')).setScale(2);
+    this.slotButton.content.add(this.slotIcon);
+    fixToScreen(this.slotIcon);
+    this.refreshSlot();
+
     const row2 = L.hudTop + 62;
     this.ui(this.add.image(L.left, row2, 'saw:coin', 0).setOrigin(0, 0.5).setScale(2));
     this.coinText = this.ui(pixelText(this, L.left + 36, row2 + 1, '0', { color: COLORS.gold }).setOrigin(0, 0.5));
@@ -1314,8 +1528,11 @@ export class SuperAyoWorldScene extends Phaser.Scene {
       objects.push(...this.shadowText(cx, y - 34, `GIRO ${this.lap}`, TEXT_SIZE.normal, COLORS.white));
     }
     objects.push(...this.shadowText(cx, y, this.zone.location, this.fitSize(this.zone.location), COLORS.gold));
-    y += 30;
-    objects.push(...this.shadowText(cx, y, this.zone.area, TEXT_SIZE.small, COLORS.white));
+    // sottotitolo: lo scenario secondario (gli scenari principali senza secondari hanno solo il titolo)
+    if (this.zone.area) {
+      y += 30;
+      objects.push(...this.shadowText(cx, y, this.zone.area, this.fitSize(this.zone.area, TEXT_SIZE.normal), COLORS.white));
+    }
     objects.forEach((o) => this.ui(o));
     this.banner = objects;
     this.tweens.add({
@@ -1420,6 +1637,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
       'Tocca per saltare, ancora in aria per il salto doppio e triplo!',
       'Tieni premuto per saltare più in alto.',
       'Nei giri della morte tieni premuto fino in fondo!',
+      'Blocchi arcobaleno: il potere va nel riquadro in alto, toccalo quando vuoi usarlo!',
       'Se ti colpiscono lampeggi: un altro colpo e perdi una vita.',
     ];
     for (const hint of hints) {
@@ -1444,6 +1662,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.allEmitters().forEach((e) => e.pause());
     this.rider.release();
     this.gesture = null;
+    this.pressPointers.clear();
     this.showPauseOverlay();
   }
 
@@ -1530,16 +1749,19 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     };
     this.input.on('pointerdown', (pointer, over) => {
       if (over.length) return;
+      this.pressPointers.add(pointer.id);
       this.gesture = { x: pointer.x, y: pointer.y, done: false };
       press();
     });
     this.input.on('pointermove', (pointer) => {
       if (pointer.isDown) checkSwipe(pointer);
     });
+    // si lascia solo quando si alza il dito che teneva premuto (non quello che ha toccato il riquadro del potere)
     const up = (pointer) => {
       checkSwipe(pointer);
       this.gesture = null;
-      this.rider.release();
+      this.pressPointers.delete(pointer.id);
+      if (!this.pressPointers.size) this.rider.release();
     };
     this.input.on('pointerup', up);
     this.input.on('pointerupoutside', up);
@@ -1555,6 +1777,11 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     for (const [key, dir] of [['LEFT', -1], ['A', -1], ['RIGHT', 1], ['D', 1]]) {
       keyboard.on(`keydown-${key}`, (event) => {
         if (!event.repeat) swipe(dir);
+      });
+    }
+    for (const key of ['E', 'SHIFT', 'ENTER']) {
+      keyboard.on(`keydown-${key}`, (event) => {
+        if (!event.repeat) this.useStoredPower();
       });
     }
     for (const key of ['P', 'ESC']) {

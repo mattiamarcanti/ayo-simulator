@@ -11,7 +11,6 @@ export const BODY_H = 88;
 const FEET_GAP = 2; // righe vuote sotto le suole nel riquadro 50×98
 const JUMP_V = [760, 660, 620]; // primo, secondo e terzo salto
 const JUMP_CUT = 380; // lasciando il dito il salto si accorcia
-const FLAP_V = 470; // nuvola: ogni tocco è una spinta verso l'alto
 const BOUNCE_V = 440; // rimbalzo sul nemico schiacciato (di più tenendo premuto)
 const MAX_FALL = 1150;
 const COYOTE = 0.1; // si può ancora saltare appena dopo il bordo
@@ -23,6 +22,9 @@ const FLIGHT_GRAVITY = 0.75; // rispetto alla gravità della zona
 const FLIGHT_THRUST = 1650; // spinta in più della gravità
 const FLIGHT_UP = 430;
 const FLIGHT_DOWN = 520;
+// jetpack: ugelli dello zaino rispetto al centro del corpo (lo zaino è grande come Ayo e gli sta dietro)
+const JET_NOZZLE_X = 18;
+const JET_NOZZLE_Y = 12;
 // colpito: Ayo si vede solo a lampi (per GHOST_ON secondi ogni GHOST_PERIOD)
 const GHOST_PERIOD = 0.46;
 const GHOST_ON = 0.1;
@@ -35,6 +37,7 @@ const TRAILS = {
   surf: { texture: 'saw:dot', tint: [0xffffff, 0xbfe8ff, 0x7fd0ff], speedX: [-200, -60], speedY: [-190, -60], lifespan: 420, frequency: 14, gravityY: 700 },
   snow: { texture: 'saw:dot', tint: [0xffffff, 0xdfeaff], speedX: [-200, -60], speedY: [-160, -50], lifespan: 420, frequency: 16, gravityY: 500 },
   cloud: { texture: 'saw:dot3', tint: [0xffffff, 0xdceefc], speedX: [-120, -60], speedY: [-20, 20], lifespan: 360, frequency: 40, always: true, lift: 6 },
+  jetpack: { texture: 'saw:dot3', tint: [0xff9a3c, 0xffd23f, 0xef5a2a, 0xfff3b0], speedX: [-90, -20], speedY: [140, 280], lifespan: 260, frequency: 10, gravityY: 0 },
 };
 
 const RAINBOW = [0xff6b6b, 0xffd23f, 0x7dff6b, 0x4ef0ff, 0xc34dff];
@@ -51,8 +54,10 @@ export class Rider {
     this.buffer = 0;
     this.holding = false;
     this.cutAllowed = false;
-    this.flying = false; // nuvola: salti infiniti e niente buchi
     this.flight = false; // tratto in volo: tieni premuto per salire
+    this.flightStyle = 'rocket'; // 'rocket' (tavola a razzo) o 'jetpack' (zaino)
+    this.thrusting = false; // in volo con il dito premuto
+    this.nozzle = 1;
     this.ceilY = -Infinity;
     this.noJump = false; // davanti a un giro della morte il tocco serve a tenere premuto
     this.ghost = false; // colpito: lampeggia finché non passa o non viene colpito di nuovo
@@ -75,8 +80,9 @@ export class Rider {
     this.view = scene.add.container(x, GROUND - BODY_H / 2).setDepth(DEPTH.rider);
     this.inner = new Phaser.GameObjects.Container(scene, 0, BODY_H / 2);
     this.board = new Phaser.GameObjects.Image(scene, 0, 0, BOARDS.skate.key).setOrigin(0.5, 1);
+    this.pack = new Phaser.GameObjects.Image(scene, 0, 0, 'saw:jetpack', 0).setOrigin(0.5, 1).setVisible(false);
     this.ayo = new AyoSprite(scene, 0, 0, getEquipped(), { scale: 1 });
-    this.inner.add([this.board, this.ayo]);
+    this.inner.add([this.board, this.pack, this.ayo]);
     this.view.add(this.inner);
 
     this.setVehicle(vehicle);
@@ -97,17 +103,26 @@ export class Rider {
   }
 
   boardFor() {
-    if (this.flying || this.rescue) return 'cloud';
-    if (this.flight) return 'jet';
+    if (this.rescue) return 'cloud';
+    if (this.flight) return this.flightStyle === 'jetpack' ? 'jetpack' : 'jet';
     return this.vehicle;
   }
 
+  // Tavola sotto i piedi, oppure (jetpack) niente tavola e lo zaino dietro ad Ayo.
   showBoard(kind) {
     if (this.boardKind === kind) return;
     this.boardKind = kind;
-    const info = BOARDS[kind];
-    this.board.setTexture(info.key);
-    this.ayo.y = -(this.board.height - info.deckTop - FEET_GAP);
+    const jetpack = kind === 'jetpack';
+    this.board.setVisible(!jetpack);
+    this.pack.setVisible(jetpack);
+    if (jetpack) {
+      this.ayo.y = FEET_GAP;
+    } else {
+      const info = BOARDS[kind];
+      this.board.setTexture(info.key);
+      this.ayo.y = -(this.board.height - info.deckTop - FEET_GAP);
+    }
+    this.pack.y = this.ayo.y;
     this.makeTrail(kind);
   }
 
@@ -151,13 +166,10 @@ export class Rider {
     this.view.setScale(this.scale);
   }
 
-  setFlying(flying) {
-    this.flying = flying;
-    this.showBoard(this.boardFor());
-  }
-
-  setFlight(on, ceilY = -Infinity) {
+  setFlight(on, ceilY = -Infinity, style = 'rocket') {
     this.flight = on;
+    this.flightStyle = style;
+    this.thrusting = false;
     this.ceilY = ceilY;
     this.flip = null;
     if (!on) this.body.setAccelerationY(0);
@@ -266,9 +278,9 @@ export class Rider {
       if (this.rescue.t > 1.1 && groundAt(b.center.x - 20) && groundAt(b.center.x + 40)) this.endRescue();
     }
 
-    // con la nuvola (e da giganti) i buchi non fanno paura: si resta all'altezza del terreno
+    // da giganti i buchi non fanno paura: si resta all'altezza del terreno
     let floored = false;
-    if ((this.flying || this.mode === 'giant') && b.enable && b.bottom > GROUND) {
+    if (this.mode === 'giant' && b.enable && b.bottom > GROUND) {
       b.setVelocityY(Math.min(0, b.velocity.y));
       this.place(b.center.x, GROUND);
       floored = true;
@@ -277,14 +289,15 @@ export class Rider {
     if (this.flight) {
       const g = this.gravity * FLIGHT_GRAVITY;
       b.setGravityY(g);
-      b.setAccelerationY(this.holding && active ? -(g + FLIGHT_THRUST) : 0);
+      this.thrusting = this.holding && active;
+      b.setAccelerationY(this.thrusting ? -(g + FLIGHT_THRUST) : 0);
       b.velocity.y = Phaser.Math.Clamp(b.velocity.y, -FLIGHT_UP, FLIGHT_DOWN);
       if (b.top < this.ceilY) {
         this.place(b.center.x, this.ceilY + b.height);
         b.velocity.y = Math.max(0, b.velocity.y);
       }
     } else {
-      b.setGravityY(this.gravity * (this.flying ? 0.5 : this.mode === 'tiny' ? 0.8 : 1));
+      b.setGravityY(this.gravity * (this.mode === 'tiny' ? 0.8 : 1));
     }
 
     this.wasGrounded = this.grounded;
@@ -299,11 +312,7 @@ export class Rider {
 
     this.buffer -= dt;
     if (active && this.buffer > 0 && !this.rescue && !this.flight && !this.noJump) {
-      if (this.flying) {
-        b.setVelocityY(-FLAP_V * this.jumpScale);
-        this.buffer = 0;
-        playSfx('flap');
-      } else if (this.jumps === 0 && this.coyote > 0) {
+      if (this.jumps === 0 && this.coyote > 0) {
         this.jump(0);
       } else if (this.jumps < 3) {
         this.jump(Math.max(1, this.jumps));
@@ -357,10 +366,22 @@ export class Rider {
       this.shadow.setPosition(b.center.x, GROUND - 1).setScale(k * this.scale, k);
     }
 
+    const angle = this.view.rotation;
+    if (this.boardKind === 'jetpack') {
+      // fiamme solo mentre si spinge; le particelle escono a turno dai due ugelli
+      this.pack.setFrame(this.thrusting ? 1 + (Math.floor(this.time * 18) % 2) : 0);
+      this.trail.emitting = this.thrusting && alpha > 0;
+      this.nozzle = -this.nozzle;
+      const ox = this.nozzle * JET_NOZZLE_X * this.scale;
+      const oy = JET_NOZZLE_Y * this.scale;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      this.trail.setPosition(this.view.x + ox * cos - oy * sin, this.view.y + ox * sin + oy * cos);
+      return;
+    }
     const t = this.trailInfo;
     this.trail.emitting = this.view.visible && alpha > 0 && !this.loop && (this.grounded || t.always || this.rescue != null);
     const back = (this.board.width / 2 - 6) * this.scale;
-    const angle = this.view.rotation;
     const bx = this.view.x - Math.cos(angle) * back;
     const by = this.view.y + (BODY_H / 2 - (t.lift ?? 2)) * this.scale;
     this.trail.setPosition(bx, by);
@@ -383,10 +404,13 @@ export class Rider {
     this.flip = null;
     this.view.setAlpha(1);
     const scene = this.scene;
-    const board = scene.add.image(this.view.x, this.view.y + (BODY_H / 2) * this.scale, this.board.texture.key)
-      .setOrigin(0.5, 1).setScale(this.scale).setDepth(DEPTH.rider);
-    this.board.setVisible(false);
-    scene.tweens.add({ targets: board, x: board.x + 170, y: board.y - 70, angle: 540, alpha: 0, duration: 900, ease: 'Quad.easeOut', onComplete: () => board.destroy() });
+    if (this.board.visible) {
+      const board = scene.add.image(this.view.x, this.view.y + (BODY_H / 2) * this.scale, this.board.texture.key)
+        .setOrigin(0.5, 1).setScale(this.scale).setDepth(DEPTH.rider);
+      this.board.setVisible(false);
+      scene.tweens.add({ targets: board, x: board.x + 170, y: board.y - 70, angle: 540, alpha: 0, duration: 900, ease: 'Quad.easeOut', onComplete: () => board.destroy() });
+    }
+    this.pack.setFrame(0);
     scene.tweens.chain({
       targets: this.view,
       tweens: [
