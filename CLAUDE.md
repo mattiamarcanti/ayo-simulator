@@ -65,17 +65,12 @@ Accorgimenti specifici di iOS:
 
 Ayo è in pixel art, **50×98 px**, diviso in livelli PNG trasparenti tutti della stessa dimensione e già allineati: per comporre il personaggio basta sovrapporli nello stesso punto.
 
-File forniti (da rinominare come indicato):
+I PNG si tengono **con il nome che hanno nell'esportazione da Piskel** (es. `maglia_ maglietta bianca_ayo_1.png`, spazi compresi): non vanno rinominati. Sono i riferimenti nel codice a seguire i file:
 
-| File originale | Nuovo percorso | Ruolo |
-| --- | --- | --- |
-| `testa_ayo1.png` | `assets/ayo/body/head.png` | Testa, capelli e collo. Fissa. |
-| `braccia_ayo1.png` | `assets/ayo/body/arms.png` | Braccia e mani. Fisse. |
-| `maglia_ayo1.png` | `assets/ayo/items/shirt_white.png` | Maglietta bianca (default) |
-| `pantaloni_ayo1.png` | `assets/ayo/items/pants_cargo_black.png` | Pantaloni cargo neri (default) |
-| `scarpe_ayo1.png` | `assets/ayo/items/shoes_black.png` | Scarpe nere (default) |
+- livelli del corpo (`assets/ayo/body/testa_ayo_1.png`, `assets/ayo/body/braccia_ayo_1.png`) in `BODY_PARTS` di `src/config.js`;
+- tutti gli oggetti (`assets/ayo/items/...`) nei campi `image` e `parts` di `data/items.json`.
 
-`accessori_ayo1.png` e `oggetti_ayo1.png` sono vuoti e vanno scartati: gli accessori e gli oggetti verranno disegnati in seguito, ognuno come PNG 50×98 separato.
+Gli id degli oggetti in `data/items.json` restano in inglese (`shirt_white`, `pants_cargo_black`...): sono quelli salvati nel salvataggio, quindi non vanno cambiati anche se cambia il nome del file.
 
 **Ordine di disegno, dal basso verso l'alto:**
 

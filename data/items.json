@@ -3,21 +3,21 @@
     "id": "necklace_trap",
     "name": "Collana Trap",
     "slot": "accessory",
-    "image": "assets/ayo/items/necklace_trap.png",
+    "image": "assets/ayo/items/accessori_ collana_ayo_1.png",
     "price": null
   },
   {
     "id": "glasses_fast",
     "name": "Occhiali veloci",
     "slot": "accessory",
-    "image": "assets/ayo/items/glasses_fast.png",
+    "image": "assets/ayo/items/accessori_ occhiali veloci_ayo_1.png",
     "price": null
   },
   {
     "id": "balaclava",
     "name": "Balaklava",
     "slot": "accessory",
-    "image": "assets/ayo/items/balaclava.png",
+    "image": "assets/ayo/items/testa_ balaklava_ayo_1.png",
     "replaces": "head",
     "price": null
   },
@@ -25,7 +25,7 @@
     "id": "helmet_moto",
     "name": "Casco moto",
     "slot": "accessory",
-    "image": "assets/ayo/items/helmet_moto.png",
+    "image": "assets/ayo/items/testa_ casco moto_ayo_1.png",
     "replaces": "head",
     "price": null
   },
@@ -33,7 +33,7 @@
     "id": "shirt_white",
     "name": "Maglietta bianca",
     "slot": "shirt",
-    "image": "assets/ayo/items/shirt_white.png",
+    "image": "assets/ayo/items/maglia_ maglietta bianca_ayo_1.png",
     "price": 0,
     "default": true,
     "description": "Un classico intramontabile"
@@ -42,28 +42,28 @@
     "id": "sweatshirt_maranza",
     "name": "Felpa da Maranza",
     "slot": "shirt",
-    "image": "assets/ayo/items/sweatshirt_maranza.png",
+    "image": "assets/ayo/items/maglia_ felpa maranza_ayo_1.png",
     "price": null
   },
   {
     "id": "shirt_yamal",
     "name": "Maglietta Yamal",
     "slot": "shirt",
-    "image": "assets/ayo/items/shirt_yamal.png",
+    "image": "assets/ayo/items/maglia_ maglietta yamal_ayo_1.png",
     "price": null
   },
   {
     "id": "shirt_abs_gattouz",
     "name": "Addominali Gattouz",
     "slot": "shirt",
-    "image": "assets/ayo/items/shirt_abs_gattouz.png",
+    "image": "assets/ayo/items/maglia_ addominali_ayo_1.png",
     "price": null
   },
   {
     "id": "pants_cargo_black",
     "name": "Cargo neri",
     "slot": "pants",
-    "image": "assets/ayo/items/pants_cargo_black.png",
+    "image": "assets/ayo/items/pantaloni_ cargo neri_ayo_1.png",
     "price": 0,
     "default": true,
     "description": "Tasche per tutto"
@@ -72,21 +72,21 @@
     "id": "pants_jeans_baggy",
     "name": "Jeans baggy",
     "slot": "pants",
-    "image": "assets/ayo/items/pants_jeans_baggy.png",
+    "image": "assets/ayo/items/pantaloni_ jeans baggy_ayo_1.png",
     "price": null
   },
   {
     "id": "skirt_pink",
     "name": "Gonnellina rosa",
     "slot": "pants",
-    "image": "assets/ayo/items/skirt_pink.png",
+    "image": "assets/ayo/items/pantaloni_ gonnellina rosa_ayo_1.png",
     "price": null
   },
   {
     "id": "shoes_black",
     "name": "Scarpe nere",
     "slot": "shoes",
-    "image": "assets/ayo/items/shoes_black.png",
+    "image": "assets/ayo/items/scarpe_ scarpe nere_ayo_1.png",
     "price": 0,
     "default": true,
     "description": "Comode e senza pretese"
@@ -95,7 +95,7 @@
     "id": "shoes_jordan_1",
     "name": "Jordan 1",
     "slot": "shoes",
-    "image": "assets/ayo/items/shoes_jordan_1.png",
+    "image": "assets/ayo/items/scarpe_ jordan 1_ayo_1.png",
     "price": null
   },
   {
@@ -103,8 +103,8 @@
     "name": "Pallavolo",
     "slot": "outfit",
     "parts": {
-      "shirt": "assets/ayo/items/outfit_volleyball_top.png",
-      "pants": "assets/ayo/items/outfit_volleyball_shorts.png"
+      "shirt": "assets/ayo/items/maglietta_ divisa pallavolo_ayo_1.png",
+      "pants": "assets/ayo/items/pantaloni_ shorts pallavolo_ayo_1.png"
     },
     "price": null
   },

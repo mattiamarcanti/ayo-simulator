@@ -66,8 +66,8 @@ export const SLOT_INFO = {
 };
 
 export const BODY_PARTS = {
-  head: 'assets/ayo/body/head.png',
-  arms: 'assets/ayo/body/arms.png',
+  head: 'assets/ayo/body/testa_ayo_1.png',
+  arms: 'assets/ayo/body/braccia_ayo_1.png',
 };
 
 // Ordine di disegno, dal basso verso l'alto.
