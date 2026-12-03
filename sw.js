@@ -1,10 +1,17 @@
-// Service worker di Ayo Simulator: salva tutti i file del gioco, così dopo il primo
-// caricamento si gioca anche offline.
+// Service worker di Ayo Simulator: "prima la rete".
+// - Con internet ogni file arriva dalla rete, quindi il gioco è sempre aggiornato
+//   all'ultimo push, senza numeri di versione da cambiare.
+// - Ogni file scaricato viene salvato: senza internet (o con la rete troppo lenta)
+//   il gioco parte con l'ultima versione vista.
 //
-// A OGNI RILASCIO incrementare VERSION (ayo-v1 → ayo-v2 → ...): è il cambio di questo
-// file che fa scaricare la versione nuova. Altrimenti l'app installata resta a quella vecchia.
-const VERSION = 'ayo-v1';
+// Non serve cambiare CACHE a ogni rilascio: si cambia solo se si vuole buttare via
+// tutto quello che è salvato sui telefoni e riscaricarlo da capo.
+const CACHE = 'ayo-v1';
 const CACHE_PREFIX = 'ayo-';
+
+// Oltre questo tempo senza risposta dalla rete si usa la copia salvata
+// (la rete intanto continua a scaricare e aggiorna la copia per la volta dopo).
+const NETWORK_TIMEOUT = 3000;
 
 // File di base. Il resto (moduli in src/, PNG dei vestiti...) viene trovato da solo
 // seguendo gli import dei moduli e i percorsi scritti nel codice e nei JSON:
@@ -13,7 +20,6 @@ const CORE = [
   './',
   './index.html',
   './manifest.json',
-  './sw.js',
   './lib/phaser.min.js',
   './assets/fonts/press-start-2p.woff2',
   './icons/apple-touch-icon.png',
@@ -32,12 +38,15 @@ const IMPORT_RE = /\b(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?['"]([^'"\n
 const ASSET_RE = /^(?:\.\/)?(?:assets|data|icons|lib)\/[^'"`$\n]+\.(?:png|jpe?g|gif|webp|json|woff2?|ttf|mp3|ogg|wav|m4a)$/i;
 const STRING_RE = /['"`]([^'"`\n]+)['"`]/g;
 
+// Alla prima apertura si salva subito tutto il gioco, così funziona offline anche
+// nelle parti non ancora visitate.
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(VERSION);
+    const cache = await caches.open(CACHE);
     // cache: 'reload' salta la cache HTTP del browser: si salvano sempre i file appena pubblicati.
     await cache.addAll(CORE.map((path) => new Request(path, { cache: 'reload' })));
     await precacheReferences(cache);
+    await self.skipWaiting();
   })());
 });
 
@@ -45,46 +54,51 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
     await Promise.all(names
-      .filter((name) => name.startsWith(CACHE_PREFIX) && name !== VERSION)
+      .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE)
       .map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
 });
 
-// La pagina chiede di passare subito alla versione nuova (tocco sull'avviso di aggiornamento).
-self.addEventListener('message', (event) => {
-  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
-});
-
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
-  if (new URL(request.url).origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
 
-  event.respondWith(request.mode === 'navigate' ? openPage(request) : cacheFirst(request));
+  // La pagina si salva senza ?parametri, così ?sw=1 e simili ritrovano la stessa copia.
+  const isPage = request.mode === 'navigate';
+  const key = isPage ? url.origin + url.pathname : request;
+  // no-cache: il browser chiede sempre al server se il file è cambiato
+  // (GitHub Pages altrimenti lo terrebbe vecchio fino a 10 minuti).
+  const network = fetch(isPage ? new Request(url.href, { cache: 'no-cache' }) : new Request(request, { cache: 'no-cache' }));
+  // Il file arriva al gioco subito; la copia si salva in parallelo, e il service worker
+  // resta vivo finché il salvataggio finisce (anche se ha già risposto con la copia vecchia).
+  event.waitUntil(network.then((response) => save(key, response)).catch(() => {}));
+  event.respondWith(networkFirst(network, key, isPage));
 });
 
-// La pagina del gioco: sempre quella salvata (anche con ?parametri), la rete solo se manca.
-// Si legge solo dalla cache di questa versione: mentre una versione nuova aspetta,
-// la vecchia non deve mescolare i suoi file con quelli nuovi.
-async function openPage(request) {
-  const cache = await caches.open(VERSION);
-  const cached = await cache.match(request, { ignoreSearch: true }) || await cache.match(ROOT);
-  if (cached) return cached;
-  return fetch(request);
+function save(key, response) {
+  if (!response.ok || response.type !== 'basic') return undefined;
+  // La copia va fatta subito, prima che il gioco inizi a leggere la risposta.
+  const copy = response.clone();
+  return caches.open(CACHE).then((cache) => cache.put(key, copy));
 }
 
-async function cacheFirst(request) {
-  const cache = await caches.open(VERSION);
-  const cached = await cache.match(request);
-  if (cached) return cached;
-
-  const response = await fetch(request);
-  // Un file sfuggito alla lista viene salvato al primo uso.
-  if (response.ok && response.type === 'basic') {
-    cache.put(request, response.clone()).catch(() => {});
+async function networkFirst(network, key, isPage) {
+  const timeout = new Promise((resolve) => setTimeout(resolve, NETWORK_TIMEOUT, null));
+  try {
+    const response = await Promise.race([network, timeout]);
+    if (response?.ok) return response;
+  } catch {
+    // offline: si usa la copia salvata
   }
-  return response;
+
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(key, { ignoreSearch: isPage }) || (isPage && await cache.match(ROOT));
+  if (cached) return cached;
+  // Nessuna copia: si aspetta la rete comunque (o si mostra il suo errore).
+  return network;
 }
 
 // Segue import e percorsi a partire dai file di base e salva tutto quello che trova.

@@ -48,8 +48,8 @@ Icone: ricavate dalla testa di Ayo (`testa.png`) ingrandita con nearest neighbor
 
 Service worker (`sw.js`, registrato da `src/pwa.js`):
 - Precache di tutti i file del gioco (HTML, JS, Phaser, asset, JSON, font). In `CORE` ci sono solo i file di base: gli altri si trovano da soli seguendo gli `import` dei moduli in `src/` e i percorsi scritti come stringhe nel codice e nei JSON (es. `image` e `parts` di `data/items.json`). Aggiungere un modulo o un oggetto non richiede di toccare `sw.js`; un percorso costruito a pezzi (es. `` `assets/${nome}.png` ``) invece non viene trovato, e va aggiunto a `CORE`.
-- Nome della cache con versione, costante `VERSION` in `sw.js` (`ayo-v1`, `ayo-v2`...): quando cambia, le cache vecchie vengono eliminate.
-- Strategia cache-first per tutto, anche per la pagina. Quando una versione nuova è scaricata compare l'avviso "Nuova versione! Tocca per aggiornare" (`#update-banner` in `index.html`): toccandolo il gioco si ricarica aggiornato, altrimenti l'aggiornamento parte alla prossima riapertura dell'app.
+- Strategia **"prima la rete"** (network-first) per tutto, anche per la pagina: con internet ogni file arriva dalla rete (con `cache: 'no-cache'`, per non restare indietro di 10 minuti per la cache di GitHub Pages) e la copia salvata si aggiorna da sola. Se la rete non risponde entro `NETWORK_TIMEOUT` (3 s) o manca, si usa la copia salvata. Così il gioco è sempre aggiornato all'ultimo push **senza numeri di versione da cambiare** e senza avvisi di aggiornamento.
+- Nome della cache: costante `CACHE` in `sw.js` (`ayo-v1`). Non va cambiato a ogni rilascio: cambiandolo, le copie salvate sui telefoni vengono buttate e riscaricate da capo.
 - Su `localhost` il service worker è spento (e viene tolto se c'era), così le modifiche ai file si vedono subito. Per provarlo in locale aprire `http://localhost:8000/?sw=1`.
 
 Accorgimenti specifici di iOS:
@@ -287,7 +287,7 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
 - In locale: servire la cartella con un server statico (`npx serve .` o `python -m http.server`). Il service worker funziona su `localhost` ma non su un indirizzo IP di rete in HTTP, quindi l'installazione vera su iPhone si prova dopo il deploy.
 - Deploy: repository GitHub → Settings → Pages → deploy dal branch `main`, cartella root. Il file `.nojekyll` evita che GitHub elabori i file.
 - Installazione su iPhone: aprire il link in **Safari** → Condividi → "Aggiungi alla schermata Home".
-- **A ogni rilascio, incrementare `VERSION` in `sw.js`** (`ayo-v1` → `ayo-v2`...). Senza questo cambio l'app installata non si accorge della versione nuova e continua a usare i file vecchi salvati.
+- Gli aggiornamenti arrivano da soli: basta il push. Su iPhone l'app aggiunta alla Home resta in memoria quando si passa ad altro, quindi la versione nuova si vede dopo averla chiusa dal multitasking e riaperta.
 
 ---
 
