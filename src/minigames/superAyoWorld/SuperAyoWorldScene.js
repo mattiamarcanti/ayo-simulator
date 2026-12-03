@@ -128,6 +128,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.powers = {};
     this.stored = null; // potere nel riquadro: { kind, spin, tick, shown }
     this.slotUsable = false;
+    this.slotActive = null; // potere attivato dal riquadro e ancora in corso: il riquadro ne mostra i secondi
     this.pressPointers = new Set();
     this.missileWarnings = [];
     this.wordsDone = 0;
@@ -652,8 +653,16 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     }
     this.stored = null;
     this.slotUsable = false;
-    this.refreshSlot();
     this.applyPowerup(S.kind);
+    // il cuore è immediato: per gli altri il riquadro mostra quanti secondi restano
+    this.slotActive = this.powers[S.kind] ? S.kind : null;
+    this.refreshSlot();
+  }
+
+  // Secondi che restano al potere attivato dal riquadro (null se è finito).
+  slotSecondsLeft() {
+    const p = this.slotActive && this.powers[this.slotActive];
+    return p ? Math.max(1, Math.ceil(p.left)) : null;
   }
 
   updateSlot(dt) {
@@ -676,9 +685,19 @@ export class SuperAyoWorldScene extends Phaser.Scene {
       this.slotUsable = usable;
       this.refreshSlot();
     }
+    // conto alla rovescia del potere attivato
+    const seconds = this.slotSecondsLeft();
+    if (seconds === null && this.slotActive) {
+      this.slotActive = null;
+      this.refreshSlot();
+    } else if (seconds !== null && this.slotTime && this.slotTime.text !== String(seconds)) {
+      this.slotTime.setText(String(seconds));
+    }
   }
 
-  // Aspetto del riquadro: vuoto, roulette, potere pronto (bordo dorato) o pronto ma non usabile ora.
+  // Aspetto del riquadro: vuoto, potere attivato coi secondi che restano, roulette,
+  // (con i secondi del potere in corso nell'angolo),
+  // potere pronto (bordo dorato) o pronto ma non usabile ora.
   refreshSlot() {
     const button = this.slotButton;
     const icon = this.slotIcon;
@@ -689,6 +708,18 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     icon.setScale(2);
     button.setEnabled(Boolean(S) && (!ready || this.slotUsable));
     button.setHighlighted(ready && this.slotUsable);
+    // I secondi restano visibili anche se nel frattempo arriva un altro potere:
+    // grandi al centro col riquadro libero, piccoli nell'angolo se c'è un potere nuovo.
+    const seconds = this.slotSecondsLeft();
+    this.slotTime?.setVisible(seconds !== null).setText(String(seconds ?? ''))
+      .setFontSize(S ? TEXT_SIZE.small : TEXT_SIZE.normal)
+      .setPosition(S ? 17 : 1, S ? 17 : 1);
+    if (seconds !== null && !S) {
+      // il riquadro non si tocca, ma i secondi devono leggersi bene: si sbiadisce solo l'icona
+      button.content.setAlpha(1);
+      icon.setFrame(POWERUPS.indexOf(this.slotActive)).setAlpha(0.35);
+      return;
+    }
     if (!S) {
       icon.setFrame(POWERUPS.indexOf('mystery')).setAlpha(0.3);
       return;
@@ -1450,6 +1481,13 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.slotIcon = new Phaser.GameObjects.Image(this, 0, 0, 'saw:powerups', POWERUPS.indexOf('mystery')).setScale(2);
     this.slotButton.content.add(this.slotIcon);
     fixToScreen(this.slotIcon);
+    // secondi che restano al potere attivato, sopra la sua icona sbiadita
+    this.slotTime = pixelText(this, 1, 1, '', { add: false })
+      .setOrigin(0.5)
+      .setShadow(2, 2, COLORS.ink, 0, false, true)
+      .setVisible(false);
+    this.slotButton.content.add(this.slotTime);
+    fixToScreen(this.slotTime);
     this.refreshSlot();
 
     const row2 = L.hudTop + 62;

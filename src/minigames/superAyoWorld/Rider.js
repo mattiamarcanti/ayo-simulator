@@ -16,7 +16,7 @@ const MAX_FALL = 1150;
 const COYOTE = 0.1; // si può ancora saltare appena dopo il bordo
 const BUFFER = 0.13; // un tocco poco prima di atterrare vale lo stesso
 const FLIPS = [null, { turns: 1, duration: 0.42 }, { turns: 2, duration: 0.62 }];
-const SCALES = { normal: 1, giant: 2, tiny: 0.5 };
+const SCALES = { normal: 1, giant: 3, tiny: 0.5 }; // fattori interi (o metà) per pixel nitidi
 // tratto in volo: tenendo premuto si sale, lasciando si scende
 const FLIGHT_GRAVITY = 0.75; // rispetto alla gravità della zona
 const FLIGHT_THRUST = 1650; // spinta in più della gravità
