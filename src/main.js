@@ -6,6 +6,7 @@ import { WardrobeScene } from './scenes/WardrobeScene.js';
 import { ResultsScene } from './scenes/ResultsScene.js';
 import { MINIGAMES } from './minigames/registry.js';
 import { unlockAudio } from './audio/sfx.js';
+import { setupServiceWorker } from './pwa.js';
 
 // iOS ignora user-scalable=no: blocchiamo a mano pinch e zoom col doppio tap.
 function blockBrowserGestures() {
@@ -38,6 +39,7 @@ function setupAudioUnlock() {
 async function start() {
   blockBrowserGestures();
   setupAudioUnlock();
+  setupServiceWorker();
   await loadFonts();
 
   const game = new Phaser.Game({
