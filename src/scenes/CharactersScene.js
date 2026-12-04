@@ -1,12 +1,12 @@
-// Personaggi: la tua squadra (Ayo capitano più due compagni) e tutti i personaggi da sbloccare.
-// I compagni scelti qui giocano con Ayo nei minigiochi di squadra (Ayo Volley).
-// Un posto libero in partita lo prende un "Ayo di prova".
+// Personaggi: il catalogo, come un negozio. Per ogni personaggio si vedono il nome, la descrizione,
+// le statistiche (divise per minigioco, vedi STAT_GROUPS in characters.js) e il prezzo per sbloccarlo.
+// Ayo c'è sempre ed è già sbloccato. Le squadre si formano poi nei minigiochi (es. Ayo Volley).
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
-import { AYO_ID, COMPANIONS, faceTexture, getCharacter, getCharacters } from '../characters.js';
+import { AYO_ID, STAT_GROUPS, characterName, faceTexture, getCharacter, getCharacters, statValues } from '../characters.js';
 import { createVolleyTextures } from '../minigames/ayoVolley/art.js';
 import { VolleyPlayer } from '../minigames/ayoVolley/VolleyPlayer.js';
-import { buyCharacter, getEquipped, getPoints, getTeam, ownsCharacter, setTeam } from '../save.js';
+import { buyCharacter, canPlayCharacter, getEquipped, getPoints } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { ScrollArea } from '../ui/ScrollArea.js';
@@ -20,14 +20,11 @@ import { enterScene, goTo, restartOnResize } from './nav.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
-const STAGE_H = 200;
-const ROW_GAP = 80; // distanza tra prima e seconda fila nella squadra
-const DETAIL_H = 64;
-const CAPTION_H = 24;
+const SHOW_H = 236; // riquadro del personaggio scelto
 const CARD_H = 96;
 const MIN_CARD_W = 80;
 const GAP = 8;
-const BUTTON_W = 96;
+const BAR_W = 96;
 
 export class CharactersScene extends Phaser.Scene {
   constructor() {
@@ -35,34 +32,26 @@ export class CharactersScene extends Phaser.Scene {
   }
 
   init(data) {
-    this.restore = data ?? {};
+    this.selectedId = data?.selected ?? AYO_ID;
   }
 
   create() {
-    createVolleyTextures(this);
+    createVolleyTextures(this, ['home']);
     this.L = this.computeLayout();
-    // scelta attuale: { kind: 'slot', index } (0 = Ayo, 1-2 = compagni) oppure { kind: 'character', id }
-    this.selected = this.restore.selected ?? { kind: 'slot', index: 1 };
-    this.players = [];
-
-    this.drawStage();
+    this.equipped = getEquipped();
+    this.player = null;
+    this.show = this.add.container(0, 0);
     this.createHeader();
-    this.drawPanel();
-    this.detail = this.add.container(0, 0);
-    this.caption = pixelText(this, this.L.left, this.L.gridTop - CAPTION_H + 4, 'TUTTI I PERSONAGGI', {
-      size: TEXT_SIZE.small,
-      color: COLORS.gold,
-    });
+    pixelText(this, this.L.left, this.L.gridTop - 20, 'TUTTI I PERSONAGGI', { size: TEXT_SIZE.small, color: COLORS.gold });
     this.scroll = new ScrollArea(this, this.L.gridLeft, this.L.gridTop, this.L.gridW, this.L.gridH);
-    this.emptyText = pixelText(this, this.L.W / 2, this.L.gridTop + 24, '', {
+    this.emptyText = pixelText(this, this.L.W / 2, this.L.gridTop + CARD_H + 24, '', {
       size: TEXT_SIZE.small,
       color: COLORS.mist,
       align: 'center',
       wrapWidth: this.L.right - this.L.left - 16,
     }).setOrigin(0.5, 0);
-
     this.refresh();
-    restartOnResize(this, () => ({ selected: this.selected }));
+    restartOnResize(this, () => ({ selected: this.selectedId }));
     enterScene(this);
   }
 
@@ -73,244 +62,166 @@ export class CharactersScene extends Phaser.Scene {
     const left = safe.left + MARGIN;
     const right = W - safe.right - MARGIN;
     const headerBottom = safe.top + HEADER_H;
-    const stageBottom = headerBottom + STAGE_H;
-    const detailTop = stageBottom + GAP;
-    const gridTop = detailTop + DETAIL_H + GAP + CAPTION_H;
+    const showTop = headerBottom + 10;
+    const gridTop = showTop + SHOW_H + 34;
     const bottom = H - safe.bottom - 12;
     const width = right - left;
     const cols = Math.max(3, Math.floor((width + GAP) / (MIN_CARD_W + GAP)));
     const cardW = evenDown((width - GAP * (cols - 1)) / cols);
     const gridW = cols * cardW + GAP * (cols - 1);
-    const gridLeft = left + Math.floor((width - gridW) / 2);
-    const S = 1; // come in partita: giocatori piccoli, si vede tutta la squadra
     return {
-      W, H, safe, left, right, headerBottom, stageBottom, detailTop, gridTop, S,
-      rowY: [headerBottom + 84, headerBottom + 84 + ROW_GAP],
-      gridLeft, gridW, gridH: Math.max(CARD_H, bottom - gridTop), cols, cardW,
+      W, H, safe, left, right, headerBottom, showTop, gridTop, cols, cardW,
+      gridLeft: left + Math.floor((width - gridW) / 2), gridW, gridH: Math.max(CARD_H, bottom - gridTop),
     };
   }
 
-  // ------------------------------------------------------------------ squadra
-
-  // Un pezzo di campo visto dall'alto, con la rete in cima.
-  drawStage() {
-    const { L } = this;
-    const g = this.add.graphics();
-    const top = L.headerBottom;
-    const h = L.stageBottom - top;
-    g.fillStyle(hex('#c47a3a')).fillRect(0, top, L.W, h);
-    g.fillStyle(hex('#9a5a28'));
-    for (let y = top + 5; y < L.stageBottom; y += 6) g.fillRect(0, y, L.W, 1);
-    const left = L.left + 4;
-    const w = L.right - L.left - 8;
-    g.fillStyle(hex('#2f6fd6')).fillRect(left, top + 10, w, h - 10);
-    g.fillStyle(hex('#2c68cc'));
-    for (let y = top + 10; y < L.stageBottom; y += 16) g.fillRect(left, y, w, 8);
-    g.fillStyle(hex('#f4f4f4')).fillRect(left, top + 10, w, 2).fillRect(left, top + 10, 2, h - 10).fillRect(left + w - 2, top + 10, 2, h - 10);
-    // rete in alto
-    g.fillStyle(0x1b1326, 0.35).fillRect(left - 6, top + 2, w + 12, 10);
-    g.fillStyle(0xffffff).fillRect(left - 6, top + 1, w + 12, 2);
-    g.fillStyle(0x3a3f52).fillRect(left - 10, top, 4, 14).fillRect(left + w + 6, top, 4, 14);
+  // Ayo e poi tutti i personaggi del catalogo.
+  ids() {
+    return [AYO_ID, ...getCharacters().map((c) => c.id)];
   }
 
-
-  // In campo come in Ayo Volley: davanti il compagno 1 e Ayo, dietro il compagno 2.
-  buildTeam() {
-    for (const p of this.players) p.destroy();
-    for (const o of this.teamUi ?? []) o.destroy();
-    this.players = [];
-    this.teamUi = [];
-    const { L } = this;
-    const team = getTeam();
-    const spacing = Math.min(110, Math.floor((L.right - L.left) / 3));
-    const places = [[2, 0], [0, 0], [1, 1]]; // [colonna, fila] di Ayo e dei compagni
-    const slots = [
-      { id: AYO_ID, face: faceTexture(this, AYO_ID, getEquipped()), name: 'AYO' },
-      ...Array.from({ length: COMPANIONS }, (_, i) => {
-        const c = getCharacter(team[i]);
-        return c
-          ? { id: c.id, face: faceTexture(this, c.id), name: c.name.toUpperCase() }
-          : { id: null, face: faceTexture(this, null), name: 'LIBERO' };
-      }),
-    ];
-    slots.forEach((slot, i) => {
-      const [col, row] = places[i];
-      const x = Math.round(L.W / 2 + (col - 1) * spacing);
-      const y = L.rowY[row];
-      const p = new VolleyPlayer(this, { kit: 'home', face: slot.face, facing: col === 2 ? -1 : 1, scale: L.S, x, y, name: slot.name });
-      p.anim.t = i * 0.3;
-      if (!slot.id) {
-        p.setAlpha(0.3);
-        p.head.setTint(0x000000);
-      }
-      p.render();
-      this.players.push(p);
-      const selected = this.selected.kind === 'slot' && this.selected.index === i;
-      const label = pixelText(this, x, y + 6, slot.name, { size: TEXT_SIZE.small, color: selected ? COLORS.gold : COLORS.white })
-        .setOrigin(0.5, 0).setDepth(200);
-      label.setShadow(1, 1, COLORS.ink, 0, false, true);
-      this.teamUi.push(label);
-      if (!slot.id) this.teamUi.push(pixelText(this, x, y - 32, '?', { size: TEXT_SIZE.normal, color: COLORS.mist }).setOrigin(0.5).setDepth(200));
-      if (selected) {
-        const ring = this.add.ellipse(x, y, 30, 10).setStrokeStyle(2, hex(COLORS.gold)).setDepth(3);
-        this.tweens.add({ targets: ring, alpha: 0.35, duration: 450, yoyo: true, repeat: -1 });
-        this.teamUi.push(ring);
-      }
-      const zone = this.add.zone(x, y + 16, 44, 80).setOrigin(0.5, 1).setInteractive({ useHandCursor: true }).setDepth(300);
-      zone.on('pointerdown', () => this.select({ kind: 'slot', index: i }));
-      this.teamUi.push(zone);
-    });
+  refresh() {
+    this.buildGrid();
+    this.buildShowcase();
   }
 
-
-  // ------------------------------------------------------------------ elenco dei personaggi
+  // ------------------------------------------------------------------ elenco
 
   buildGrid() {
     const { L } = this;
     this.scroll.clear();
-    const list = getCharacters();
-    const team = getTeam();
-    list.forEach((c, i) => {
+    const ids = this.ids();
+    ids.forEach((id, i) => {
       const col = i % L.cols;
       const row = Math.floor(i / L.cols);
-      const owned = ownsCharacter(c.id);
+      const owned = canPlayCharacter(id);
+      const c = getCharacter(id);
       const card = new PixelButton(this, col * (L.cardW + GAP) + L.cardW / 2, row * (CARD_H + GAP) + CARD_H / 2, {
         width: L.cardW,
         height: CARD_H,
         onClick: (pointer) => {
-          if (this.scroll.contains(pointer)) this.select({ kind: 'character', id: c.id });
+          if (!this.scroll.contains(pointer)) return;
+          this.selectedId = id;
+          playSfx('tick');
+          this.refresh();
         },
       });
-      const face = new Phaser.GameObjects.Image(this, 0, -12, faceTexture(this, c.id)).setScale(2);
+      const face = new Phaser.GameObjects.Image(this, 0, -14, faceTexture(this, id, id === AYO_ID ? this.equipped : null)).setScale(2);
       if (!owned) face.setTint(0x333344);
-      const name = pixelText(this, 0, 28, c.name, { size: TEXT_SIZE.small, add: false }).setOrigin(0.5);
-      if (name.width > L.cardW - 8) name.setText(`${c.name.slice(0, Math.floor((L.cardW - 8) / 8) - 1)}.`);
-      card.content.add([face, name]);
-      if (team.includes(c.id)) {
-        card.content.add(new Phaser.GameObjects.Image(this, L.cardW / 2 - 6, -CARD_H / 2 + 8, iconKey('check')).setOrigin(1, 0).setScale(2));
+      const name = pixelText(this, 0, 24, this.shortText(characterName(id), L.cardW - 8), { size: TEXT_SIZE.small, add: false }).setOrigin(0.5);
+      const parts = [face, name];
+      if (!owned) {
+        const price = Number.isFinite(c?.price) ? `${c.price}` : '--';
+        parts.push(pixelText(this, 0, 36, price, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }).setOrigin(0.5));
       }
-      if (this.selected.kind === 'character' && this.selected.id === c.id) card.setHighlighted(true);
+      card.content.add(parts);
+      card.setHighlighted(id === this.selectedId);
       this.scroll.add(card);
     });
-    const rows = Math.ceil(list.length / L.cols);
-    this.scroll.setContentHeight(rows ? rows * (CARD_H + GAP) - GAP : 0);
-    this.emptyText.setText(list.length ? '' : 'Ancora nessun personaggio.\nPresto arriveranno nuovi compagni da sbloccare!');
+    const rows = Math.ceil(ids.length / L.cols);
+    this.scroll.setContentHeight(rows * (CARD_H + GAP) - GAP);
+    this.emptyText.setText(ids.length > 1 ? '' : 'Altri personaggi in arrivo!\nSi sbloccano con i punti.');
   }
 
-  // ------------------------------------------------------------------ dettagli
+  // ------------------------------------------------------------------ personaggio scelto
 
-  select(selection) {
-    this.selected = selection;
-    if (selection.kind === 'slot' && selection.index > 0) this.lastSlot = selection.index;
-    playSfx('tick');
-    this.refresh();
-  }
-
-  refresh() {
-    this.buildTeam();
-    this.buildGrid();
-    this.refreshDetail();
-  }
-
-  refreshDetail() {
-    this.detail.removeAll(true);
+  buildShowcase() {
     const { L } = this;
+    this.show.removeAll(true);
+    this.player?.destroy();
+    const id = this.selectedId;
+    const c = getCharacter(id);
+    const owned = canPlayCharacter(id);
+    const top = L.showTop;
+
     const g = new Phaser.GameObjects.Graphics(this);
-    g.fillStyle(hex(COLORS.slate)).fillRoundedRect(L.left, L.detailTop, L.right - L.left, DETAIL_H, 8);
-    this.detail.add(g);
-    const team = getTeam();
-    const sel = this.selected;
+    g.fillStyle(hex(COLORS.slate)).fillRoundedRect(L.left, top, L.right - L.left, SHOW_H, 8);
+    // un pezzo di campo sotto al personaggio
+    g.fillStyle(hex('#2f6fd6')).fillRoundedRect(L.left + 8, top + 8, 104, SHOW_H - 16, 6);
+    g.fillStyle(hex('#2c68cc'));
+    for (let y = top + 12; y < top + SHOW_H - 12; y += 16) g.fillRect(L.left + 8, y, 104, 8);
+    g.fillStyle(hex('#f4f4f4')).fillRect(L.left + 8, top + SHOW_H - 48, 104, 2);
+    this.show.add(g);
 
-    if (sel.kind === 'slot') {
-      if (sel.index === 0) {
-        this.detailText('AYO', ['Il capitano: gioca sempre.', 'Vestilo nel Guardaroba!']);
-        return;
-      }
-      const c = getCharacter(team[sel.index - 1]);
-      if (!c) {
-        this.detailText(`COMPAGNO ${sel.index}: LIBERO`, ['Scegli un personaggio qui sotto.', 'Intanto gioca un Ayo di prova.']);
-        return;
-      }
-      this.detailText(c.name, [c.description ?? `Compagno ${sel.index}`, { text: 'In squadra', color: COLORS.grassLight }], BUTTON_W);
-      this.detailButton('Togli', () => this.setSlot(sel.index, null));
-      return;
-    }
-
-    const c = getCharacter(sel.id);
-    if (!c) {
-      this.selected = { kind: 'slot', index: 1 };
-      this.refreshDetail();
-      return;
-    }
-    if (!ownsCharacter(c.id)) {
-      const price = Number.isFinite(c.price) ? c.price : null;
-      this.detailText(c.name, [c.description, price === null ? 'Presto disponibile' : `Si sblocca con ${price} punti`], price === null ? 0 : BUTTON_W);
-      if (price !== null) this.detailButton(`${price}`, () => this.buy(c), { icon: 'coin' });
-      return;
-    }
-    const index = team.indexOf(c.id);
-    if (index >= 0) {
-      this.detailText(c.name, [c.description, { text: `In squadra (compagno ${index + 1})`, color: COLORS.grassLight }], BUTTON_W);
-      this.detailButton('Togli', () => this.setSlot(index + 1, null));
-    } else {
-      this.detailText(c.name, [c.description, 'Sbloccato'], BUTTON_W);
-      this.detailButton('In squadra', () => this.addToTeam(c.id));
-    }
-  }
-
-  detailText(title, lines, reserve = 0) {
-    const { L } = this;
-    const x = L.left + 12;
-    const maxW = L.right - L.left - 24 - reserve;
-    const titleText = pixelText(this, x, L.detailTop + 12, title, { size: TEXT_SIZE.normal, add: false });
-    if (titleText.width > maxW) titleText.setFontSize(TEXT_SIZE.small);
-    this.detail.add(titleText);
-    let y = L.detailTop + 34;
-    for (const line of lines.filter(Boolean)) {
-      const parts = typeof line === 'string' ? { text: line } : line;
-      const text = pixelText(this, x, y, parts.text, { size: TEXT_SIZE.small, color: parts.color ?? COLORS.mist, add: false });
-      if (text.width > maxW) text.setText(`${parts.text.slice(0, Math.floor(maxW / 8) - 1)}.`);
-      this.detail.add(text);
-      y += 14;
-    }
-  }
-
-  detailButton(label, onClick, { icon = null } = {}) {
-    const { L } = this;
-    const button = new PixelButton(this, L.right - 8 - BUTTON_W / 2, L.detailTop + DETAIL_H / 2, {
-      width: BUTTON_W,
-      height: 44,
-      label,
-      icon: icon ? iconKey(icon) : null,
-      iconScale: 1,
-      face: COLORS.grass,
-      faceLight: COLORS.grassLight,
-      textColor: COLORS.ink,
-      onClick,
+    // il personaggio in piedi, con la divisa (grande se c'è posto)
+    const S = L.W >= 360 ? 2 : 1;
+    this.player = new VolleyPlayer(this, {
+      kit: 'home',
+      face: faceTexture(this, id, id === AYO_ID ? this.equipped : null),
+      facing: 1,
+      scale: S,
+      x: L.left + 60,
+      y: top + SHOW_H - 24,
+      name: characterName(id),
     });
-    this.detail.add(button);
+    if (!owned) {
+      this.player.setAlpha(0.45);
+      this.player.head.setTint(0x333344);
+    }
+    this.player.render();
+
+    // nome, stato, descrizione
+    const x = L.left + 124;
+    const maxW = L.right - x - 10;
+    const name = pixelText(this, x, top + 12, characterName(id), { size: TEXT_SIZE.normal, add: false });
+    if (name.width > maxW) name.setFontSize(TEXT_SIZE.small);
+    let status = 'Sbloccato';
+    let statusColor = COLORS.grassLight;
+    if (!owned) {
+      status = Number.isFinite(c?.price) ? `Si sblocca con ${c.price} punti` : 'Presto disponibile';
+      statusColor = COLORS.gold;
+    }
+    const statusText = pixelText(this, x, top + 34, status, { size: TEXT_SIZE.small, color: statusColor, add: false });
+    const description = id === AYO_ID ? 'Il protagonista. Vestilo nel Guardaroba!' : c?.description ?? '';
+    const desc = pixelText(this, x, top + 50, description, { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: maxW, add: false });
+    this.show.add([name, statusText, desc]);
+
+    // statistiche per minigioco
+    let y = top + 56 + Math.max(14, Math.ceil(desc.height)) + 8;
+    for (const [group, info] of Object.entries(STAT_GROUPS)) {
+      this.show.add(pixelText(this, x, y, info.label, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }));
+      y += 16;
+      const values = statValues(id, group);
+      for (const [key, label] of info.stats) {
+        y = this.statBar(x, y, label, values[key], maxW);
+      }
+      y += 6;
+    }
+
+    if (!owned && Number.isFinite(c?.price)) {
+      this.show.add(new PixelButton(this, L.right - 58, top + SHOW_H - 30, {
+        width: 100,
+        height: 44,
+        label: `${c.price}`,
+        icon: iconKey('coin'),
+        iconScale: 1,
+        face: COLORS.grass,
+        faceLight: COLORS.grassLight,
+        textColor: COLORS.ink,
+        onClick: () => this.buy(c),
+      }));
+    }
   }
 
-  // ------------------------------------------------------------------ azioni
-
-  setSlot(index, id) {
-    const team = getTeam();
-    const next = Array.from({ length: COMPANIONS }, (_, i) => team[i] ?? null);
-    for (let i = 0; i < next.length; i++) if (id && next[i] === id) next[i] = null;
-    next[index - 1] = id;
-    setTeam(next.filter(Boolean));
-    this.refresh();
+  // Una riga di statistica: nome, barra e valore (0-100). Restituisce la y della riga dopo.
+  statBar(x, y, label, value, maxW) {
+    const barW = Math.min(BAR_W, maxW - 72 - 28);
+    const g = new Phaser.GameObjects.Graphics(this);
+    const bx = x + 72;
+    g.fillStyle(hex(COLORS.ink)).fillRect(bx, y + 1, barW, 8);
+    const color = value >= 80 ? '#7dff6b' : value >= 65 ? '#ffd23f' : '#ff8a5a';
+    g.fillStyle(hex(color)).fillRect(bx + 1, y + 2, Math.round(((barW - 2) * value) / 100), 6);
+    this.show.add([
+      pixelText(this, x, y, label, { size: TEXT_SIZE.small, add: false }),
+      g,
+      pixelText(this, bx + barW + 6, y, String(value), { size: TEXT_SIZE.small, add: false }),
+    ]);
+    return y + 15;
   }
 
-  // Va nel posto scelto se è un compagno, altrimenti nel primo libero (o al posto del primo).
-  addToTeam(id) {
-    const team = getTeam();
-    let index = this.lastSlot ?? null;
-    if (!index || team[index - 1]) index = team.length < COMPANIONS ? team.length + 1 : 1;
-    this.setSlot(index, id);
-    this.selected = { kind: 'slot', index: getTeam().indexOf(id) + 1 };
-    playSfx('powerup');
-    this.refresh();
+  shortText(text, maxW) {
+    const chars = Math.max(3, Math.floor(maxW / TEXT_SIZE.small));
+    return text.length > chars ? `${text.slice(0, chars - 1)}.` : text;
   }
 
   buy(c) {
@@ -324,7 +235,7 @@ export class CharactersScene extends Phaser.Scene {
           this.pill.setPoints(getPoints());
           this.refresh();
         } else if (result.reason === 'points') {
-          showToast(this, 'Non hai abbastanza punti', this.L.W / 2, this.L.detailTop - 20);
+          showToast(this, 'Non hai abbastanza punti', this.L.W / 2, this.L.gridTop - 30);
         }
       },
     });
@@ -343,15 +254,7 @@ export class CharactersScene extends Phaser.Scene {
     this.pill = new PointsPill(this, L.right, midY, getPoints()).setDepth(11);
   }
 
-  drawPanel() {
-    const { L } = this;
-    const g = this.add.graphics();
-    g.fillStyle(hex(COLORS.ink)).fillRect(0, L.stageBottom, L.W, L.H - L.stageBottom);
-    g.fillStyle(hex(COLORS.slate)).fillRect(0, L.stageBottom, L.W, 2);
-  }
-
   update(time, delta) {
-    const dt = Math.min(delta, 50) / 1000;
-    for (const p of this.players) p.update(dt);
+    this.player?.update(Math.min(delta, 50) / 1000);
   }
 }

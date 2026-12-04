@@ -1,5 +1,6 @@
-// Personaggi: i compagni di squadra che si scelgono nella sezione Personaggi (per ora servono ad Ayo Volley).
-// Catalogo in data/characters.json, letto durante il Boot. Ayo non è nel catalogo: è sempre in squadra.
+// Personaggi: il catalogo che si vede nella sezione Personaggi (si sbloccano con i punti) e che si usa
+// nei minigiochi con le squadre (Ayo Volley). Catalogo in data/characters.json, letto durante il Boot.
+// Ayo non è nel catalogo: c'è sempre ed è già sbloccato.
 //
 // Ogni personaggio:
 //   {
@@ -8,8 +9,16 @@
 //     "face": "assets/characters/marco.png",  la faccia (vedi sotto)
 //     "price": 200,                           punti per sbloccarlo; null = non ancora in vendita
 //     "default": true,                        (facoltativo) sbloccato fin dall'inizio
-//     "description": "Alza come un professionista"
+//     "description": "Alza come un professionista",
+//     "stats": {                              (facoltativo) statistiche da 0 a 100, per minigioco
+//       "volley": { "attack": 80, "set": 60, "receive": 70, "serve": 75 }
+//     }
 //   }
+//
+// I gruppi di statistiche e i loro nomi sono in STAT_GROUPS: per un minigioco nuovo basta aggiungere
+// un gruppo lì e i valori nel catalogo. Quelle che mancano valgono DEFAULT_STAT.
+// Ayo Volley: attack = forza della schiacciata, set = qualità del palleggio,
+// receive = ricezione (indicatore più largo), serve = forza della battuta.
 //
 // La faccia è un PNG trasparente disegnato come il livello della testa di Ayo:
 // 50×98 con la testa nello stesso punto (il modo più comodo: un livello in più nel file Piskel di Ayo).
@@ -20,12 +29,20 @@ import { itemTextureKey, wornItems } from './catalog.js';
 import { getTextureBounds, hasArt } from './textures.js';
 
 export const AYO_ID = 'ayo';
-export const TEAM_SIZE = 3; // Ayo + 2 compagni (Ayo Volley è 3 contro 3)
-export const COMPANIONS = TEAM_SIZE - 1;
 
 // Riquadro della testa dentro un PNG 50×98. Il collo finisce alla riga NECK_Y, al centro.
 export const HEAD_CROP = { x: 13, y: 0, w: 26, h: 30 };
 export const FACE_NECK = { x: 13.5, y: 28 };
+
+// Statistiche per minigioco: nome del gruppo e, per ognuna, [id, nome mostrato].
+export const STAT_GROUPS = {
+  volley: {
+    label: 'PALLAVOLO',
+    stats: [['attack', 'Attacco'], ['set', 'Palleggio'], ['receive', 'Ricezione'], ['serve', 'Battuta']],
+  },
+};
+export const DEFAULT_STAT = 70; // chi non ha il valore nel catalogo (e gli "Ayo di prova")
+const AYO_STATS = { volley: { attack: 76, set: 70, receive: 72, serve: 74 } };
 
 const characters = [];
 const byId = new Map();
@@ -115,4 +132,27 @@ function composeFace(scene, key, sources) {
   }
   scene.textures.addCanvas(key, canvas);
   return key;
+}
+
+// Statistiche di un personaggio per un minigioco, da 0 a 100 (id null = un "Ayo di prova").
+export function statValues(id, group = 'volley') {
+  const raw = id === AYO_ID ? AYO_STATS[group] : getCharacter(id)?.stats?.[group];
+  const out = {};
+  for (const [key] of STAT_GROUPS[group].stats) {
+    const v = Number(raw?.[key]);
+    out[key] = Math.round(Math.max(0, Math.min(100, Number.isFinite(v) ? v : DEFAULT_STAT)));
+  }
+  return out;
+}
+
+// Le stesse statistiche da 0 a 1, per i calcoli dei minigiochi.
+export function characterStats(id, group = 'volley') {
+  const values = statValues(id, group);
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v / 100]));
+}
+
+// Nome mostrato (null = "Ayo di prova").
+export function characterName(id) {
+  if (id === AYO_ID) return 'Ayo';
+  return getCharacter(id)?.name ?? 'Ayo di prova';
 }

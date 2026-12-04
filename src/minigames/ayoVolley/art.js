@@ -41,7 +41,29 @@ export const KITS = {
     shortsFar: mat('#202030', '#121218', '#363648'),
     trim: '#ffffff',
   },
+  // spiaggia: canottiera senza maniche, pantaloncini colorati e piedi scalzi
+  homeBeach: {
+    jersey: mat('#4ec8ff', '#2f8fd0', '#9ae4ff'),
+    jerseyFar: mat('#3aaee6', '#2478b0', '#7ad0f4'),
+    shorts: mat('#ffd23f', '#d8a420', '#fff08a'),
+    shortsFar: mat('#e8bc30', '#b88a18', '#f8de6a'),
+    trim: '#ffffff',
+    sleeveless: true,
+    barefoot: true,
+  },
+  awayBeach: {
+    jersey: mat('#ff6a8a', '#d04466', '#ffa0b8'),
+    jerseyFar: mat('#e85878', '#b03a58', '#f88aa4'),
+    shorts: mat('#f4f4f4', '#c8ccd8', '#ffffff'),
+    shortsFar: mat('#d8dce6', '#aab2c0', '#eceff4'),
+    trim: '#ffd23f',
+    sleeveless: true,
+    barefoot: true,
+  },
 };
+
+// Divisa di una squadra ('home' o 'away') sul campo 'indoor' o 'beach'.
+export const kitFor = (team, mode) => (mode === 'beach' ? `${team}Beach` : team);
 
 // Misure del corpo in pixel (la testa, a parte, è 26×30)
 const TORSO = 19; // dall'anca alla base del collo
@@ -249,6 +271,16 @@ function drawLeg(p, leg, kit, near) {
   const sock = near ? SOCK : SOCK_FAR;
   const shorts = near ? kit.shorts : kit.shortsFar;
   const shoe = near ? SHOE : SHOE_FAR;
+  if (kit.barefoot) {
+    // a piedi nudi: niente calzini né scarpe
+    part(p, [
+      [leg.hip, leg.knee, 3.6, 2.9, skin],
+      [leg.knee, leg.ankle, 2.9, 1.9, skin],
+      [leg.hip, lerp(leg.hip, leg.knee, 0.4), 4.1, 3.7, shorts],
+      [leg.heel, leg.toe, 1.9, 1.4, skin],
+    ], false);
+    return;
+  }
   part(p, [
     [leg.hip, leg.knee, 3.6, 2.9, skin],
     [leg.knee, leg.ankle, 2.9, 1.9, skin],
@@ -266,12 +298,13 @@ function drawArm(p, arm, kit, near) {
   const skin = near ? SKIN : SKIN_FAR;
   const jersey = near ? kit.jersey : kit.jerseyFar;
   const cuff = lerp(arm.shoulder, arm.elbow, 0.45);
-  part(p, [
+  const pieces = [
     [arm.shoulder, arm.elbow, 2.9, 2.3, skin],
     [arm.elbow, arm.hand, 2.3, 1.8, skin],
     [arm.hand, arm.hand, 2.3, 2.3, skin],
-    [arm.shoulder, cuff, 3.6, 3.1, jersey],
-  ], near);
+  ];
+  if (!kit.sleeveless) pieces.push([arm.shoulder, cuff, 3.6, 3.1, jersey]);
+  part(p, pieces, near);
 }
 
 function drawTorso(p, j, kit) {
@@ -343,8 +376,9 @@ function makeGrid(scene, key, draw) {
   FRAMES.forEach((_, i) => texture.add(i, 0, (i % COLS) * FRAME_W, Math.floor(i / COLS) * FRAME_H, FRAME_W, FRAME_H));
 }
 
-export function createVolleyTextures(scene) {
-  for (const kit of Object.keys(KITS)) {
+// Disegna le divise `kits` (di solito quelle del campo scelto: disegnarle tutte richiede un attimo).
+export function createVolleyTextures(scene, kits = ['home', 'away']) {
+  for (const kit of kits) {
     makeGrid(scene, bodyKey(kit), (p, pose) => drawPose(p, pose, KITS[kit], 'body'));
     makeGrid(scene, armKey(kit), (p, pose) => drawPose(p, pose, KITS[kit], 'over'));
   }
@@ -389,7 +423,8 @@ function drawIcon(scene) {
 
 // Pavimento del palazzetto con il campo, per lo schermo W × L.panelTop.
 // L: misure dalla scena (courtLeft/Right/Top/Bottom, netY, half).
-export function createCourt(scene, L) {
+export function createCourt(scene, L, mode = 'indoor') {
+  if (mode === 'beach') return createBeach(scene, L);
   const key = `volley:court:${L.W}x${L.panelTop}x${L.courtTop}x${L.courtLeft}`;
   if (scene.textures.exists(key)) return key;
   const { W } = L;
@@ -438,6 +473,58 @@ export function createCourt(scene, L) {
       p.rect(x + 1, y, 50, 9, '#0c0a1c').rect(x + 5, y + 3, 12 + rng.int(0, 22), 3, c);
     }
   }
+  scene.textures.addCanvas(key, p.canvas);
+  return key;
+}
+
+// Spiaggia: sabbia con le onde dei passi, il mare in alto, ombrelloni ai lati e righe di corda blu.
+function createBeach(scene, L) {
+  const key = `volley:beach:${L.W}x${L.panelTop}x${L.courtTop}x${L.courtLeft}`;
+  if (scene.textures.exists(key)) return key;
+  const { W } = L;
+  const H = L.panelTop;
+  const p = new PixelCanvas(W, H);
+  const rng = makeRng(7);
+  p.rect(0, 0, W, H, '#ecd08e');
+  for (let i = 0; i < 1600; i++) p.px(rng.int(0, W - 1), rng.int(0, H - 1), rng.pick(['#e2c27a', '#f6e0a8', '#d8b46a']));
+  // impronte e piccole dune
+  for (let i = 0; i < 40; i++) {
+    const x = rng.int(0, W - 6);
+    const y = rng.int(0, H - 4);
+    p.rect(x, y, 3, 2, '#d6b066').rect(x + 3, y + 2, 3, 2, '#d6b066');
+  }
+  // mare con le onde, sopra al campo
+  const shore = Math.max(0, L.courtTop - 40);
+  for (let y = 0; y < shore; y += 2) {
+    const t = y / Math.max(1, shore);
+    p.rect(0, y, W, 2, t < 0.4 ? '#1f7ac8' : t < 0.75 ? '#2f9ae0' : '#5ec0ee');
+  }
+  for (let x = 0; x < W; x += 1) {
+    const wy = shore + Math.round(Math.sin(x / 9) * 2);
+    p.rect(x, wy - 2, 1, 3, '#ffffff').rect(x, wy + 1, 1, 2, '#c8b07a');
+  }
+  for (let i = 0; i < 30; i++) p.rect(rng.int(0, W - 8), rng.int(2, Math.max(3, shore - 6)), rng.int(3, 8), 1, '#9adcf8');
+  // ombrelloni e asciugamani ai lati del campo
+  const side = (x, y, c1, c2) => {
+    p.rect(x - 1, y, 2, 10, '#8a6a44');
+    for (let a = 0; a < 8; a++) {
+      const c = a % 2 ? c1 : c2;
+      p.poly([[x, y], [x + Math.cos((a / 8) * Math.PI * 2) * 11, y + Math.sin((a / 8) * Math.PI * 2) * 6], [x + Math.cos(((a + 1) / 8) * Math.PI * 2) * 11, y + Math.sin(((a + 1) / 8) * Math.PI * 2) * 6]], c);
+    }
+  };
+  side(Math.round(L.courtLeft / 2), Math.round(L.netY - L.half * 0.5), '#ff4f6a', '#ffffff');
+  side(Math.round((L.courtRight + W) / 2), Math.round(L.netY + L.half * 0.55), '#3a7fd0', '#ffd23f');
+  p.rect(Math.max(2, L.courtLeft - 22), Math.round(L.netY + L.half * 0.4), 14, 26, '#ff9a3c').rect(Math.max(2, L.courtLeft - 22), Math.round(L.netY + L.half * 0.4) + 6, 14, 3, '#ffffff');
+  // righe del campo: corde blu
+  const cw = L.courtRight - L.courtLeft;
+  const ch = L.courtBottom - L.courtTop;
+  const rope = '#2f5fae';
+  p.rect(L.courtLeft - 1, L.courtTop - 1, cw + 2, 3, rope).rect(L.courtLeft - 1, L.courtBottom - 2, cw + 2, 3, rope);
+  p.rect(L.courtLeft - 1, L.courtTop - 1, 3, ch + 2, rope).rect(L.courtRight - 2, L.courtTop - 1, 3, ch + 2, rope);
+  for (const [x, y] of [[L.courtLeft, L.courtTop], [L.courtRight, L.courtTop], [L.courtLeft, L.courtBottom], [L.courtRight, L.courtBottom]]) {
+    p.rect(x - 3, y - 3, 6, 6, '#ffd23f');
+  }
+  p.rect(L.courtLeft - 12, L.netY + 2, cw + 24, 3, 'rgba(90,60,20,0.25)');
   scene.textures.addCanvas(key, p.canvas);
   return key;
 }

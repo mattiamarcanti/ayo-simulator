@@ -2,12 +2,13 @@
 // Home e Risultati si aggiornano da soli.
 //
 // - icon: chiave della texture mostrata nella card della Home (createIcon la disegna se serve)
-// - scene / sceneKey: la scena Phaser del minigioco; a fine partita va a 'Results' con
-//   { minigameId, score, stats }
+// - scene / sceneKey: la scena Phaser del minigioco (o scenes, se sono più di una: sceneKey è quella
+//   da cui si parte); a fine partita va a 'Results' con { minigameId, score, stats }
 // - scoreToPoints(score, stats): quanti punti (soldi per il negozio) vale la partita
 // - resultRows(stats): le due righe del resoconto sotto punteggio e record, come [etichetta, valore]
 import { createVolleyTextures } from './ayoVolley/art.js';
 import { AyoVolleyScene, MINIGAME_ID as AYO_VOLLEY } from './ayoVolley/AyoVolleyScene.js';
+import { VolleySetupScene } from './ayoVolley/VolleySetupScene.js';
 import { createCommonTextures } from './superAyoWorld/art.js';
 import { MINIGAME_ID as SUPER_AYO_WORLD, SuperAyoWorldScene } from './superAyoWorld/SuperAyoWorldScene.js';
 
@@ -30,9 +31,10 @@ export const MINIGAMES = [
     id: AYO_VOLLEY,
     name: 'Ayo Volley',
     icon: 'volley:icon',
-    createIcon: (scene) => createVolleyTextures(scene),
-    scene: AyoVolleyScene,
-    sceneKey: 'AyoVolley',
+    createIcon: (scene) => createVolleyTextures(scene, []),
+    // prima si scelgono squadre e campo, poi si gioca
+    scenes: [VolleySetupScene, AyoVolleyScene],
+    sceneKey: 'VolleySetup',
     // 5 punti per ogni punto fatto, 50 in più se vinci la partita
     scoreToPoints: (score, stats) => (stats?.pointsWon ?? 0) * 5 + (stats?.won ? 50 : 0),
     resultRows: (stats) => [

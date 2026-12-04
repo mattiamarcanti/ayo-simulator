@@ -3,10 +3,10 @@ import { SLOTS, TEST_MODE } from './config.js';
 import {
   canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, takeOffItem, wearItem, wornIds,
 } from './catalog.js';
-import { COMPANIONS, getCharacter, isFreeCharacter } from './characters.js';
+import { AYO_ID, getCharacter, isFreeCharacter } from './characters.js';
 
 const STORAGE_KEY = 'ayo-simulator-save';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 // MIGRATIONS[n] trasforma un salvataggio dalla versione n alla n + 1.
 // Quando si aggiunge un campo: SAVE_VERSION + 1 e una voce qui, es.
@@ -22,7 +22,18 @@ const MIGRATIONS = {
   },
   // v3: personaggi sbloccati e compagni scelti per la squadra
   2: (data) => ({ ...data, characters: [], team: [] }),
+  // v4: niente più squadra fissa: le squadre (e il campo) si scelgono prima di ogni partita di Ayo Volley
+  3: (data) => {
+    const { team, ...rest } = data;
+    const mates = Array.isArray(team) ? team : [];
+    return { ...rest, volley: { home: [AYO_ID, mates[0] ?? null, mates[1] ?? null], away: [null, null, null], mode: 'indoor' } };
+  },
 };
+
+// Ayo Volley: 3 giocatori per squadra (id del personaggio, AYO_ID, oppure null = "Ayo di prova").
+export const VOLLEY_TEAM = 3;
+export const VOLLEY_MODES = ['indoor', 'beach'];
+const defaultVolley = () => ({ home: [AYO_ID, null, null], away: [null, null, null], mode: 'indoor' });
 
 let state = null;
 
@@ -36,7 +47,7 @@ function initialState() {
     records: {},
     settings: { sound: true },
     characters: [],
-    team: [],
+    volley: defaultVolley(),
   };
 }
 
@@ -70,13 +81,8 @@ function sanitize(data) {
     settings: { sound: data.settings?.sound !== false },
     // gli id sconosciuti si tengono: il personaggio potrebbe tornare nel catalogo
     characters: Array.isArray(data.characters) ? [...new Set(data.characters.filter((id) => typeof id === 'string'))] : [],
-    team: [],
   };
-  if (Array.isArray(data.team)) {
-    for (const id of data.team) {
-      if (clean.team.length < COMPANIONS && !clean.team.includes(id) && ownsCharacterIn(clean.characters, id)) clean.team.push(id);
-    }
-  }
+  clean.volley = cleanVolley(data.volley, clean.characters);
   for (const slot of SLOTS) {
     if (isMultiSlot(slot)) {
       // si rimettono uno alla volta, così i doppioni e le incompatibilità si risolvono da soli
@@ -91,6 +97,25 @@ function sanitize(data) {
     clean.equipped[slot] = canWear(slot, id, clean.owned) ? id : base.equipped[slot];
   }
   return clean;
+}
+
+// Squadre di Ayo Volley valide: personaggi sbloccati, ognuno al massimo una volta (gli "Ayo di prova" si ripetono).
+function cleanVolley(raw, characters) {
+  const base = defaultVolley();
+  if (!raw || typeof raw !== 'object') return base;
+  const used = new Set();
+  const team = (list, fallback) => Array.from({ length: VOLLEY_TEAM }, (_, i) => {
+    const id = Array.isArray(list) ? list[i] ?? null : fallback[i];
+    if (id === null || used.has(id)) return null;
+    if (id !== AYO_ID && !ownsCharacterIn(characters, id)) return null;
+    used.add(id);
+    return id;
+  });
+  return {
+    home: team(raw.home, base.home),
+    away: team(raw.away, base.away),
+    mode: VOLLEY_MODES.includes(raw.mode) ? raw.mode : base.mode,
+  };
 }
 
 function ownsCharacterIn(list, id) {
@@ -209,16 +234,17 @@ export function buyItem(id) {
 
 export const ownsCharacter = (id) => ownsCharacterIn(state.characters, id);
 
-// Compagni scelti per la squadra (al massimo COMPANIONS, Ayo escluso: c'è sempre).
-export const getTeam = () => state.team.filter((id) => ownsCharacter(id));
+// Ayo è sempre disponibile; gli altri se sbloccati.
+export const canPlayCharacter = (id) => id === AYO_ID || ownsCharacter(id);
 
-export function setTeam(ids) {
-  const next = [];
-  for (const id of ids) if (next.length < COMPANIONS && !next.includes(id) && ownsCharacter(id)) next.push(id);
-  if (JSON.stringify(next) === JSON.stringify(state.team)) return false;
-  state.team = next;
+// Le squadre e il campo dell'ultima partita di Ayo Volley (si ripropongono la volta dopo).
+export const getVolleySetup = () => JSON.parse(JSON.stringify(cleanVolley(state.volley, state.characters)));
+
+export function setVolleySetup(setup) {
+  const next = cleanVolley(setup, state.characters);
+  if (JSON.stringify(next) === JSON.stringify(state.volley)) return;
+  state.volley = next;
   writeSave();
-  return true;
 }
 
 // Restituisce { ok: true } oppure { ok: false, reason } con reason tra

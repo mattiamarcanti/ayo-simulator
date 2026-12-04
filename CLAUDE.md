@@ -150,7 +150,7 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "points": 0,
   "owned": ["shirt_white", "pants_cargo_black", "shoes_black"],
   "equipped": {
@@ -165,11 +165,11 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
   "records": {},
   "settings": { "sound": true },
   "characters": [],
-  "team": []
+  "volley": { "home": ["ayo", null, null], "away": [null, null, null], "mode": "indoor" }
 }
 ```
 
-`characters` sono i personaggi sbloccati, `team` i compagni scelti per la squadra (al massimo 2, Ayo escluso).
+`characters` sono i personaggi sbloccati. `volley` sono le squadre e il campo dell'ultima partita di Ayo Volley, riproposti la volta dopo: id dei personaggi, `null` = "Ayo di prova", `mode` = `indoor` o `beach`.
 
 - Lettura e scrittura sempre dentro `try/catch`. Se il salvataggio manca o è illeggibile, si riparte dallo stato iniziale.
 - Campo `version` e funzione di migrazione, per poter aggiungere campi in futuro senza rompere i salvataggi esistenti.
@@ -188,7 +188,7 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
    - Barra in basso con **Negozio**, **Guardaroba**, **Personaggi** e **Impostazioni**.
 3. **Negozio**: oggetti non posseduti, filtrabili per slot, con prezzo. Toccando un oggetto si vede l'anteprima su Ayo; si compra solo con punti sufficienti, con conferma.
 4. **Guardaroba**: oggetti posseduti divisi per slot, anteprima immediata su Ayo, il cambio si salva subito.
-5. **Personaggi**: la squadra (Ayo capitano più due compagni) e tutti i personaggi da sbloccare (vedi sotto).
+5. **Personaggi**: il catalogo dei personaggi, come un negozio, con le statistiche e il prezzo per sbloccarli (vedi sotto).
 6. **Impostazioni**: suono on/off, esporta/importa salvataggio, azzera progressi (con doppia conferma), crediti.
 7. **Risultati**: schermata comune a fine minigioco, con punteggio, punti guadagnati, eventuale nuovo record e pulsanti "Rigioca" e "Home".
 
@@ -256,18 +256,20 @@ Per aggiungere uno scenario:
 Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fondo dei buchi in `PIT_COLORS` di `SuperAyoWorldScene.js`. Per togliere uno scenario basta togliere la sua voce da `SCENARIOS`.
 
 **Ayo Volley** (`src/minigames/ayoVolley/`): pallavolo 3 contro 3 visto dall'alto, in stile Inazuma Eleven.
+- **Schermata iniziale** (`VolleySetupScene.js`): si sceglie il campo, **Indoor** (palazzetto) o **Beach** (sabbia, mare, divise da spiaggia e piedi scalzi), e si formano le due squadre, la tua e gli avversari, tra i personaggi sbloccati. Ogni card mostra le statistiche di pallavolo, e per ogni squadra c'è la media. Toccando un posto si sceglie chi ci gioca (Ayo, un personaggio sbloccato o un "Ayo di prova"); se il personaggio era già in un altro posto, i due si scambiano. Le scelte si salvano e si ripropongono la volta dopo.
 - Si vede tutto il campo: la tua squadra è nella metà in basso, gli avversari del computer in quella in alto.
 - Giocatori piccoli: corpo disegnato nel codice e faccia di lato sopra. Guardano a destra o a sinistra, verso la palla.
 - Il campo è un piano visto dall'alto: ogni cosa ha un punto a terra (x, y) e un'altezza z. Il pallone e chi salta si disegnano più su della loro ombra.
-- La tua formazione all'inizio: Ayo avanti a destra, i compagni scelti in Personaggi avanti a sinistra e dietro (`COMPANION_SLOTS`).
-- **Rotazione:** tra un punto e l'altro i giocatori di entrambe le squadre passano al posto successivo (dietro → avanti a sinistra → avanti a destra → dietro). Batte chi in quel momento sta dietro, quindi a turno battono tutti, Ayo compreso. Un posto libero lo prende un "Ayo di prova".
-- Gli avversari sono per ora tre Ayo di prova con la maglia rossa.
-- **Battuta:** si tocca il campo avversario per mirare (compare la freccia a puntini), poi si ferma la barra della potenza. Troppo piano va in rete, troppo forte va fuori.
-- **Ricezione:** quando la palla arriva si tocca lo schermo mentre il cerchio a terra si chiude. Può essere perfetta, buona, scarsa o mancata.
-- **Quando la palla scende su un tuo giocatore il gioco si ferma** e nel riquadro in basso compaiono i pulsanti **Bagher**, **Palleggio** e **Schiaccia**. Poi si tocca il campo per direzionare:
-  - con bagher e palleggio si tocca la propria metà: la palla va lì e la prende il compagno più vicino (toccando un compagno, va a lui). Al terzo tocco la palla va mandata di là;
-  - con schiaccia si tocca un avversario o un punto del loro campo, poi si ferma la barra della potenza;
-  - il computer mira ai buchi; una schiacciata forte e lontana dai difensori fa punto più facilmente (`digChance`).
+- Formazione all'inizio: il primo giocatore scelto avanti a destra, il secondo avanti a sinistra, il terzo dietro (`LINEUP_SLOTS`).
+- **Battuta e rotazione come nella pallavolo vera:** chi fa punto ha la battuta. Se la squadra che batteva fa punto, batte di nuovo lo stesso giocatore. Se invece il punto lo fa l'altra squadra, questa riconquista la battuta e ruota: ognuno passa al posto successivo (dietro → avanti a sinistra → avanti a destra → dietro). Batte chi in quel momento sta dietro, quindi a turno battono tutti, Ayo compreso. Un posto libero lo prende un "Ayo di prova".
+- **Indicatori stile NBA 2K** (`timingMeter`): una barra accanto al giocatore si riempie e si ferma toccando lo schermo. Zone: rosso (sbagliato), giallo (buono, il risultato più comune) e una striscia verde stretta (tempismo perfetto). Verde e giallo si allargano un po' con la statistica del giocatore (`METER`).
+- **Battuta:** si tocca un punto del campo avversario, poi si ferma l'indicatore.
+- **Ricezione:** come prima, si tocca quando il cerchio a terra si chiude; accanto al giocatore la barra arriva al verde nello stesso momento. Più il colpo avversario è forte, più le zone si stringono. Rosso = palla persa.
+- **Secondo tocco: solo palleggio.** Il gioco si ferma, si tocca il compagno a cui alzarla e si ferma l'indicatore: la qualità del palleggio decide quanto è precisa l'alzata e quanto renderà l'attacco.
+- **Terzo tocco: sempre schiacciata.** Si tocca un punto del campo avversario (non un giocatore) e si ferma l'indicatore. Il computer ogni tanto fa anche la palla corta.
+- **Esiti** (`resolveShot`, `digChance`): la forza di un colpo dipende dalla statistica del giocatore, dal colore dell'indicatore e, per gli attacchi, dalla qualità del palleggio. Più il colpo è forte e lontano dal difensore, meno il computer lo riprende; la palla corta conta soprattutto sulla distanza.
+- **Errori e fortuna:** anche sul giallo, e raramente perfino sul verde, la palla può finire in rete o fuori (`ERRORS`); sul rosso succede molto più spesso. La forza di ogni colpo varia un po' a caso (`LUCK`) e chi difende ha sempre almeno una piccola possibilità di prenderla (`DIG_MIN`).
+- Il computer "preme" gli indicatori come una persona: quasi sempre giallo, a volte verde o rosso (`cpuResult`).
 - Si vince a 11 punti con 2 di vantaggio, al massimo 15 (`WIN_POINTS`, `MAX_POINTS` in `AyoVolleyScene.js`).
 - **Corpo e animazioni sono uguali per tutti e sono disegnati nel codice** (`art.js`):
   - il corpo ha proporzioni umane: il giocatore è alto circa 3 teste, le gambe sono circa una volta e mezza il busto, le braccia un po' più lunghe del busto. Gli arti si assottigliano (coscia più grossa del polpaccio) e sono ombreggiati con la luce dall'alto a sinistra;
@@ -282,7 +284,7 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
 
 ## Personaggi
 
-I compagni di squadra si scelgono nella sezione Personaggi e giocano con Ayo nei minigiochi di squadra (Ayo Volley). Ayo è sempre in squadra (capitano); i compagni sono al massimo 2, perché Ayo Volley è 3 contro 3 (`TEAM_SIZE` in `src/characters.js`).
+La sezione Personaggi è un catalogo, come un negozio: per ogni personaggio si vedono nome, descrizione, statistiche (divise per minigioco) e prezzo, e lo si sblocca con i punti. Ayo c'è sempre ed è già sbloccato. Le squadre non si scelgono qui ma nei minigiochi (in Ayo Volley, nella schermata iniziale).
 
 Catalogo in `data/characters.json` (per ora vuoto). Aggiungere un personaggio non richiede modifiche al codice:
 
@@ -293,13 +295,18 @@ Catalogo in `data/characters.json` (per ora vuoto). Aggiungere un personaggio no
     "name": "Marco",
     "face": "assets/characters/marco.png",
     "price": 200,
-    "description": "Alza come un professionista"
+    "description": "Alza come un professionista",
+    "stats": {
+      "volley": { "attack": 80, "set": 60, "receive": 70, "serve": 75 }
+    }
   }
 ]
 ```
 
 - `id` resta in inglese/minuscolo e non va cambiato: finisce nel salvataggio.
 - `price` sono i punti per sbloccarlo; `null` = non ancora in vendita. `"default": true` = sbloccato fin dall'inizio.
+- `stats` (facoltativo, da 0 a 100) è diviso per minigioco. Per Ayo Volley (`volley`): `attack` (forza della schiacciata), `set` (qualità del palleggio), `receive` (ricezione), `serve` (battuta). Quelle che mancano valgono 70 (`DEFAULT_STAT`).
+- I gruppi di statistiche e i loro nomi sono in `STAT_GROUPS` di `src/characters.js`, dove ci sono anche le statistiche di Ayo. Per un minigioco nuovo basta aggiungere un gruppo lì e i valori nel catalogo: la sezione Personaggi lo mostra da sola.
 - `face` è un PNG trasparente disegnato **come il livello della testa di Ayo**: 50×98 con la testa nello stesso punto (il modo più comodo è un livello in più nel file Piskel di Ayo). Il gioco ne ritaglia il riquadro della testa (`HEAD_CROP` in `src/characters.js`). Un PNG più piccolo si usa intero, con il collo in basso al centro.
 - La faccia di Ayo è quella del guardaroba, con la testa scelta (balaklava, casco) e gli accessori della testa (occhiali).
 - **Modalità prova**: con `TEST_MODE.ownAllCharacters = true` in `src/config.js` tutti i personaggi risultano sbloccati. Va messa a `false` prima di regalare il gioco.

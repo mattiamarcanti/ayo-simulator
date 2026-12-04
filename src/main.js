@@ -45,7 +45,7 @@ async function start() {
 
   const game = new Phaser.Game({
     ...PHASER_CONFIG,
-    scene: [BootScene, HomeScene, ShopScene, WardrobeScene, CharactersScene, ResultsScene, ...MINIGAMES.map((minigame) => minigame.scene)],
+    scene: [BootScene, HomeScene, ShopScene, WardrobeScene, CharactersScene, ResultsScene, ...MINIGAMES.flatMap((minigame) => minigame.scenes ?? [minigame.scene])],
   });
 
   document.getElementById('boot-msg')?.remove();
