@@ -12,7 +12,8 @@ import { iconKey } from '../../ui/icons.js';
 import { getSafeArea } from '../../ui/safeArea.js';
 import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
-import { MINIGAME_ID } from './AyoVolleyScene.js';
+import { MINIGAME_ID, loadVolleyModels } from './AyoVolleyScene.js';
+import { loadThree } from './three.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
@@ -40,6 +41,9 @@ export class VolleySetupScene extends Phaser.Scene {
   }
 
   create() {
+    // la partita è in 3D: intanto che si scelgono le squadre si carica three.js
+    loadThree().catch(() => {});
+    this.starting = false;
     this.setup = getVolleySetup();
     this.equipped = getEquipped();
     this.cards = [];
@@ -265,7 +269,17 @@ export class VolleySetupScene extends Phaser.Scene {
   }
 
   play() {
+    if (this.starting) return;
+    this.starting = true;
     setVolleySetup(this.setup);
-    goTo(this, 'AyoVolley', { minigameId: this.minigameId, setup: getVolleySetup() });
+    const L = this.L;
+    const note = pixelText(this, L.W / 2, L.playY - 40, 'Caricamento...', { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0.5);
+    const setup = getVolleySetup();
+    loadVolleyModels(setup)
+      .then((models) => goTo(this, 'AyoVolley', { minigameId: this.minigameId, setup, models }))
+      .catch(() => {
+        this.starting = false;
+        note.setText('Errore nel caricamento, riprova');
+      });
   }
 }

@@ -1,0 +1,228 @@
+// Corpo di un giocatore fatto con VRoid Studio (file .vrm), mosso dalle stesse animazioni del gioco.
+//
+// Le animazioni di art.js danno, fotogramma per fotogramma, dove stanno le articolazioni (anche, ginocchia,
+// spalle, gomiti, mani...: vedi Player3D.js). Qui ogni osso del modello VRM (coscia, stinco, braccio,
+// avambraccio, busto...) viene girato in modo da puntare come il pezzo corrispondente dello scheletro del
+// gioco: così qualunque personaggio di VRoid, alto o basso, fa gli stessi movimenti.
+// In più: la testa e gli occhi seguono la palla, le mani sono un po' chiuse, gli occhi sbattono,
+// la faccia è contenta quando si fa festa e triste quando si perde il punto; i capelli e i vestiti
+// si muovono da soli (le "spring bones" del modello).
+//
+// Spazio del giocatore (Player3D): x in avanti, y in alto, z a destra (unità del gioco).
+// Spazio del modello VRM 1.0: guarda verso +Z, la sua sinistra è +X (in VRM 0.0 è tutto girato di 180°).
+import { getThree } from './three.js';
+
+const FINGERS = ['Index', 'Middle', 'Ring', 'Little'];
+const FINGER_CURL = [0.35, 0.55, 0.4]; // prossimale, intermedia, distale (radianti)
+const THUMB_CURL = 0.3;
+const HEAD_YAW = 0.9; // quanto può girare la testa verso la palla (radianti)
+const HEAD_PITCH = 0.45;
+
+export class VrmBody {
+  // vrm: il modello (da createVRM); colors: { jersey, shorts } della squadra; standHip: altezza dell'anca
+  // del gioco quando il giocatore è in piedi (serve a dare al modello l'altezza giusta).
+  constructor(vrm, { colors, standHip }) {
+    const THREE = getThree();
+    this.THREE = THREE;
+    this.vrm = vrm;
+    this.v0 = vrm.meta?.metaVersion === '0';
+    const h = vrm.humanoid;
+    this.bone = (name) => h.getNormalizedBoneNode(name);
+    // misure del modello a riposo (in metri)
+    vrm.scene.updateMatrixWorld(true);
+    const pos = (name) => {
+      const n = this.bone(name);
+      return n ? n.getWorldPosition(new THREE.Vector3()) : null;
+    };
+    const hips = pos('hips');
+    this.restHips = this.bone('hips').position.clone();
+    this.scale = standHip / Math.max(0.3, hips.y);
+    const leg = (side) => {
+      const up = pos(`${side}UpperLeg`);
+      const low = pos(`${side}LowerLeg`);
+      const foot = pos(`${side}Foot`);
+      const toes = pos(`${side}Toes`);
+      return {
+        hipOffsetY: up.y - hips.y,
+        thigh: up.distanceTo(low),
+        shin: low.distanceTo(foot),
+        ankleY: foot.y,
+        footDir: toes ? toes.clone().sub(foot).normalize() : new THREE.Vector3(0, -0.3, this.v0 ? -1 : 1).normalize(),
+      };
+    };
+    this.legs = { left: leg('left'), right: leg('right') };
+    // il modello dentro al gruppo del giocatore: il suo "avanti" diventa l'avanti del giocatore
+    vrm.scene.scale.setScalar(this.scale);
+    vrm.scene.rotation.y = this.v0 ? -Math.PI / 2 : Math.PI / 2;
+    this.tintKit(colors);
+    this.curlFingers();
+    // Capelli e vestiti (spring bones): si muovono rispetto al giocatore, non al mondo. Senza, correndo e
+    // girandosi (il modello è anche ingrandito) i capelli volano di lato come col vento.
+    for (const joint of vrm.springBoneManager?.joints ?? []) joint.center = vrm.scene;
+    this.physicsReady = false;
+    // la palla da guardare con gli occhi
+    this.lookTarget = new THREE.Object3D();
+    if (vrm.lookAt) {
+      vrm.lookAt.target = this.lookTarget;
+      vrm.lookAt.autoUpdate = true;
+    }
+    this.mood = null;
+    this.moodValue = 0;
+    this.blinkIn = 1 + Math.random() * 3;
+    this.blinkT = 0;
+    this.q = {
+      inv: new THREE.Quaternion(), id: new THREE.Quaternion(),
+      a: new THREE.Vector3(), b: new THREE.Vector3(), dir: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0),
+      euler: new THREE.Euler(0, 0, 0, 'YXZ'),
+    };
+  }
+
+  get object() {
+    return this.vrm.scene;
+  }
+
+  // Dallo spazio del giocatore (x avanti, y su, z destra) a quello del modello.
+  toModel(p, out) {
+    return this.v0 ? out.set(p.z, p.y, -p.x) : out.set(-p.z, p.y, p.x);
+  }
+
+  // Colori della squadra sui vestiti: i materiali di VRoid hanno nel nome Tops (maglia) e Bottoms
+  // (pantaloncini). Il colore si moltiplica per quello del vestito, quindi in VRoid vanno fatti bianchi.
+  tintKit(colors) {
+    const THREE = this.THREE;
+    const shade = (hex) => new THREE.Color(hex).multiplyScalar(0.7);
+    this.vrm.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        const name = m.name ?? '';
+        // VRoid: Tops / Bottoms. VIVERSE (e altri): un solo materiale "clothing" per tutti i vestiti,
+        // che prende il colore della maglia (le parti nere, come i pantaloni, restano nere)
+        // (in VRoid anche i pantaloncini hanno CLOTH nel nome: Bottoms va controllato prima)
+        const color = /bottoms/i.test(name) ? colors.shorts : /tops|onepiece|cloth/i.test(name) ? colors.jersey : null;
+        if (!color) continue;
+        m.color?.set(color);
+        if (m.shadeColorFactor) m.shadeColorFactor.copy(shade(color));
+      }
+    });
+  }
+
+  // Mani un po' chiuse (a riposo le dita di VRoid sono dritte e aperte).
+  curlFingers() {
+    for (const side of ['left', 'right']) {
+      const s = (side === 'left' ? -1 : 1) * (this.v0 ? -1 : 1);
+      for (const f of FINGERS) {
+        ['Proximal', 'Intermediate', 'Distal'].forEach((part, i) => {
+          this.bone(`${side}${f}${part}`)?.rotation.set(0, 0, s * FINGER_CURL[i]);
+        });
+      }
+      this.bone(`${side}ThumbProximal`)?.rotation.set(0, -s * THUMB_CURL, 0);
+    }
+  }
+
+  // Gira l'osso `name` perché punti da a verso b (punti dello spazio del giocatore); rest = la direzione
+  // dell'osso a riposo nel modello; parent = rotazione (nel modello) dell'osso padre.
+  aim(name, a, b, rest, parent) {
+    const { inv, dir } = this.q;
+    const world = new this.THREE.Quaternion();
+    this.toModel(b, dir);
+    dir.sub(this.toModel(a, this.q.a)).normalize();
+    world.setFromUnitVectors(rest, dir);
+    const node = this.bone(name);
+    if (node) node.quaternion.copy(inv.copy(parent).invert().multiply(world));
+    return world;
+  }
+
+  // La posa J (articolazioni del giocatore, vedi Player3D) sul modello. look: dove sta la palla, nello
+  // spazio del giocatore (null = guarda avanti).
+  pose(J, look) {
+    const THREE = this.THREE;
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const X = this.v0 ? -1 : 1; // la sinistra del modello è +X (in VRM 0.0 è -X)
+    const FWD = this.v0 ? -1 : 1;
+    const id = this.q.id;
+
+    // busto: il bacino resta dritto, la schiena si piega come lo scheletro del gioco
+    const spine = this.aim('spine', J.hip, J.neck, V(0, 1, 0), id);
+    for (const name of ['chest', 'upperChest', 'neck', 'leftShoulder', 'rightShoulder']) this.bone(name)?.quaternion.identity();
+    this.bone('hips').quaternion.identity();
+
+    // gambe: la gamba "davanti" (F) del gioco è la destra
+    const legs = [['right', J.legF], ['left', J.legB]];
+    let lowest = -Infinity; // altezza del bacino che tiene a terra il piede più basso
+    for (const [side, L] of legs) {
+      const thigh = this.aim(`${side}UpperLeg`, L.hip, L.knee, V(0, -1, 0), id);
+      const shin = this.aim(`${side}LowerLeg`, L.knee, L.ankle, V(0, -1, 0), thigh);
+      this.aim(`${side}Foot`, L.heel, L.toe, this.legs[side].footDir, shin);
+      // quanto scende la caviglia del modello sotto al bacino con queste direzioni: il bacino va messo
+      // all'altezza giusta perché il piede più basso tocchi terra
+      const m = this.legs[side];
+      const d1 = this.toModel(L.knee, V()).sub(this.toModel(L.hip, V())).normalize();
+      const d2 = this.toModel(L.ankle, V()).sub(this.toModel(L.knee, V())).normalize();
+      lowest = Math.max(lowest, m.ankleY - (m.hipOffsetY + m.thigh * d1.y + m.shin * d2.y));
+    }
+
+    // braccia: il braccio "davanti" (F) del gioco è il destro; a riposo (a T) il sinistro punta verso +X
+    const arms = [['right', J.armF, -X], ['left', J.armB, X]];
+    for (const [side, A, x] of arms) {
+      const upper = this.aim(`${side}UpperArm`, A.shoulder, A.elbow, V(x, 0, 0), spine);
+      this.aim(`${side}LowerArm`, A.elbow, A.hand, V(x, 0, 0), upper);
+      this.bone(`${side}Hand`)?.quaternion.identity();
+    }
+
+    // testa: dritta e girata verso la palla (entro HEAD_YAW / HEAD_PITCH)
+    let yaw = 0;
+    let pitch = 0;
+    if (look) {
+      const neck = J.neck;
+      const dx = look.x - neck.x;
+      const dy = look.y - (neck.y + 8);
+      const dz = look.z - neck.z;
+      yaw = Math.max(-HEAD_YAW, Math.min(HEAD_YAW, Math.atan2(-dz, dx)));
+      pitch = Math.max(-HEAD_PITCH, Math.min(HEAD_PITCH, -Math.atan2(dy, Math.hypot(dx, dz)))) * FWD;
+    }
+    const headWorld = new THREE.Quaternion().slerpQuaternions(spine, id, 0.6)
+      .multiply(new THREE.Quaternion().setFromEuler(this.q.euler.set(pitch, yaw, 0)));
+    this.bone('head')?.quaternion.copy(spine.clone().invert().multiply(headWorld));
+
+    // bacino: avanti/indietro e di lato come lo scheletro; in altezza in modo che il piede più basso
+    // tocchi terra (in aria resta dove dice lo scheletro, il salto lo fa il gioco)
+    const hip = this.toModel(J.hip, V()).divideScalar(this.scale);
+    const hips = this.bone('hips');
+    hips.position.set(hip.x, J.air ? hip.y : lowest, hip.z);
+  }
+
+  // Espressione della faccia: 'happy', 'sad' o null.
+  setMood(mood) {
+    this.mood = mood;
+  }
+
+  // Ogni fotogramma: espressioni, battito delle ciglia, capelli e vestiti che si muovono.
+  update(dt, lookWorld) {
+    const em = this.vrm.expressionManager;
+    if (em) {
+      // la faccia cambia piano piano
+      const target = this.mood ? 1 : 0;
+      this.moodValue += (target - this.moodValue) * Math.min(1, dt * 8);
+      for (const name of ['happy', 'sad']) em.setValue(name, this.mood === name ? this.moodValue : 0);
+      this.blinkIn -= dt;
+      if (this.blinkIn <= 0) {
+        this.blinkT += dt;
+        const u = this.blinkT / 0.16;
+        em.setValue('blink', u < 1 ? Math.sin(u * Math.PI) : 0);
+        if (u >= 1) {
+          this.blinkT = 0;
+          this.blinkIn = 1.5 + Math.random() * 3.5;
+        }
+      }
+    }
+    if (lookWorld) this.lookTarget.position.copy(lookWorld);
+    if (!this.physicsReady) {
+      // la prima volta, con il giocatore già al suo posto, i capelli partono fermi
+      this.vrm.scene.updateMatrixWorld(true);
+      this.vrm.springBoneManager?.reset();
+      this.physicsReady = true;
+    }
+    this.vrm.update(dt);
+  }
+}

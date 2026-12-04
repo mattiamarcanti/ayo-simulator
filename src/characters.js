@@ -7,6 +7,7 @@
 //     "id": "marco",                          nome interno (finisce nel salvataggio: non cambiarlo)
 //     "name": "Marco",                        nome mostrato
 //     "face": "assets/characters/marco.png",  la faccia (vedi sotto)
+//     "model": "assets/characters/marco.vrm", (facoltativo) il personaggio 3D fatto con VRoid Studio
 //     "price": 200,                           punti per sbloccarlo; null = non ancora in vendita
 //     "default": true,                        (facoltativo) sbloccato fin dall'inizio
 //     "description": "Alza come un professionista",
@@ -29,6 +30,8 @@ import { itemTextureKey, wornItems } from './catalog.js';
 import { getTextureBounds, hasArt } from './textures.js';
 
 export const AYO_ID = 'ayo';
+// Ayo in 3D, fatto con VRoid Studio (vedi VROID.md). Se il file non c'è si usa il corpo disegnato nel codice.
+export const AYO_MODEL = 'assets/ayo/ayo.vrm';
 
 // Riquadro della testa dentro un PNG 50×98. Il collo finisce alla riga NECK_Y, al centro.
 export const HEAD_CROP = { x: 13, y: 0, w: 26, h: 30 };
@@ -149,6 +152,13 @@ export function statValues(id, group = 'volley') {
 export function characterStats(id, group = 'volley') {
   const values = statValues(id, group);
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v / 100]));
+}
+
+// File del personaggio 3D (.vrm) o null. Gli "Ayo di prova" (id null) usano il modello di Ayo.
+export function modelPath(id) {
+  if (id === AYO_ID || id == null) return AYO_MODEL;
+  const model = getCharacter(id)?.model;
+  return typeof model === 'string' ? model : null;
 }
 
 // Nome mostrato (null = "Ayo di prova").

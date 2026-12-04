@@ -24,6 +24,8 @@ const SHOE = { base: '#f0f0f0', shade: '#8a93a6', light: '#ffffff' };
 const SHOE_FAR = { base: '#c8ccd8', shade: '#6e7488', light: '#e0e4ec' };
 
 const mat = (base, shade, light) => ({ base, shade, light });
+// colori del corpo in 3D (Player3D.js)
+export const BODY_COLORS = { skin: SKIN.base, sock: SOCK.base, shoe: SHOE.base, sole: '#3a3a48' };
 
 // Divise delle due squadre
 export const KITS = {
@@ -90,13 +92,13 @@ const KEYS = {
   READY2: { lean: 7, legF: [18, -31], legB: [-3, -25], armF: [22, 50], armB: [14, 54] },
   STAND: { lean: 2, legF: [6, -4], legB: [-6, -4], armF: [70, 60], armB: [58, 66] },
   // bagher: braccia tese e unite davanti, gambe che spingono
-  BUMP_PREP: { lean: 16, legF: [34, -64], legB: [6, -54], armF: [30, 0], armB: [28, 0] },
-  BUMP_HIT: { lean: 10, legF: [22, -38], legB: [-2, -30], armF: [52, 0], armB: [50, 0] },
-  BUMP_FOLLOW: { lean: 5, legF: [12, -12], legB: [-6, -10], armF: [80, 0], armB: [78, 0] },
+  BUMP_PREP: { joined: true, lean: 16, legF: [34, -64], legB: [6, -54], armF: [30, 0], armB: [28, 0] },
+  BUMP_HIT: { joined: true, lean: 10, legF: [22, -38], legB: [-2, -30], armF: [52, 0], armB: [50, 0] },
+  BUMP_FOLLOW: { joined: true, lean: 5, legF: [12, -12], legB: [-6, -10], armF: [80, 0], armB: [78, 0] },
   // palleggio: mani davanti alla fronte, poi tutto il corpo si distende verso l'alto
-  SET_PREP: { lean: 3, legF: [22, -40], legB: [2, -32], armF: [146, 30], armB: [140, 30], armOver: true },
-  SET_HIT: { lean: 1, legF: [10, -12], legB: [-4, -10], armF: [160, 14], armB: [154, 14], armOver: true },
-  SET_FOLLOW: { lean: 0, legF: [4, -2], legB: [-6, -2], armF: [172, 2], armB: [166, 2], armOver: true, toeF: 40, toeB: 40 },
+  SET_PREP: { joined: true, lean: 3, legF: [22, -40], legB: [2, -32], armF: [146, 30], armB: [140, 30], armOver: true },
+  SET_HIT: { joined: true, lean: 1, legF: [10, -12], legB: [-4, -10], armF: [160, 14], armB: [154, 14], armOver: true },
+  SET_FOLLOW: { joined: true, lean: 0, legF: [4, -2], legB: [-6, -2], armF: [172, 2], armB: [166, 2], armOver: true, toeF: 40, toeB: 40 },
   // schiacciata: carica con le braccia indietro, salto, braccio ad arco, colpo, chiusura
   SPIKE_LOAD: { lean: 20, legF: [40, -76], legB: [10, -62], armF: [-70, 12], armB: [-62, 12] },
   AIR_UP: { air: true, lean: 3, legF: [18, -30], legB: [-6, -22], armF: [158, 4], armB: [150, 4], armOver: true, toeF: 40, toeB: 40 },
@@ -170,6 +172,7 @@ function blend(a, b, u) {
     toeB: lerpN(footAngle(a, 'B'), footAngle(b, 'B'), v),
     air: pick.air,
     armOver: pick.armOver,
+    joined: pick.joined,
   };
 }
 
@@ -353,6 +356,23 @@ const pointsOf = (pose) => {
 // Collo e mano davanti di ogni fotogramma (rispetto ai piedi) e delle pose chiave (per sapere dove colpire).
 export const FRAME_POINTS = FRAMES.map(pointsOf);
 export const POSE_POINTS = Object.fromEntries(Object.entries(KEYS).map(([name, pose]) => [name, pointsOf(pose)]));
+
+// Tutte le articolazioni di ogni fotogramma (rispetto ai piedi): servono al corpo in 3D (Player3D.js).
+// joined: le mani sono unite (bagher e palleggio); air: è in aria (i piedi non toccano terra).
+function jointsOf(pose) {
+  const j = skeleton(pose);
+  const r = (q) => ({ x: q.x - FEET.x, y: q.y - FEET.y });
+  const leg = (l) => ({ hip: r(l.hip), knee: r(l.knee), ankle: r(l.ankle), toe: r(l.toe), heel: r(l.heel) });
+  const arm = (a) => ({ shoulder: r(a.shoulder), elbow: r(a.elbow), hand: r(a.hand) });
+  return {
+    hip: r(j.hip), chest: r(j.chest), neck: r(j.neck),
+    legF: leg(j.legF), legB: leg(j.legB), armF: arm(j.armF), armB: arm(j.armB),
+    joined: Boolean(pose.joined),
+    air: Boolean(pose.air),
+  };
+}
+export const FRAME_JOINTS = FRAMES.map(jointsOf);
+export const POSE_JOINTS = Object.fromEntries(Object.entries(KEYS).map(([name, pose]) => [name, jointsOf(pose)]));
 
 export const bodyKey = (kit) => `volley:body:${kit}`;
 export const armKey = (kit) => `volley:arm:${kit}`;

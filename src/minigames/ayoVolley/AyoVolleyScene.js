@@ -1,6 +1,6 @@
-// Ayo Volley: pallavolo 3 contro 3 visto dall'alto (stile Inazuma Eleven).
+// Ayo Volley: pallavolo 3 contro 3 in 3D (three.js, vedi View3D.js e Player3D.js).
 // Le squadre e il campo (indoor o beach) si scelgono prima, in VolleySetupScene: la tua squadra gioca
-// nella metà campo in basso, gli avversari del computer in quella in alto.
+// nella metà campo vicina alla telecamera, gli avversari del computer di là dalla rete.
 //
 // Come si gioca:
 // - battuta: tocchi un punto del campo avversario, poi fermi l'indicatore;
@@ -14,21 +14,24 @@
 // in rete o fuori (ERRORS), sul rosso molto più spesso.
 // Vince chi arriva a WIN_POINTS con almeno due punti di vantaggio (al massimo MAX_POINTS).
 //
-// Il campo è un piano visto dall'alto: (x, y) è il punto a terra, z l'altezza.
-// Sullo schermo un oggetto alto z si disegna z pixel più su della sua ombra.
+// Il gioco ragiona sul piano del campo: (x, y) è il punto a terra, z l'altezza (misure in L, courtLayout).
+// View3D lo disegna in 3D e converte i punti del campo in punti dello schermo (toScreen) e viceversa
+// (groundAt): sopra il 3D Phaser disegna punteggio, pannello, indicatori, frecce e scritte (misure in U).
 // Lo scambio è scritto come una sequenza (funzioni async) che aspetta il tempo di gioco:
 // quando il gioco si ferma per una scelta (speed = 0) tutto si ferma, giocatori e pallone compresi.
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
-import { AYO_ID, characterStats, faceTexture, getCharacter } from '../../characters.js';
+import { AYO_ID, characterStats, faceTexture, getCharacter, modelPath } from '../../characters.js';
 import { getEquipped, getRecord, getVolleySetup } from '../../save.js';
 import { enterScene, goTo } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { getSafeArea } from '../../ui/safeArea.js';
 import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
-import { POSE_POINTS, createCourt, createVolleyTextures, kitFor } from './art.js';
-import { VolleyPlayer } from './VolleyPlayer.js';
+import { createVolleyTextures, kitFor } from './art.js';
+import { Player3D, poseJoints } from './Player3D.js';
+import { createVRM, isThreeLoaded, loadThree } from './three.js';
+import { View3D } from './View3D.js';
 
 export const MINIGAME_ID = 'ayo_volley';
 
@@ -37,7 +40,18 @@ const MAX_POINTS = 15;
 // altezze in pixel prima dell'ingrandimento
 const NET_H = 56; // altezza della rete
 const SPIKE_JUMP = 32; // salto della schiacciata
-const BALL_R = 6;
+const BALL_R = 7;
+// Gravità del pallone (pixel/s²): ogni volo è una parabola vera, con la stessa gravità per tutti i colpi.
+// È un po' meno di quella vera (circa 510 con un giocatore alto 100 pixel): le palle alte si leggono meglio.
+const GRAVITY = 420;
+// Rimbalzi a terra: quanta velocità resta in verticale e in orizzontale a ogni rimbalzo.
+const BOUNCE = { up: 0.5, along: 0.65, min: 45 };
+// numeri di maglia, nell'ordine della schermata iniziale
+const NUMBERS = { home: [10, 7, 4], away: [3, 8, 12] };
+// misure del campo (pixel del disegno): larghezza e lunghezza di una metà
+const COURT_W = 270;
+const HALF = 220;
+const FLOOR_MARGIN = 130; // pavimento attorno al campo
 const HUD_H = 44;
 const PANEL_H = 120;
 // posti in campo (squadra in basso): fx = da sinistra a destra, d = distanza dalla rete in mezzi campi.
@@ -79,6 +93,15 @@ const DIG_MAX = 0.95;
 const RING_LEAD = 0.95;
 
 const other = (team) => (team === 'home' ? 'away' : 'home');
+
+// Prepara i personaggi 3D fatti con VRoid Studio (file .vrm) delle due squadre: { home: [vrm|null x3], away: [...] }.
+// null = il personaggio non ha il modello: si usa il corpo disegnato nel codice.
+export async function loadVolleyModels(setup) {
+  await loadThree();
+  const team = (ids) => Promise.all(ids.map((id) => createVRM(modelPath(id))));
+  const [home, away] = await Promise.all([team(setup.home), team(setup.away)]);
+  return { home, away };
+}
 const rand = (a, b) => a + Math.random() * (b - a);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -92,13 +115,26 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.resume = data?.resume ?? null;
     // squadre e campo: { home: [id x3], away: [id x3], mode: 'indoor' | 'beach' } (id null = "Ayo di prova")
     this.setup = data?.setup ?? getVolleySetup();
+    // personaggi 3D già pronti (da loadVolleyModels); se mancano si preparano in create
+    this.models = data?.models ?? null;
   }
 
   create() {
+    // three.js si carica nella schermata iniziale; se manca (non dovrebbe), lo si carica e si riparte
+    // three.js e i personaggi 3D si preparano nella schermata iniziale; se mancano (es. dopo aver
+    // girato il telefono) si preparano qui e si riparte
+    if (!isThreeLoaded() || !this.models) {
+      const data = { minigameId: this.minigameId, setup: this.setup, resume: this.resume };
+      this.cameras.main.setBackgroundColor(COLORS.ink);
+      pixelText(this, this.scale.width / 2, this.scale.height / 2, 'Caricamento...').setOrigin(0.5);
+      loadVolleyModels(this.setup).then((models) => this.sys.isActive() && this.scene.restart({ ...data, models }));
+      return;
+    }
     this.tweens.resumeAll();
     this.time.paused = false;
-    createVolleyTextures(this, [kitFor('home', this.setup.mode), kitFor('away', this.setup.mode)]);
-    this.L = this.computeLayout();
+    createVolleyTextures(this, []);
+    this.U = this.computeLayout();
+    this.L = this.courtLayout();
     this.state = 'ready';
     this.paused = false;
     this.finished = false;
@@ -117,10 +153,16 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.serving = r?.serving ?? 'home';
     this.stats = r?.stats ?? { points: 0, spikes: 0, aces: 0, perfect: 0, bonus: 0 };
 
-    this.add.image(0, 0, createCourt(this, this.L, this.setup.mode)).setOrigin(0).setDepth(0);
-    this.drawNet();
+    const U = this.U;
+    this.view = new View3D(this, {
+      L: this.L,
+      mode: this.setup.mode,
+      rect: { x: 0, y: U.hudBottom, w: U.W, h: U.panelTop - U.hudBottom },
+      netH: NET_H,
+    });
     this.createPlayers();
     this.createBall();
+    for (const p of this.players) p.watch = this.ball;
     this.createHud();
     this.createPanel();
     this.aim = this.add.graphics().setDepth(4);
@@ -137,24 +179,28 @@ export class AyoVolleyScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ misure
 
+  // Misure dello schermo: punteggio in alto, pannello in basso, il 3D in mezzo.
   computeLayout() {
     const W = this.scale.width;
     const H = this.scale.height;
     const safe = getSafeArea();
-    const S = Phaser.Math.Clamp(Math.floor(W / 420), 1, 2);
     const hudTop = safe.top;
     const hudBottom = hudTop + HUD_H;
     const panelTop = H - safe.bottom - PANEL_H;
-    // sopra e sotto il campo resta spazio per chi batte (e per le teste di chi sta in fondo)
-    const courtTop = hudBottom + 66 * S;
-    const courtBottom = panelTop - 44 * S;
-    const netY = Math.round((courtTop + courtBottom) / 2);
-    const courtW = Math.min(W - 52, 380 * S);
-    const courtLeft = Math.round((W - courtW) / 2);
+    return { W, H, safe, S: 1, hudTop, hudBottom, panelTop, cx: Math.round(W / 2) };
+  }
+
+  // Misure del campo, sul piano del campo (non dipendono dallo schermo): la tua metà ha y più grandi.
+  // W × H è il pavimento disegnato attorno al campo.
+  courtLayout() {
+    const courtLeft = FLOOR_MARGIN;
+    const courtTop = FLOOR_MARGIN;
+    const netY = courtTop + HALF;
+    const W = COURT_W + FLOOR_MARGIN * 2;
     return {
-      W, H, safe, S, hudTop, hudBottom, panelTop,
-      courtTop, courtBottom, courtLeft, courtRight: courtLeft + courtW, courtW, netY,
-      half: netY - courtTop, cx: Math.round(W / 2),
+      S: 1, W, H: netY + HALF + FLOOR_MARGIN,
+      courtTop, courtBottom: netY + HALF, courtLeft, courtRight: courtLeft + COURT_W, courtW: COURT_W, netY,
+      half: HALF, cx: W / 2,
     };
   }
 
@@ -185,55 +231,24 @@ export class AyoVolleyScene extends Phaser.Scene {
     return { x: Phaser.Math.Clamp(q.x, L.courtLeft + m, L.courtRight - m), y: Phaser.Math.Clamp(q.y, yLo, yHi) };
   }
 
-  // ------------------------------------------------------------------ rete
-
-  drawNet() {
-    const L = this.L;
-    const { S, netY } = L;
-    const top = netY - NET_H * S;
-    const meshBottom = top + 22 * S;
-    const left = L.courtLeft - 12 * S;
-    const right = L.courtRight + 12 * S;
-    const g = this.add.graphics().setDepth(10 + netY);
-    // pali
-    for (const x of [left, right]) {
-      g.fillStyle(0x3a3f52).fillRect(x - 3 * S, top - 4 * S, 6 * S, netY - top + 4 * S);
-      g.fillStyle(0xc8ccd8).fillRect(x - 2 * S, top - 4 * S, 3 * S, netY - top + 4 * S);
-    }
-    // maglia della rete (si vede attraverso)
-    g.fillStyle(0x1b1326, 0.35).fillRect(L.courtLeft - 4 * S, top, L.courtW + 8 * S, meshBottom - top);
-    g.fillStyle(0xffffff, 0.35);
-    for (let x = L.courtLeft - 4 * S; x < L.courtRight + 4 * S; x += 4 * S) g.fillRect(x, top, 1, meshBottom - top);
-    for (let y = top; y < meshBottom; y += 4 * S) g.fillRect(L.courtLeft - 4 * S, y, L.courtW + 8 * S, 1);
-    // nastro bianco in alto e in basso, cavi fino ai pali
-    g.fillStyle(0xffffff).fillRect(L.courtLeft - 4 * S, top - 2 * S, L.courtW + 8 * S, 3 * S);
-    g.fillStyle(0xdfe6f4).fillRect(L.courtLeft - 4 * S, meshBottom, L.courtW + 8 * S, 2 * S);
-    g.fillStyle(0x8a93a6).fillRect(left, top - S, L.courtLeft - 4 * S - left, S).fillRect(L.courtRight + 4 * S, top - S, right - L.courtRight - 4 * S, S);
-    // antenne a strisce
-    for (const x of [L.courtLeft - 4 * S, L.courtRight + 3 * S]) {
-      for (let k = 0; k < 5; k++) g.fillStyle(k % 2 ? 0xffffff : 0xe04a3a).fillRect(x, top - 2 * S - (k + 1) * 4 * S, S * 2, 4 * S);
-    }
-  }
-
   // ------------------------------------------------------------------ squadre
 
   createPlayers() {
-    const L = this.L;
     const equipped = getEquipped();
     const make = (id, teamId, i, clone) => {
       const slot = LINEUP_SLOTS[i];
       const q = this.spot(teamId, slot);
       const name = id === AYO_ID ? 'AYO' : getCharacter(id)?.name?.toUpperCase() ?? (teamId === 'home' ? `AYO ${clone}` : `RIVALE ${clone}`);
-      const p = new VolleyPlayer(this, {
+      const p = new Player3D(this, this.view, {
         kit: kitFor(teamId, this.setup.mode),
         face: faceTexture(this, id, id === AYO_ID ? equipped : null),
-        facing: q.x < L.cx ? 1 : -1,
-        scale: L.S,
+        team: teamId,
         x: q.x,
         y: q.y,
         name,
+        number: NUMBERS[teamId][i],
+        vrm: this.models[teamId][i],
       });
-      p.team = teamId;
       p.slot = slot;
       p.stats = characterStats(id, 'volley');
       return p;
@@ -271,37 +286,26 @@ export class AyoVolleyScene extends Phaser.Scene {
   }
 
   // Dove deve stare p perché la mano della posa `pose` sia sul pallone in `ball` (punto a terra).
-  // Il giocatore guarda verso il centro del campo; chi sta per colpire non si gira più verso la palla.
+  // Chi sta per colpire (locked) guarda la rete e non si gira più verso la palla.
   standFor(p, ball, pose) {
-    const L = this.L;
-    const facing = ball.x < L.cx ? 1 : -1;
-    p.planFacing = facing;
     p.locked = true;
-    const q = POSE_POINTS[pose].handF;
-    return this.clampSide(p.team, { x: ball.x - q.x * L.S * facing, y: ball.y + 2 * L.S }, -10);
+    const o = p.point('handF', pose, { x: 0, y: 0, z: 0 });
+    return this.clampSide(p.team, { x: ball.x - o.x, y: ball.y - o.y }, -10);
   }
 
-  // Corre in `stand`, si gira come deciso da standFor e si mette nella posa `rest`.
+  // Corre in `stand` e si mette nella posa `rest`.
   goTo(p, stand, onArrive, rest = 'idle') {
-    p.runTo(stand.x, stand.y, {
-      rest,
-      onArrive: () => {
-        p.setFacing(p.planFacing);
-        onArrive?.();
-      },
-    });
+    p.runTo(stand.x, stand.y, { rest, onArrive });
   }
 
   // Punto in cui il pallone tocca le mani di p fermo in `at` con la posa `pose` (jump = altezza del salto).
   contactAt(p, at, pose, jump = 0) {
-    const q = POSE_POINTS[pose].handF;
-    const S = this.L.S;
-    const facing = p.planFacing ?? p.facing;
-    return { x: at.x + q.x * S * facing, y: at.y - 2 * S, z: jump - q.y * S + 3 * S };
+    const q = p.point('handF', pose, { x: at.x, y: at.y, z: jump });
+    return { x: q.x, y: q.y, z: q.z + 3 * this.L.S };
   }
 
   contactZ(pose) {
-    return -POSE_POINTS[pose].handF.y * this.L.S + 3 * this.L.S;
+    return (poseJoints(pose).armF.hand.y + 3) * this.L.S;
   }
 
   // ------------------------------------------------------------------ pallone
@@ -309,22 +313,30 @@ export class AyoVolleyScene extends Phaser.Scene {
   createBall() {
     const L = this.L;
     this.ball = { x: L.cx, y: L.netY, z: 0, flight: null, holder: null, spin: 0, fast: false };
-    this.ballShadow = this.add.ellipse(0, 0, 10 * L.S, 4 * L.S, 0x000000, 0.35).setDepth(2);
-    this.ballSprite = this.add.image(0, 0, 'volley:ball', 0).setScale(L.S);
+    const { ball, shadow } = this.view.createBall(BALL_R * L.S);
+    this.spinAxis = new this.view.THREE.Vector3();
+    this.ballMesh = ball;
+    this.ballShadow = shadow;
+    // scia dei colpi forti (sopra il 3D)
     this.trail = this.add.particles(0, 0, 'volley:dot', {
-      lifespan: 200, alpha: { start: 0.7, end: 0 }, scale: { start: L.S, end: 0.3 }, tint: [0xffd23f, 0xffffff], frequency: 16, emitting: false,
-    });
+      lifespan: 200, alpha: { start: 0.7, end: 0 }, scale: { start: 1, end: 0.3 }, tint: [0xffd23f, 0xffffff], frequency: 16, emitting: false,
+    }).setDepth(5);
   }
 
-  // Il pallone vola in linea retta a terra e con una parabola in altezza (apexZ = circa l'altezza massima).
+  // Il pallone vola da dov'è fino a `to` in T secondi: in linea retta a terra e, in altezza, con una
+  // parabola vera (gravità GRAVITY, uguale per tutti i colpi). Con la gravità fissa la parabola dipende
+  // solo dal tempo di volo (si alza di GRAVITY·T²/8 sopra la retta): se serve che arrivi almeno
+  // all'altezza apexZ, il volo dura di più. flat: rotola a terra (niente parabola).
   // Restituisce una promessa che si risolve all'arrivo (se nel frattempo nessuno lo colpisce).
-  flyBall(to, { T, apexZ = null, fast = false, spin = 10 }) {
+  flyBall(to, { T = 0, apexZ = null, fast = false, spin = 10, flat = false }) {
     const b = this.ball;
     b.holder = null;
     const from = { x: b.x, y: b.y, z: b.z };
     const mid = (from.z + to.z) / 2;
-    const peak = apexZ === null ? 0 : Math.max(0, apexZ - mid);
-    const f = { from, to, T: Math.max(0.05, T), t: 0, peak, spin };
+    const need = apexZ === null ? 0 : Math.max(0, apexZ - mid);
+    const time = Math.max(0.05, T, Math.sqrt((8 * need) / GRAVITY));
+    const peak = flat ? 0 : (GRAVITY * time * time) / 8;
+    const f = { from, to, T: time, t: 0, peak, spin };
     f.promise = new Promise((resolve) => { f.resolve = resolve; });
     b.flight = f;
     b.fast = fast;
@@ -374,9 +386,10 @@ export class AyoVolleyScene extends Phaser.Scene {
     const L = this.L;
     if (b.holder) {
       const q = b.holder.point('handF');
-      b.x = q.x + 2 * L.S * b.holder.facing;
-      b.y = q.y + 1;
-      b.z = q.z + 3 * L.S;
+      const f = b.holder.forward();
+      b.x = q.x + 3 * L.S * f.x;
+      b.y = q.y + 3 * L.S * f.y;
+      b.z = q.z + 2 * L.S;
     } else if (b.flight) {
       const f = b.flight;
       f.t += dt;
@@ -387,14 +400,24 @@ export class AyoVolleyScene extends Phaser.Scene {
       b.spin += dt * f.spin;
       if (f.t >= f.T) {
         b.flight = null;
+        this.lastFlight = f;
         f.resolve();
       }
     }
-    const sy = Math.round(b.y - b.z);
-    this.ballSprite.setPosition(Math.round(b.x), sy).setFrame(Math.floor(b.spin) % 4).setDepth(10 + b.y + 0.5);
+    this.view.toWorld(b.x, b.y, b.z, this.ballMesh.position);
+    // gira in avanti, nel verso in cui va (come un pallone colpito con effetto)
+    if (b.flight && dt > 0) {
+      const f = b.flight;
+      const dx = f.to.x - f.from.x;
+      const dy = f.to.y - f.from.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 1) this.ballMesh.rotateOnWorldAxis(this.spinAxis.set(dy / d, 0, -dx / d), f.spin * dt * 0.7);
+    }
     const k = Phaser.Math.Clamp(1 - b.z / (140 * L.S), 0.4, 1);
-    this.ballShadow.setPosition(Math.round(b.x), Math.round(b.y)).setScale(k, k);
-    this.trail.setPosition(b.x, sy).setDepth(10 + b.y);
+    this.view.toWorld(b.x, b.y, 0, this.ballShadow.position).setY(0.35);
+    this.ballShadow.scale.set(k, 1, k);
+    const sp = this.view.toScreen(b.x, b.y, b.z);
+    this.trail.setPosition(sp.x, sp.y);
     this.trail.emitting = b.fast && Boolean(b.flight) && this.speed > 0;
   }
 
@@ -413,11 +436,11 @@ export class AyoVolleyScene extends Phaser.Scene {
   // Il gioco si ferma (per scegliere) e riparte.
   freeze() {
     this.speed = 0;
-    const L = this.L;
+    const U = this.U;
     this.dim?.destroy();
-    this.dim = this.add.rectangle(0, L.hudBottom, L.W, L.panelTop - L.hudBottom, hex(COLORS.ink), 0.22).setOrigin(0).setDepth(2500);
+    this.dim = this.add.rectangle(0, U.hudBottom, U.W, U.panelTop - U.hudBottom, hex(COLORS.ink), 0.22).setOrigin(0).setDepth(2500);
     this.ballGlow?.destroy();
-    this.ballGlow = this.add.circle(0, 0, 10 * L.S, 0xffd23f, 0.3).setDepth(2600);
+    this.ballGlow = this.add.circle(0, 0, 12, 0xffd23f, 0.3).setDepth(2600);
     this.tweens.add({ targets: this.ballGlow, scale: 1.4, alpha: 0.1, duration: 400, yoyo: true, repeat: -1 });
   }
 
@@ -526,22 +549,20 @@ export class AyoVolleyScene extends Phaser.Scene {
   async serveSequence(p, target, res) {
     const S = this.L.S;
     p.locked = true;
-    p.planFacing = p.x < this.L.cx ? 1 : -1;
-    p.setFacing(p.planFacing);
     p.play('serveToss');
     const hit = this.contactAt(p, p, 'SERVE_HIT');
     await this.flyBall({ x: hit.x, y: hit.y, z: hit.z + 34 * S }, { T: 0.4, spin: 4 });
     p.play('serveHit');
     await this.flyBall(hit, { T: 0.12, spin: 4 });
     playSfx('spike');
-    this.burst(hit.x, hit.y - hit.z, 6);
+    this.burstAt(hit, 6);
     this.release(p, 450);
     const shot = this.resolveShot('serve', res, { stat: p.stats.serve });
     return this.launchAttack(p, { target, kind: 'serve', ...shot });
   }
 
   // Manda il pallone dall'altra parte: in rete, fuori o dentro con una certa forza.
-  launchAttack(p, { target, kind, fault = null, power = 0.3 }) {
+  launchAttack(p, { target, kind, fault = null, power = 0.3, perfect = false }) {
     const L = this.L;
     const S = L.S;
     const b = this.ball;
@@ -549,8 +570,8 @@ export class AyoVolleyScene extends Phaser.Scene {
     const ground = BALL_R * S;
     const own = -this.side(p.team); // dalla rete verso la propria metà
     const speed = {
-      serve: 150 + 220 * power,
-      spike: 180 + 300 * power,
+      serve: 230 + 260 * power,
+      spike: 200 + 360 * power,
       tip: 115,
       free: 140,
     }[kind] * S;
@@ -566,7 +587,7 @@ export class AyoVolleyScene extends Phaser.Scene {
       const T = Math.max(0.3, Math.hypot(netPoint.x - from.x, netPoint.y - from.y) / speed);
       const landed = this.flyBall(netPoint, { T, fast: kind === 'spike' }).then(() => {
         playSfx('bump');
-        this.popup('RETE!', x, L.netY - NET_H * S - 10, '#ff8fa3');
+        this.popupAt('RETE!', { x, y: L.netY, z: (NET_H + 10) * S }, '#ff8fa3');
         return this.flyBall({ x, y: L.netY + own * 16 * S, z: ground }, { T: 0.45 });
       }).then(() => this.bounce());
       return { team: p.team, kind, fault: 'RETE!', landed };
@@ -583,7 +604,7 @@ export class AyoVolleyScene extends Phaser.Scene {
         : { x: Phaser.Math.Clamp(sideX, 6, L.W - 6), y: target.y };
     } else {
       // più il colpo è debole, meno è preciso
-      const spread = (kind === 'tip' ? 6 : 4 + (1 - power) * 14) * S;
+      const spread = (perfect ? 2 : kind === 'tip' ? 6 : 4 + (1 - power) * 14) * S;
       land = this.clampSide(otherTeam, { x: target.x + rand(-spread, spread), y: target.y + rand(-spread, spread) }, 3);
     }
     const to = { x: land.x, y: land.y, z: ground };
@@ -596,22 +617,51 @@ export class AyoVolleyScene extends Phaser.Scene {
     const landed = this.flyBall(to, { T, apexZ, fast: (kind === 'spike' || kind === 'serve') && power > 0.45, spin: 16 });
     if (fault === 'out') {
       landed.then(() => {
-        this.popup('FUORI!', land.x, land.y - 30 * S, '#ff8fa3');
+        this.popupAt('FUORI!', { x: land.x, y: land.y, z: 30 * S }, '#ff8fa3');
         return this.bounce();
       });
       return { team: p.team, kind, fault: 'FUORI!', landed };
     }
-    return { team: p.team, kind, power, land, landed };
+    return { team: p.team, kind, power, land, landed, perfect };
   }
 
-  // Il pallone tocca terra e rimbalza.
+  // Il pallone tocca terra e rimbalza davvero: riparte con la velocità con cui è arrivato, ridotta a ogni
+  // rimbalzo (BOUNCE), poi rotola e si ferma. La promessa si risolve dopo il primo rimbalzo; gli altri
+  // continuano da soli (finché nessuno riprende il pallone).
   async bounce() {
     const L = this.L;
     const b = this.ball;
+    const f = this.lastFlight;
     playSfx('floor');
-    this.burst(b.x, b.y, 8, 0xd9b38a);
-    const dir = b.y < L.netY ? -1 : 1;
-    await this.flyBall({ x: b.x + rand(-10, 10) * L.S, y: b.y + dir * 18 * L.S, z: b.z }, { T: 0.5, apexZ: 24 * L.S, spin: 6 });
+    this.burstAt({ x: b.x, y: b.y, z: 0 }, 8, 0xd9b38a);
+    // velocità all'arrivo: in orizzontale costante, in verticale quella della parabola alla fine del volo
+    let vx = f ? (f.to.x - f.from.x) / f.T : 0;
+    let vy = f ? (f.to.y - f.from.y) / f.T : 0;
+    let vz = f ? Math.abs((f.to.z - f.from.z) / f.T - (GRAVITY * f.T) / 2) : 200;
+    const ground = b.z;
+    const clampX = (x) => Phaser.Math.Clamp(x, 12, L.W - 12);
+    const clampY = (y) => Phaser.Math.Clamp(y, 12, L.H - 12);
+    const hop = () => {
+      vz *= BOUNCE.up;
+      vx *= BOUNCE.along;
+      vy *= BOUNCE.along;
+      const T = (2 * vz) / GRAVITY;
+      return this.flyBall({ x: clampX(b.x + vx * T), y: clampY(b.y + vy * T), z: ground }, { T, spin: 8 });
+    };
+    await hop();
+    const flight = () => this.ball.flight;
+    (async () => {
+      while (vz * BOUNCE.up > BOUNCE.min && !b.holder) {
+        const next = hop();
+        const mine = flight();
+        await next;
+        if (this.lastFlight !== mine) return; // qualcuno ha ripreso il pallone
+      }
+      if (b.holder || b.flight) return;
+      // rotola e si ferma
+      const roll = 0.35;
+      this.flyBall({ x: clampX(b.x + vx * roll), y: clampY(b.y + vy * roll), z: ground }, { T: roll * 1.6, spin: 4, flat: true });
+    })();
   }
 
   // ------------------------------------------------------------------ ricezione
@@ -673,7 +723,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     const x = p.x < L.cx ? L.courtLeft - rand(14, 26) * S : L.courtRight + rand(14, 26) * S;
     const to = { x: Phaser.Math.Clamp(x, 6, L.W - 6), y: p.y + rand(-30, 30) * S, z: BALL_R * S };
     const landed = this.flyBall(to, { T: 0.8, apexZ: 60 * S, spin: 12 }).then(() => this.bounce());
-    this.popup('RICEZIONE SBAGLIATA', p.x, p.y - 80 * S, '#ff8fa3');
+    this.popupAt('RICEZIONE SBAGLIATA', { x: p.x, y: p.y, z: 80 * S }, '#ff8fa3');
     return { fault: 'FUORI!', landed };
   }
 
@@ -688,6 +738,7 @@ export class AyoVolleyScene extends Phaser.Scene {
   // Probabilità che il computer riprenda la palla: più il colpo è forte e lontano dal difensore,
   // meno ci riesce. La palla corta conta soprattutto sulla distanza (cade vicino alla rete).
   digChance(attack, p, q) {
+    if (attack.perfect) return 0.03; // combo perfetta: quasi impossibile
     const d = Math.min(1, dist(p, q) / (70 * this.L.S));
     const [base, byPower, byDistance] = {
       spike: [0.92, 0.8, 0.35],
@@ -762,7 +813,9 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.prompt('Palleggio!', 'Tocca quando la barra arriva al verde');
     const setRes = await this.timingMeter(setter, { stat: setter.stats.set });
     this.unfreeze();
-    const set = await this.setTo(setter, mate, setRes);
+    // ricezione e palleggio perfetti: l'alzata non sbaglia; se è perfetta anche la schiacciata, è punto
+    const chain = got.grade === 'perfect' && setRes.grade === 'green';
+    const set = await this.setTo(setter, mate, setRes, { safe: chain });
     if (set.fault) return set.fault;
 
     // terzo tocco: sempre schiacciata, si sceglie solo dove
@@ -775,18 +828,18 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.prompt('Schiacciata!', 'Tocca quando la barra arriva al verde');
     const res = await this.timingMeter(mate, { stat: mate.stats.attack });
     this.unfreeze();
-    return this.attack(mate, target, 'spike', res, set.quality);
+    return this.attack(mate, target, 'spike', res, set.quality, 0.6, { perfect: chain && res.grade === 'green' });
   }
 
   // Palleggio verso `mate`. La qualità (0-1) dipende dall'indicatore e dalla statistica di chi alza:
   // un'alzata scarsa è imprecisa e rende meno la schiacciata; ogni tanto finisce in rete o fuori.
-  async setTo(setter, mate, res) {
+  async setTo(setter, mate, res, { safe = false } = {}) {
     const L = this.L;
     const S = L.S;
     await this.touch(setter, 'set');
     const base = res.grade === 'green' ? 1 : res.grade === 'yellow' ? 0.45 + 0.4 * res.q : 0.15;
     const quality = Phaser.Math.Clamp(base + (setter.stats.set - 0.7) * 0.3, 0.05, 1);
-    if (Math.random() < ERRORS.set[res.grade]) {
+    if (!safe && Math.random() < ERRORS.set[res.grade]) {
       const own = -this.side(setter.team);
       const into = Math.random() < 0.5;
       const to = into
@@ -797,7 +850,7 @@ export class AyoVolleyScene extends Phaser.Scene {
         playSfx('bump');
         return this.flyBall({ x: to.x, y: L.netY + own * 16 * S, z: BALL_R * S }, { T: 0.4 }).then(() => this.bounce());
       });
-      this.popup('ALZATA SBAGLIATA', setter.x, setter.y - 80 * S, '#ff8fa3');
+      this.popupAt('ALZATA SBAGLIATA', { x: setter.x, y: setter.y, z: 80 * S }, '#ff8fa3');
       return { fault: { team: setter.team, kind: 'set', fault: into ? 'RETE!' : 'FUORI!', landed } };
     }
     const miss = (1 - quality) * 26 * S;
@@ -819,7 +872,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     const at = p.move ? { x: p.move.x, y: p.move.y } : { x: p.x, y: p.y };
     const c = this.contactAt(p, at, pose);
     const left = b.flight ? Math.max(0.25, b.flight.T - b.flight.t) : 0.3;
-    const arrived = this.flyBall(c, { T: left, apexZ: Math.max(b.z, c.z) + 6 * L.S, spin: 6 });
+    const arrived = this.flyBall(c, { T: left, spin: 6 });
     // si mette in posizione (mani davanti alla fronte o braccia unite) e poi colpisce
     if (left > 0.3) await this.waitTime(left - 0.3);
     p.play(kind === 'set' ? 'setPrep' : 'bumpPrep');
@@ -827,6 +880,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     p.play(kind === 'set' ? 'set' : 'bump');
     await arrived;
     playSfx('ball');
+    this.burstAt(c, 5);
     this.release(p, 450);
   }
 
@@ -836,20 +890,26 @@ export class AyoVolleyScene extends Phaser.Scene {
   }
 
   // Terzo tocco: rincorsa, salto e schiacciata o palla corta verso `target`.
-  async attack(p, target, kind, res, setQuality, minTotal = 0.6) {
+  // perfect: ricezione, palleggio e schiacciata tutti perfetti (verde): niente errori, colpo fortissimo
+  // e quasi impossibile da prendere (vedi digChance). Il punto è praticamente sicuro.
+  async attack(p, target, kind, res, setQuality, minTotal = 0.6, { perfect = false } = {}) {
     const L = this.L;
     const far = Math.abs(p.y - L.netY) / L.half;
-    const shot = this.resolveShot(kind, res, { stat: p.stats.attack, setQuality, far });
+    const shot = perfect ? { fault: null, power: 1 } : this.resolveShot(kind, res, { stat: p.stats.attack, setQuality, far });
     const c = await this.jumpAndHit(p, minTotal);
     if (kind === 'spike') {
       playSfx('spike');
-      this.burst(c.x, c.y - c.z, 14);
+      this.burstAt(c, 14);
       if (shot.power > 0.55) this.cameras.main.shake(140, 0.006);
       if (res.grade === 'green' && !shot.fault) this.cameras.main.flash(80, 255, 255, 255);
     } else {
       playSfx('ball');
     }
-    return this.launchAttack(p, { target, kind, ...shot });
+    if (perfect) {
+      this.stats.bonus += 100;
+      this.popupAt('COMBO PERFETTA!', { x: c.x, y: c.y, z: c.z + 20 * L.S }, '#7dff6b');
+    }
+    return this.launchAttack(p, { target, kind, perfect, ...shot });
   }
 
   // Rincorsa verso la rete e salto: il pallone parte da dov'è e arriva sulla mano di p in cima al salto,
@@ -860,15 +920,13 @@ export class AyoVolleyScene extends Phaser.Scene {
     const toward = this.side(p.team);
     const start = p.move ? { x: p.move.x, y: p.move.y } : { x: p.x, y: p.y };
     const approach = this.clampSide(p.team, { x: start.x, y: start.y + toward * 16 * S }, -10);
-    p.planFacing = approach.x < L.cx ? 1 : -1;
     p.locked = true;
     const runT = p.timeTo(approach.x, approach.y);
     const total = Math.max(minTotal, runT + T_LOAD + T_UP);
     const c = this.contactAt(p, approach, 'HIT', SPIKE_JUMP * S);
-    const arrived = this.flyBall(c, { T: total, apexZ: Math.max(this.ball.z, c.z) + 22 * S, spin: 6 });
+    const arrived = this.flyBall(c, { T: total, spin: 6 });
     await this.waitTime(total - (runT + T_LOAD + T_UP));
     await new Promise((resolve) => p.runTo(approach.x, approach.y, { onArrive: resolve, rest: 'spikeLoad' }));
-    p.setFacing(p.planFacing);
     p.play('spikeLoad');
     playSfx('jump');
     await this.waitTime(T_LOAD);
@@ -974,6 +1032,8 @@ export class AyoVolleyScene extends Phaser.Scene {
   async resetForServe() {
     this.placeForServe(false);
     const server = this.server(this.serving);
+    // chi batte guarda la rete e resta fermo (non si gira verso il pallone che ha in mano)
+    server.locked = true;
     await this.waitFor(() => this.players.every((p) => !p.moving));
     const hand = server.point('handF');
     await this.flyBall({ ...hand, z: hand.z + 3 * this.L.S }, { T: 0.55, apexZ: 60 * this.L.S, spin: 6 });
@@ -998,13 +1058,14 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.updateHud();
     if (instant) {
       const server = this.server(this.serving);
+      server.locked = true;
       this.holdBall(server);
       server.play('hold');
     }
   }
 
   endMatch() {
-    const L = this.L;
+    const U = this.U;
     const won = this.winner() === 'home';
     this.state = 'over';
     this.clearPanel();
@@ -1013,7 +1074,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     playSfx(won ? 'oneup' : 'gameover');
     if (won) {
       for (let i = 0; i < 8; i++) {
-        this.time.delayedCall(i * 160, () => this.burst(rand(20, L.W - 20), rand(L.courtTop, L.courtBottom), 16, Phaser.Math.RND.pick([0xffd23f, 0x4ef0ff, 0xff4fa0, 0x7dff6b])));
+        this.time.delayedCall(i * 160, () => this.burst(rand(20, U.W - 20), rand(U.hudBottom + 40, U.panelTop - 40), 16, Phaser.Math.RND.pick([0xffd23f, 0x4ef0ff, 0xff4fa0, 0x7dff6b])));
       }
     }
     this.banner(won ? 'HAI VINTO!' : 'HAI PERSO', `${this.score.home} - ${this.score.away}`, won ? COLORS.gold : '#ff8fa3', true);
@@ -1046,14 +1107,24 @@ export class AyoVolleyScene extends Phaser.Scene {
 
   // Tocca un compagno (o vicino a lui) nella tua metà campo: frecce sopra le teste.
   chooseTeammate(p) {
-    const L = this.L;
+    const U = this.U;
     const mates = this.teams.home.filter((m) => m !== p);
     this.markPlayers(mates);
     return new Promise((resolve) => {
-      const zone = this.add.zone(0, L.netY + 4, L.W, L.panelTop - L.netY - 4).setOrigin(0).setInteractive().setDepth(2700);
+      const zone = this.add.zone(0, U.hudBottom, U.W, U.panelTop - U.hudBottom).setOrigin(0).setInteractive().setDepth(2700);
       this.addPanel(zone);
       zone.on('pointerdown', (pointer) => {
-        const mate = this.nearest('home', { x: pointer.x, y: pointer.y + 30 * L.S }, p);
+        // il compagno più vicino al tocco, sullo schermo (a metà del corpo)
+        let mate = mates[0];
+        let best = Infinity;
+        for (const m of mates) {
+          const q = this.view.toScreen(m.x, m.y, m.z + 40 * this.L.S);
+          const d = Math.hypot(q.x - pointer.x, q.y - pointer.y);
+          if (d < best) {
+            best = d;
+            mate = m;
+          }
+        }
         this.clearPanel();
         this.drawAim(p, mate, 0x7dff6b);
         playSfx('tick');
@@ -1064,15 +1135,15 @@ export class AyoVolleyScene extends Phaser.Scene {
 
   // Tocca un punto della metà campo `team` (un punto del campo, non un giocatore).
   chooseCourtPoint(team, from) {
-    const L = this.L;
+    const U = this.U;
     this.highlightSide(team);
     return new Promise((resolve) => {
-      const top = team === 'away' ? L.hudBottom : L.netY + 4;
-      const bottom = team === 'away' ? L.netY - 4 : L.panelTop;
-      const zone = this.add.zone(0, top, L.W, bottom - top).setOrigin(0).setInteractive().setDepth(2700);
+      const zone = this.add.zone(0, U.hudBottom, U.W, U.panelTop - U.hudBottom).setOrigin(0).setInteractive().setDepth(2700);
       this.addPanel(zone);
       zone.on('pointerdown', (pointer) => {
-        const q = this.clampSide(team, { x: pointer.x, y: pointer.y });
+        const ground = this.view.groundAt(pointer.x, pointer.y);
+        if (!ground) return;
+        const q = this.clampSide(team, ground);
         this.clearPanel();
         this.drawAim(from, q, 0xffd23f);
         playSfx('tick');
@@ -1083,32 +1154,38 @@ export class AyoVolleyScene extends Phaser.Scene {
 
   // La metà campo da toccare si illumina.
   highlightSide(team) {
-    const L = this.L;
-    const top = team === 'away' ? L.courtTop : L.netY;
-    const h = team === 'away' ? L.netY - L.courtTop : L.courtBottom - L.netY;
-    const area = this.add.rectangle(L.courtLeft, top, L.courtW, h, 0xffd23f, 0.3).setOrigin(0).setDepth(3).setAlpha(0.35);
+    const area = this.view.highlight(team);
+    area.alpha = 0.35;
     this.tweens.add({ targets: area, alpha: 1, duration: 450, yoyo: true, repeat: -1 });
     this.addPanel(area);
   }
 
-  // Freccia a puntini (come in Inazuma Eleven) da chi colpisce al punto scelto.
+  // Freccia a puntini (come in Inazuma Eleven) da chi colpisce al punto scelto: una parabola in 3D.
   drawAim(from, to, color) {
     const g = this.aim;
     const S = this.L.S;
     g.clear();
-    const a = { x: from.x, y: from.y - 30 * S };
-    const b = { x: to.x, y: to.y };
-    const c = { x: (a.x + b.x) / 2 + (b.y - a.y) * 0.15, y: Math.min(a.y, b.y) - 40 * S };
+    const startZ = 60 * S;
+    const peak = 50 * S;
     const n = 22;
     for (let i = 1; i < n; i++) {
       const u = i / n;
-      const x = (1 - u) * (1 - u) * a.x + 2 * u * (1 - u) * c.x + u * u * b.x;
-      const y = (1 - u) * (1 - u) * a.y + 2 * u * (1 - u) * c.y + u * u * b.y;
-      g.fillStyle(0x1b1326).fillRect(Math.round(x) - 2 * S, Math.round(y) - 2 * S, 4 * S, 4 * S);
-      g.fillStyle(color).fillRect(Math.round(x) - S, Math.round(y) - S, 3 * S, 3 * S);
+      const q = this.view.toScreen(from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u, startZ * (1 - u) + peak * 4 * u * (1 - u));
+      g.fillStyle(0x1b1326).fillRect(Math.round(q.x) - 2, Math.round(q.y) - 2, 4, 4);
+      g.fillStyle(color).fillRect(Math.round(q.x) - 1, Math.round(q.y) - 1, 3, 3);
     }
-    g.lineStyle(2, color).strokeEllipse(b.x, b.y, 18 * S, 8 * S);
-    g.lineStyle(1, 0x1b1326).strokeEllipse(b.x, b.y, 22 * S, 11 * S);
+    this.groundCircle(g, to, 9 * S, 2, color);
+    this.groundCircle(g, to, 12 * S, 1, 0x1b1326);
+  }
+
+  // Cerchio a terra (raggio r sul campo), visto in prospettiva.
+  groundCircle(g, c, r, width, color, alpha = 1) {
+    const points = [];
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      points.push(this.view.toScreen(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, 0));
+    }
+    g.lineStyle(width, color, alpha).strokePoints(points, true, true);
   }
 
   clearAim() {
@@ -1141,7 +1218,7 @@ export class AyoVolleyScene extends Phaser.Scene {
         m.stopped = grade;
         this.drawMeter(m);
         const info = GRADES[grade];
-        this.popup(info.label, p.x, p.y - p.z - 92 * this.L.S, info.color);
+        this.popupAt(info.label, { x: p.x, y: p.y, z: p.z + 92 * this.L.S }, info.color);
         playSfx(grade === 'green' ? 'coin' : grade === 'yellow' ? 'tick' : 'bump');
         this.time.delayedCall(450, () => g.destroy());
         resolve({ grade, q, early: off < 0 });
@@ -1167,14 +1244,17 @@ export class AyoVolleyScene extends Phaser.Scene {
   // La barra (come in NBA 2K): le zone sono scure e si accendono mentre la barra si riempie;
   // la tacca bianca indica dove si è arrivati. Fermata, la cornice prende il colore ottenuto.
   drawMeter(m) {
-    const S = this.L.S;
+    const S = 1;
+    const U = this.U;
     const g = m.g;
     const p = m.p;
-    const h = 84 * S;
-    const w = 12 * S;
-    const right = p.x + 40 * S + w < this.L.W;
-    const x = Math.round(right ? p.x + 24 * S : p.x - 24 * S - w);
-    const bottom = Math.round(p.y - p.z - 6 * S);
+    const h = 84;
+    const w = 12;
+    // accanto al giocatore, sullo schermo
+    const at = this.view.toScreen(p.x, p.y, p.z);
+    const right = at.x + 40 + w < U.W;
+    const x = Math.round(right ? at.x + 24 : at.x - 24 - w);
+    const bottom = Math.round(Phaser.Math.Clamp(at.y - 6, U.hudBottom + h + 8, U.panelTop - 8));
     const yAt = (v) => Math.round(bottom - Math.max(0, Math.min(1, v)) * h);
     const fill = Math.min(1, m.value);
     const zones = [
@@ -1209,7 +1289,7 @@ export class AyoVolleyScene extends Phaser.Scene {
 
   // In alto: stemmi delle squadre, punteggio e pausa.
   createHud() {
-    const L = this.L;
+    const L = this.U;
     const g = this.add.graphics().setDepth(5000);
     g.fillStyle(hex('#0c0a1c'), 0.92).fillRect(0, 0, L.W, L.hudBottom);
     g.fillStyle(hex('#3a4a9a')).fillRect(0, L.hudBottom - 2, L.W, 2);
@@ -1237,7 +1317,7 @@ export class AyoVolleyScene extends Phaser.Scene {
   }
 
   updateHud() {
-    const L = this.L;
+    const L = this.U;
     this.scoreText.home.setText(String(this.score.home).padStart(2, '0'));
     this.scoreText.away.setText(String(this.score.away).padStart(2, '0'));
     this.serveDot.setX(this.serving === 'home' ? L.safe.left + 52 + this.scoreText.home.width + 14 : L.W - L.safe.right - 52 - this.scoreText.away.width - 14);
@@ -1245,7 +1325,7 @@ export class AyoVolleyScene extends Phaser.Scene {
 
   // In basso: scritta su cosa fare e i pulsanti (o la barra della potenza).
   createPanel() {
-    const L = this.L;
+    const L = this.U;
     const g = this.add.graphics().setDepth(5000);
     g.fillStyle(hex('#0c0a1c')).fillRect(0, L.panelTop, L.W, L.H - L.panelTop);
     g.fillStyle(hex('#3a4a9a')).fillRect(0, L.panelTop, L.W, 2);
@@ -1259,7 +1339,7 @@ export class AyoVolleyScene extends Phaser.Scene {
 
   // Pulsanti scuri con il bordo chiaro, come nei giochi della DS.
   showButtons(list) {
-    const L = this.L;
+    const L = this.U;
     const gap = 8;
     const n = list.length;
     const w = evenDown(Math.min(150, (L.W - 24 - gap * (n - 1)) / n));
@@ -1308,23 +1388,30 @@ export class AyoVolleyScene extends Phaser.Scene {
   // Frecce gialle che saltellano sopra le teste.
   markPlayers(list) {
     for (const p of list) {
-      const arrow = this.add.image(p.x, p.y, 'volley:arrow').setScale(this.L.S).setDepth(2800);
+      const arrow = this.add.image(0, -100, 'volley:arrow').setScale(2).setDepth(2800);
       this.addPanel(arrow);
       this.markers.push({ arrow, p });
     }
   }
 
   popup(text, x, y, color = COLORS.white) {
-    const L = this.L;
-    const label = pixelText(this, Phaser.Math.Clamp(x, 60, L.W - 60), y, text, { size: TEXT_SIZE.small, color }).setOrigin(0.5).setDepth(3500);
+    const U = this.U;
+    const label = pixelText(this, Phaser.Math.Clamp(x, 60, U.W - 60), y, text, { size: TEXT_SIZE.small, color }).setOrigin(0.5).setDepth(3500);
     label.setShadow(1, 1, COLORS.ink, 0, false, true);
     this.tweens.add({ targets: label, y: y - 24, duration: 900, ease: 'Quad.easeOut' });
     this.tweens.add({ targets: label, alpha: 0, delay: 600, duration: 350, onComplete: () => label.destroy() });
   }
 
+  // Scritta sopra un punto del campo (x, y a terra, z altezza).
+  popupAt(text, q, color) {
+    const at = this.view.toScreen(q.x, q.y, q.z ?? 0);
+    this.popup(text, at.x, Math.max(this.U.hudBottom + 20, at.y), color);
+  }
+
   banner(title, subtitle, color, stay = false) {
-    const L = this.L;
-    const y = Math.round(L.netY - NET_H * L.S - 40);
+    const L = this.U;
+    const netTop = this.view.toScreen(this.L.cx, this.L.netY, NET_H * this.L.S).y;
+    const y = Math.round(Phaser.Math.Clamp(netTop - 40, L.hudBottom + 40, L.panelTop - 60));
     const size = title.length * TEXT_SIZE.big <= L.W - 24 ? TEXT_SIZE.big : TEXT_SIZE.normal;
     const back = this.add.rectangle(0, y - 26, L.W, 74, hex(COLORS.ink), 0.7).setOrigin(0).setDepth(3600);
     const main = pixelText(this, L.cx, y, title, { size, color }).setOrigin(0.5).setDepth(3601);
@@ -1343,10 +1430,16 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.fx.explode(count, x, y);
   }
 
+  // Scintille in un punto del campo.
+  burstAt(q, count, tint) {
+    const at = this.view.toScreen(q.x, q.y, q.z ?? 0);
+    this.burst(at.x, at.y, count, tint);
+  }
+
   // ------------------------------------------------------------------ inizio, pausa, sistema
 
   showStart() {
-    const L = this.L;
+    const L = this.U;
     const add = (o) => {
       this.overlay.push(o.setDepth(6000));
       return o;
@@ -1359,7 +1452,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.tweens.add({ targets: tap, alpha: 0.25, duration: 520, yoyo: true, repeat: -1 });
     y += 36;
     const hints = [
-      'La tua squadra è in basso, gli avversari in alto.',
+      'La tua squadra è quella vicina, gli avversari sono di là dalla rete.',
       'Ricezione: tocca quando il cerchio a terra si chiude.',
       'Secondo tocco: palleggio. Tocca il compagno a cui alzarla.',
       'Terzo tocco: schiacciata! Tocca un punto del campo avversario.',
@@ -1415,7 +1508,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.paused = true;
     this.tweens.pauseAll();
     this.time.paused = true;
-    const L = this.L;
+    const L = this.U;
     const add = (o) => {
       this.overlay.push(o.setDepth(7000));
       return o;
@@ -1486,14 +1579,14 @@ export class AyoVolleyScene extends Phaser.Scene {
   // ------------------------------------------------------------------ ciclo principale
 
   update(time, deltaMs) {
-    if (this.paused) return;
+    if (!this.view || this.paused) return;
     const real = Math.min(deltaMs, 50) / 1000;
     const dt = real * this.speed;
     this.gameTime += dt;
     this.realTime += real;
     for (const p of this.players) {
       // chi non sta per colpire guarda la palla
-      p.lookAt = p.locked ? null : this.ball.x;
+      p.lookAt = p.locked || this.ball.holder === p ? null : this.ball;
       p.update(dt);
     }
     this.updateBall(dt);
@@ -1506,12 +1599,17 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.drawRing(real);
     this.updateMeter();
     const S = this.L.S;
-    const bob = Math.round(Math.sin(time / 140) * 2 * S);
+    const bob = Math.round(Math.sin(time / 140) * 3);
     for (const m of this.markers) {
       const n = m.p.point('neck');
-      m.arrow.setPosition(Math.round(m.p.x), Math.round(n.y - n.z - 34 * S + bob));
+      const at = this.view.toScreen(n.x, n.y, n.z + 40 * S);
+      m.arrow.setPosition(Math.round(at.x), Math.round(at.y + bob));
     }
-    if (this.ballGlow) this.ballGlow.setPosition(this.ball.x, this.ball.y - this.ball.z);
+    if (this.ballGlow) {
+      const at = this.view.toScreen(this.ball.x, this.ball.y, this.ball.z);
+      this.ballGlow.setPosition(at.x, at.y);
+    }
+    this.view.render();
   }
 
   // Cerchio della ricezione a terra: si chiude nel momento giusto.
@@ -1526,8 +1624,8 @@ export class AyoVolleyScene extends Phaser.Scene {
     if (left > r.lead) return;
     const inner = 10 * S;
     const radius = inner + Math.max(0, left / r.lead) * 44 * S;
-    g.lineStyle(2, 0xffffff, 0.6).strokeEllipse(r.x, r.y, inner * 2, inner);
-    g.lineStyle(3, this.ringFlash > 0 ? 0xffd23f : 0xffffff, 1).strokeEllipse(r.x, r.y, radius * 2, radius);
+    this.groundCircle(g, r, inner, 2, 0xffffff, 0.6);
+    this.groundCircle(g, r, radius, 3, this.ringFlash > 0 ? 0xffd23f : 0xffffff, 1);
   }
 
 }

@@ -36,7 +36,7 @@ const ROOT = new URL('./', self.location).href;
 // import ... from './x.js', import './x.js', export ... from './x.js', import('./x.js')
 const IMPORT_RE = /\b(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?['"]([^'"\n]+)['"]|\bimport\(\s*['"]([^'"\n]+)['"]\s*\)/g;
 // Percorsi di file del gioco scritti come stringhe, relativi alla pagina (es. 'assets/ayo/body/testa.png').
-const ASSET_RE = /^(?:\.\/)?(?:assets|data|icons|lib)\/[^'"`$\n]+\.(?:png|jpe?g|gif|webp|json|woff2?|ttf|mp3|ogg|wav|m4a)$/i;
+const ASSET_RE = /^(?:\.\/)?(?:assets|data|icons|lib)\/[^'"`$\n]+\.(?:png|jpe?g|gif|webp|json|woff2?|ttf|mp3|ogg|wav|m4a|vrm|glb)$/i;
 const STRING_RE = /['"`]([^'"`\n]+)['"`]/g;
 
 // Alla prima apertura si salva subito tutto il gioco, così funziona offline anche

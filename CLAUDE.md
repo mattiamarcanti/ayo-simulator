@@ -22,6 +22,8 @@ Testi del gioco in **italiano**. Codice, nomi di file e chiavi JSON in **inglese
 ## Stack tecnico
 
 - **Phaser 3**, versione fissata (es. 3.90.0), file `phaser.min.js` copiato in `lib/`.
+- **three.js 0.160.0** (`lib/three.module.min.js`, licenza MIT in `lib/three.LICENSE`): serve solo ad Ayo Volley, che è in 3D. Si carica quando serve (`loadThree()` in `src/minigames/ayoVolley/three.js`, chiamato dalla schermata iniziale di Ayo Volley), non all'avvio del gioco.
+- Per i personaggi 3D fatti con VRoid Studio (file `.vrm`): `lib/GLTFLoader.js` e `lib/BufferGeometryUtils.js` (da three.js r160, MIT) e **three-vrm 3.5.5** di pixiv (`lib/three-vrm.module.min.js`, MIT in `lib/three-vrm.LICENSE`). Negli import di questi file `'three'` è stato riscritto in `'./three.module.min.js'` (niente import map). Si caricano con `createVRM()` in `three.js`.
 - JavaScript vanilla con ES modules, nessun framework UI.
 - Font pixel art incluso localmente (es. "Press Start 2P", licenza OFL) in `assets/fonts/`.
 - Configurazione Phaser per pixel art: `pixelArt: true`, `roundPixels: true`, e scaling degli sprite **sempre per fattori interi** (es. 4×), così i pixel restano nitidi.
@@ -255,11 +257,25 @@ Per aggiungere uno scenario:
 
 Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fondo dei buchi in `PIT_COLORS` di `SuperAyoWorldScene.js`. Per togliere uno scenario basta togliere la sua voce da `SCENARIOS`.
 
-**Ayo Volley** (`src/minigames/ayoVolley/`): pallavolo 3 contro 3 visto dall'alto, in stile Inazuma Eleven.
+**Ayo Volley** (`src/minigames/ayoVolley/`): pallavolo 3 contro 3 **in 3D** (three.js), ispirato a Inazuma Eleven.
 - **Schermata iniziale** (`VolleySetupScene.js`): si sceglie il campo, **Indoor** (palazzetto) o **Beach** (sabbia, mare, divise da spiaggia e piedi scalzi), e si formano le due squadre, la tua e gli avversari, tra i personaggi sbloccati. Ogni card mostra le statistiche di pallavolo, e per ogni squadra c'è la media. Toccando un posto si sceglie chi ci gioca (Ayo, un personaggio sbloccato o un "Ayo di prova"); se il personaggio era già in un altro posto, i due si scambiano. Le scelte si salvano e si ripropongono la volta dopo.
-- Si vede tutto il campo: la tua squadra è nella metà in basso, gli avversari del computer in quella in alto.
-- Giocatori piccoli: corpo disegnato nel codice e faccia di lato sopra. Guardano a destra o a sinistra, verso la palla.
-- Il campo è un piano visto dall'alto: ogni cosa ha un punto a terra (x, y) e un'altezza z. Il pallone e chi salta si disegnano più su della loro ombra.
+- Si vede tutto il campo: la telecamera sta dietro alla tua metà campo e guarda verso gli avversari del computer, di là dalla rete.
+- **Come è fatto il 3D:**
+  - `View3D.js`: pavimento (lo stesso disegno del campo di `createCourt`, steso a terra), rete, pallone, luci, cartelloni o mare, telecamera. three.js disegna su una tela fuori dallo schermo, copiata ogni fotogramma in un'immagine di Phaser tra il punteggio e il pannello. Sopra Phaser disegna scritte, indicatori, frecce e cerchio della ricezione.
+  - La telecamera si sistema da sola (`fitCamera`): inclinata di `PITCH` gradi, il più vicino possibile ma con tutto il campo, chi batte e la rete dentro lo schermo.
+  - Il gioco ragiona sul **piano del campo**: ogni cosa ha un punto a terra (x, y) e un'altezza z (misure in `courtLayout`: `COURT_W`, `HALF`). In 3D: X = x - cx, Y = z, Z = y - netY. `toScreen` porta un punto del campo sullo schermo, `groundAt` porta un tocco sullo schermo a un punto del campo.
+  - `Player3D.js`: il giocatore, in stile cartone animato come i giochi sportivi stilizzati: forme "tornite" e morbide (`PROFILES`: cosce, polpacci, bicipiti, busto con vita e petto, scarpe con la suola, mani), colori a tre toni netti (`material` in `View3D.js`) e un contorno scuro come nella pixel art (tecnica "inverted hull": la stessa forma un po' più grossa, disegnata dalla parte di dietro). Maglia col numero dietro e davanti (`NUMBERS` in `AyoVolleyScene.js`).
+  - Lo scheletro è quello delle animazioni di `art.js` (`FRAME_JOINTS`), con le gambe un po' più lunghe (`LEG_STRETCH`) e i piedi e i gomiti un po' aperti (`LAT`). La faccia del personaggio è un'immagine sempre rivolta verso la telecamera, girata dalla parte in cui va il giocatore (o verso la palla).
+  - Chi sta per colpire e chi batte (`locked`) guarda la rete e non si gira; chi corre guarda dove va; gli altri guardano la palla, ma solo se è lontana e la differenza è grande (niente tremolii). **Chi batte resta fermo rivolto verso la rete** mentre tiene il pallone.
+- **Pallone con la fisica vera:** ogni volo è una parabola con la stessa gravità (`GRAVITY`); un colpo più lento è anche più alto. Il pallone gira nel verso in cui va. A terra rimbalza con la velocità con cui è arrivato, ridotta a ogni rimbalzo (`BOUNCE`), poi rotola e si ferma.
+- **Personaggi 3D veri (VRoid Studio):** guida per l'autore in `VROID.md`. Ayo è `assets/ayo/ayo.vrm` (`AYO_MODEL` in `src/characters.js`, usato anche dagli "Ayo di prova"); gli altri hanno `"model"` in `data/characters.json`. Se il file manca si usa il corpo disegnato nel codice.
+  - `loadVolleyModels` (in `AyoVolleyScene.js`) prepara una copia del modello per ogni giocatore; la schermata iniziale la chiama prima di partire, la partita la rifà da sola se manca (es. dopo aver girato il telefono).
+  - `VrmBody.js` muove il modello con le stesse animazioni: ogni osso (coscia, stinco, piede, braccio, avambraccio, schiena) viene girato per puntare come il pezzo corrispondente dello scheletro del gioco, quindi funziona con personaggi di qualunque altezza. Il bacino si abbassa in modo che il piede più basso tocchi terra.
+  - Inoltre: testa e occhi seguono la palla (`HEAD_YAW`, `HEAD_PITCH`), dita un po' chiuse, occhi che sbattono, faccia `happy` durante la festa e `sad` dopo il punto perso; capelli e vestiti si muovono da soli (spring bones del modello).
+  - Divisa: i materiali con `Tops` nel nome prendono il colore della maglia della squadra, quelli con `Bottoms` quello dei pantaloncini. Il colore si moltiplica, quindi in VRoid maglia e pantaloncini vanno fatti bianchi. I modelli di VIVERSE Avatar Creator hanno un solo materiale per tutti i vestiti (`clothing`): prende tutto il colore della maglia (le parti nere restano nere).
+  - `assets/ayo/ayo.vrm` attuale: fatto con **VIVERSE Avatar Creator** (VRM 0.0). Nei metadati del file la licenza è `Redistribution_Prohibited`, uso commerciale non consentito, uso solo dell'autore: l'autore del gioco ha scelto di metterlo comunque nel gioco pubblico.
+  - VRM 1.0 guarda verso +Z, VRM 0.0 verso -Z: `VrmBody` gestisce tutti e due.
+- Nella sezione Personaggi il giocatore si vede ancora in 2D (`VolleyPlayer.js`, con i fotogrammi disegnati da `art.js`).
 - Formazione all'inizio: il primo giocatore scelto avanti a destra, il secondo avanti a sinistra, il terzo dietro (`LINEUP_SLOTS`).
 - **Battuta e rotazione come nella pallavolo vera:** chi fa punto ha la battuta. Se la squadra che batteva fa punto, batte di nuovo lo stesso giocatore. Se invece il punto lo fa l'altra squadra, questa riconquista la battuta e ruota: ognuno passa al posto successivo (dietro → avanti a sinistra → avanti a destra → dietro). Batte chi in quel momento sta dietro, quindi a turno battono tutti, Ayo compreso. Un posto libero lo prende un "Ayo di prova".
 - **Indicatori stile NBA 2K** (`timingMeter`): una barra accanto al giocatore si riempie e si ferma toccando lo schermo. Zone: rosso (sbagliato), giallo (buono, il risultato più comune) e una striscia verde stretta (tempismo perfetto). Verde e giallo si allargano un po' con la statistica del giocatore (`METER`).
@@ -269,9 +285,10 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
 - **Terzo tocco: sempre schiacciata.** Si tocca un punto del campo avversario (non un giocatore) e si ferma l'indicatore. Il computer ogni tanto fa anche la palla corta.
 - **Esiti** (`resolveShot`, `digChance`): la forza di un colpo dipende dalla statistica del giocatore, dal colore dell'indicatore e, per gli attacchi, dalla qualità del palleggio. Più il colpo è forte e lontano dal difensore, meno il computer lo riprende; la palla corta conta soprattutto sulla distanza.
 - **Errori e fortuna:** anche sul giallo, e raramente perfino sul verde, la palla può finire in rete o fuori (`ERRORS`); sul rosso succede molto più spesso. La forza di ogni colpo varia un po' a caso (`LUCK`) e chi difende ha sempre almeno una piccola possibilità di prenderla (`DIG_MIN`).
+- **Combo perfetta:** se ricezione, palleggio e schiacciata della tua squadra sono tutti verdi, l'alzata non può sbagliare, la schiacciata non va mai in rete o fuori ed è fortissima, e il computer la prende solo nel 3% dei casi: il punto è praticamente sicuro. Compare "COMBO PERFETTA!".
 - Il computer "preme" gli indicatori come una persona: quasi sempre giallo, a volte verde o rosso (`cpuResult`).
 - Si vince a 11 punti con 2 di vantaggio, al massimo 15 (`WIN_POINTS`, `MAX_POINTS` in `AyoVolleyScene.js`).
-- **Corpo e animazioni sono uguali per tutti e sono disegnati nel codice** (`art.js`):
+- **Corpo e animazioni sono uguali per tutti e sono disegnati nel codice** (`art.js`; in 3D le stesse pose diventano cilindri e sfere in `Player3D.js`):
   - il corpo ha proporzioni umane: il giocatore è alto circa 3 teste, le gambe sono circa una volta e mezza il busto, le braccia un po' più lunghe del busto. Gli arti si assottigliano (coscia più grossa del polpaccio) e sono ombreggiati con la luce dall'alto a sinistra;
   - le pose sono dritte (busto quasi verticale, ginocchia appena piegate in attesa);
   - indossa maglia con maniche, pantaloncini, calzini bassi e scarpe;
@@ -322,7 +339,8 @@ Catalogo in `data/characters.json` (per ora vuoto). Aggiungere un personaggio no
 ├── sw.js
 ├── .nojekyll
 ├── CLAUDE.md
-├── lib/phaser.min.js
+├── VROID.md               (come fare i personaggi 3D con VRoid Studio)
+├── lib/phaser.min.js, lib/three.module.min.js, lib/GLTFLoader.js, lib/three-vrm.module.min.js
 ├── icons/
 ├── assets/
 │   ├── ayo/body/
