@@ -138,14 +138,11 @@ export class ResultsScene extends Phaser.Scene {
 
     const stats = result.stats ?? {};
     const record = getRecord(game.id);
-    const reached = stats.location
-      ? `${stats.location}${stats.lap > 1 ? ` (giro ${stats.lap})` : ''}`
-      : '-';
+    const extra = (game.resultRows?.(stats) ?? []).slice(0, 2).map(([label, value]) => [label, String(value), COLORS.white]);
     const rows = [
       ['PUNTEGGIO', String(result.score), COLORS.white],
       ['RECORD', String(record), result.newRecord ? COLORS.gold : COLORS.white],
-      ['MONETE', String(stats.coins ?? 0), COLORS.white],
-      ['ARRIVATO A', reached, COLORS.white],
+      ...extra,
     ];
 
     const left = x0 + PANEL_PAD;

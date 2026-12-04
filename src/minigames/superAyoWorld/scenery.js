@@ -1,6 +1,6 @@
 // Sfondi a più livelli (parallasse), terreno e piattaforme di ogni zona, disegnati nel codice.
 // Ogni livello che scorre si ripete orizzontalmente senza giunture (larghezza TW).
-import { PixelCanvas, makeRng, mix } from './pixel.js';
+import { PixelCanvas, makeRng, mix } from '../../pixel.js';
 
 // --------------------------------------------------------------- aiuti di disegno
 

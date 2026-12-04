@@ -1,5 +1,6 @@
 import { BODY_PARTS, COLORS, GAME_TITLE, TEXT_SIZE, bodyTextureKey } from '../config.js';
 import { imagePathsOf, initCatalog, itemTextureKey } from '../catalog.js';
+import { faceSourceKey, initCharacters } from '../characters.js';
 import { loadSave, requestPersistentStorage } from '../save.js';
 import { registerIcons } from '../ui/icons.js';
 import { pixelText } from '../ui/text.js';
@@ -19,6 +20,7 @@ export class BootScene extends Phaser.Scene {
 
     this.load.json('items', 'data/items.json');
     this.load.json('quotes', 'data/quotes.json');
+    this.load.json('characters', 'data/characters.json');
     for (const [part, path] of Object.entries(BODY_PARTS)) {
       this.load.image(bodyTextureKey(part), path);
     }
@@ -27,6 +29,12 @@ export class BootScene extends Phaser.Scene {
     this.load.on('filecomplete-json-items', (key, type, data) => {
       const images = new Set((Array.isArray(data) ? data : []).flatMap(imagePathsOf));
       for (const image of images) this.load.image(itemTextureKey(image), image);
+    });
+    // e le facce dei personaggi dopo aver letto il loro catalogo
+    this.load.on('filecomplete-json-characters', (key, type, data) => {
+      for (const c of Array.isArray(data) ? data : []) {
+        if (typeof c?.id === 'string' && typeof c.face === 'string') this.load.image(faceSourceKey(c.id), c.face);
+      }
     });
   }
 
@@ -54,6 +62,7 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     initCatalog(this.cache.json.get('items'));
+    initCharacters(this.cache.json.get('characters'));
     loadSave(); // dopo il catalogo: serve per validare gli oggetti salvati
     requestPersistentStorage();
 

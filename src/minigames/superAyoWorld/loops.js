@@ -1,7 +1,7 @@
 // Giri della morte di forme diverse. Ogni forma è una curva chiusa che parte dal basso,
 // sale a destra, passa in cima e scende a sinistra; Ayo la percorre all'interno.
 // Il percorso è campionato ogni STEP pixel: per ogni punto c'è la normale verso l'interno.
-import { PixelCanvas } from './pixel.js';
+import { PixelCanvas } from '../../pixel.js';
 
 // a/b: semiassi (larghezza e altezza a metà), n: "quadratura" (2 = ellisse, più alto = più squadrato),
 // drop: forma a goccia con la punta in alto, shift: l'uscita è più avanti dell'entrata (giro a spirale).

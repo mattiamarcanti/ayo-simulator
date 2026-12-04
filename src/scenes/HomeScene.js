@@ -11,7 +11,7 @@ import { iconKey } from '../ui/icons.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { pixelText } from '../ui/text.js';
 import { showToast } from '../ui/toast.js';
-import { even, hex, pickRandom } from '../utils.js';
+import { even, evenDown, hex, pickRandom } from '../utils.js';
 import { enterScene, goTo, restartOnResize } from './nav.js';
 
 const MARGIN = 16;
@@ -204,15 +204,20 @@ export class HomeScene extends Phaser.Scene {
     g.fillStyle(hex(COLORS.slate));
     g.fillRect(0, L.barTop, L.W, 2);
 
-    const gap = 8;
-    const buttonW = even(Math.floor((L.right - L.left - gap * 2) / 3) - 1);
-    const startX = Math.round((L.W - (buttonW * 3 + gap * 2)) / 2);
+    // quattro pulsanti: la barra usa margini più stretti perché "Guardaroba" e "Personaggi" ci stiano
+    const gap = 6;
+    const n = 4;
+    const left = L.safe.left + 8;
+    const right = L.W - L.safe.right - 8;
+    const buttonW = evenDown(Math.floor((right - left - gap * (n - 1)) / n));
+    const startX = Math.round((L.W - (buttonW * n + gap * (n - 1))) / 2);
     const y = Math.round(L.barTop + BAR_H / 2);
 
     const settingsLabel = buttonW >= 104 ? 'Impostazioni' : 'Opzioni';
     const buttons = [
       { label: 'Negozio', icon: 'shop', onClick: () => goTo(this, 'Shop') },
       { label: 'Guardaroba', icon: 'wardrobe', onClick: () => goTo(this, 'Wardrobe') },
+      { label: 'Personaggi', icon: 'team', onClick: () => goTo(this, 'Characters') },
       { label: settingsLabel, icon: 'settings', onClick: () => this.comingSoon(`${settingsLabel}: in arrivo!`) },
     ];
     buttons.forEach(({ label, icon, onClick }, i) => {

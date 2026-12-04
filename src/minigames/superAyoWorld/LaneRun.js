@@ -8,7 +8,7 @@ import { getEquipped } from '../../save.js';
 import { hex } from '../../utils.js';
 import { BOARDS, zoneKey } from './art.js';
 import { DEPTH } from './LevelGenerator.js';
-import { PixelCanvas, makeRng } from './pixel.js';
+import { PixelCanvas, makeRng } from '../../pixel.js';
 
 const ANGLE = 0.32; // inclinazione della pista rispetto alla verticale (~18°)
 const LANE_TIME = 0.11; // secondi per passare a una corsia vicina

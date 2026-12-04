@@ -3,9 +3,10 @@ import { SLOTS, TEST_MODE } from './config.js';
 import {
   canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, takeOffItem, wearItem, wornIds,
 } from './catalog.js';
+import { COMPANIONS, getCharacter, isFreeCharacter } from './characters.js';
 
 const STORAGE_KEY = 'ayo-simulator-save';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 // MIGRATIONS[n] trasforma un salvataggio dalla versione n alla n + 1.
 // Quando si aggiunge un campo: SAVE_VERSION + 1 e una voce qui, es.
@@ -19,6 +20,8 @@ const MIGRATIONS = {
       equipped: { ...data.equipped, accessory: typeof accessory === 'string' ? [accessory] : [] },
     };
   },
+  // v3: personaggi sbloccati e compagni scelti per la squadra
+  2: (data) => ({ ...data, characters: [], team: [] }),
 };
 
 let state = null;
@@ -32,6 +35,8 @@ function initialState() {
     equipped,
     records: {},
     settings: { sound: true },
+    characters: [],
+    team: [],
   };
 }
 
@@ -63,7 +68,15 @@ function sanitize(data) {
     equipped: {},
     records: data.records && typeof data.records === 'object' ? data.records : {},
     settings: { sound: data.settings?.sound !== false },
+    // gli id sconosciuti si tengono: il personaggio potrebbe tornare nel catalogo
+    characters: Array.isArray(data.characters) ? [...new Set(data.characters.filter((id) => typeof id === 'string'))] : [],
+    team: [],
   };
+  if (Array.isArray(data.team)) {
+    for (const id of data.team) {
+      if (clean.team.length < COMPANIONS && !clean.team.includes(id) && ownsCharacterIn(clean.characters, id)) clean.team.push(id);
+    }
+  }
   for (const slot of SLOTS) {
     if (isMultiSlot(slot)) {
       // si rimettono uno alla volta, così i doppioni e le incompatibilità si risolvono da soli
@@ -78,6 +91,11 @@ function sanitize(data) {
     clean.equipped[slot] = canWear(slot, id, clean.owned) ? id : base.equipped[slot];
   }
   return clean;
+}
+
+function ownsCharacterIn(list, id) {
+  const c = getCharacter(id);
+  return Boolean(c && (list.includes(id) || isFreeCharacter(c)));
 }
 
 function ownsItem(owned, id) {
@@ -183,6 +201,36 @@ export function buyItem(id) {
   if (state.points < item.price) return { ok: false, reason: 'points' };
   state.points -= item.price;
   state.owned.push(id);
+  writeSave();
+  return { ok: true };
+}
+
+// ------------------------------------------------------------------ personaggi
+
+export const ownsCharacter = (id) => ownsCharacterIn(state.characters, id);
+
+// Compagni scelti per la squadra (al massimo COMPANIONS, Ayo escluso: c'è sempre).
+export const getTeam = () => state.team.filter((id) => ownsCharacter(id));
+
+export function setTeam(ids) {
+  const next = [];
+  for (const id of ids) if (next.length < COMPANIONS && !next.includes(id) && ownsCharacter(id)) next.push(id);
+  if (JSON.stringify(next) === JSON.stringify(state.team)) return false;
+  state.team = next;
+  writeSave();
+  return true;
+}
+
+// Restituisce { ok: true } oppure { ok: false, reason } con reason tra
+// 'unknown', 'owned', 'no-price', 'points'.
+export function buyCharacter(id) {
+  const c = getCharacter(id);
+  if (!c) return { ok: false, reason: 'unknown' };
+  if (ownsCharacter(id)) return { ok: false, reason: 'owned' };
+  if (!Number.isFinite(c.price)) return { ok: false, reason: 'no-price' };
+  if (state.points < c.price) return { ok: false, reason: 'points' };
+  state.points -= c.price;
+  state.characters.push(id);
   writeSave();
   return { ok: true };
 }

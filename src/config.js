@@ -36,6 +36,7 @@ export const COLORS = {
 // Da mettere a false prima di regalare il gioco.
 export const TEST_MODE = {
   ownAllItems: true,
+  ownAllCharacters: true, // lo stesso per i personaggi (sezione Personaggi)
 };
 
 // Ayo: livelli PNG 50×98, tutti allineati.

@@ -102,6 +102,13 @@ const SOUNDS = {
   swipe: () => noise(0.09, { volume: 0.2, from: 1200, to: 6000 }),
   fall: () => tone(520, 0.4, { to: 110, type: 'triangle', volume: 0.3 }),
   gameover: () => notes([523, 392, 330, 262, 196], 0.22, { type: 'triangle', volume: 0.3 }),
+  // Ayo Volley
+  whistle: () => { tone(2100, 0.18, { type: 'triangle', volume: 0.22 }); tone(2100, 0.3, { type: 'triangle', volume: 0.22, delay: 0.22 }); },
+  ball: () => { noise(0.06, { volume: 0.35, from: 2200, to: 300 }); tone(180, 0.08, { to: 90, type: 'triangle', volume: 0.3 }); },
+  spike: () => { noise(0.16, { volume: 0.55, from: 5000, to: 200 }); tone(240, 0.16, { to: 60, volume: 0.3 }); },
+  floor: () => { noise(0.1, { volume: 0.4, from: 1500, to: 120 }); tone(110, 0.12, { to: 50, type: 'triangle', volume: 0.35 }); },
+  crowd: () => noise(1.1, { volume: 0.18, from: 1800, to: 600 }),
+  tick: () => tone(1200, 0.03, { volume: 0.08 }),
 };
 
 export function playSfx(name) {

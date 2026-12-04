@@ -28,6 +28,7 @@ const CORE = [
   './src/main.js',
   './data/items.json',
   './data/quotes.json',
+  './data/characters.json',
 ];
 
 const ROOT = new URL('./', self.location).href;

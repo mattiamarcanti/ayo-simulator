@@ -150,7 +150,7 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "points": 0,
   "owned": ["shirt_white", "pants_cargo_black", "shoes_black"],
   "equipped": {
@@ -163,9 +163,13 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
     "background": "background_sky"
   },
   "records": {},
-  "settings": { "sound": true }
+  "settings": { "sound": true },
+  "characters": [],
+  "team": []
 }
 ```
+
+`characters` sono i personaggi sbloccati, `team` i compagni scelti per la squadra (al massimo 2, Ayo escluso).
 
 - Lettura e scrittura sempre dentro `try/catch`. Se il salvataggio manca o è illeggibile, si riparte dallo stato iniziale.
 - Campo `version` e funzione di migrazione, per poter aggiungere campi in futuro senza rompere i salvataggi esistenti.
@@ -181,11 +185,12 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
    - Al centro: **Ayo in grande**, la parte dominante dello schermo, con scaling intero (circa 4× su iPhone).
    - Ayo è "vivo": leggero movimento di respiro o rimbalzo via tween. Toccandolo fa un saltello e mostra un fumetto con una frase presa a caso da `data/quotes.json` (le frasi verranno scritte dall'autore, mettere 3-4 segnaposto).
    - **Sotto Ayo: l'elenco dei minigiochi**, come pulsanti o card grandi con nome, icona e record personale.
-   - Pulsanti per **Negozio**, **Guardaroba** e **Impostazioni** (icone piccole in alto o in una barra in basso).
+   - Barra in basso con **Negozio**, **Guardaroba**, **Personaggi** e **Impostazioni**.
 3. **Negozio**: oggetti non posseduti, filtrabili per slot, con prezzo. Toccando un oggetto si vede l'anteprima su Ayo; si compra solo con punti sufficienti, con conferma.
 4. **Guardaroba**: oggetti posseduti divisi per slot, anteprima immediata su Ayo, il cambio si salva subito.
-5. **Impostazioni**: suono on/off, esporta/importa salvataggio, azzera progressi (con doppia conferma), crediti.
-6. **Risultati**: schermata comune a fine minigioco, con punteggio, punti guadagnati, eventuale nuovo record e pulsanti "Rigioca" e "Home".
+5. **Personaggi**: la squadra (Ayo capitano più due compagni) e tutti i personaggi da sbloccare (vedi sotto).
+6. **Impostazioni**: suono on/off, esporta/importa salvataggio, azzera progressi (con doppia conferma), crediti.
+7. **Risultati**: schermata comune a fine minigioco, con punteggio, punti guadagnati, eventuale nuovo record e pulsanti "Rigioca" e "Home".
 
 Navigazione tutta touch, pulsanti di almeno 44×44 pt, nessuna interazione che richieda tastiera o mouse.
 
@@ -204,10 +209,13 @@ export const MINIGAMES = [
     name: "Minigioco 1",
     icon: "assets/ui/minigame_1.png",
     sceneKey: "Placeholder1Scene",
-    scoreToPoints: (score) => Math.floor(score / 10)
+    scoreToPoints: (score) => Math.floor(score / 10),
+    resultRows: (stats) => [["MONETE", "12"], ["ARRIVATO A", "-"]]
   }
 ];
 ```
+
+`resultRows` sono le due righe del resoconto nei Risultati, sotto punteggio e record.
 
 Contratto comune:
 - La scena riceve in ingresso lo stato di Ayo, per poterlo mostrare vestito.
@@ -247,6 +255,55 @@ Per aggiungere uno scenario:
 
 Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fondo dei buchi in `PIT_COLORS` di `SuperAyoWorldScene.js`. Per togliere uno scenario basta togliere la sua voce da `SCENARIOS`.
 
+**Ayo Volley** (`src/minigames/ayoVolley/`): pallavolo 3 contro 3 visto dall'alto, in stile Inazuma Eleven.
+- Si vede tutto il campo: la tua squadra è nella metà in basso, gli avversari del computer in quella in alto.
+- Giocatori piccoli: corpo disegnato nel codice e faccia di lato sopra. Guardano a destra o a sinistra, verso la palla.
+- Il campo è un piano visto dall'alto: ogni cosa ha un punto a terra (x, y) e un'altezza z. Il pallone e chi salta si disegnano più su della loro ombra.
+- La tua formazione all'inizio: Ayo avanti a destra, i compagni scelti in Personaggi avanti a sinistra e dietro (`COMPANION_SLOTS`).
+- **Rotazione:** tra un punto e l'altro i giocatori di entrambe le squadre passano al posto successivo (dietro → avanti a sinistra → avanti a destra → dietro). Batte chi in quel momento sta dietro, quindi a turno battono tutti, Ayo compreso. Un posto libero lo prende un "Ayo di prova".
+- Gli avversari sono per ora tre Ayo di prova con la maglia rossa.
+- **Battuta:** si tocca il campo avversario per mirare (compare la freccia a puntini), poi si ferma la barra della potenza. Troppo piano va in rete, troppo forte va fuori.
+- **Ricezione:** quando la palla arriva si tocca lo schermo mentre il cerchio a terra si chiude. Può essere perfetta, buona, scarsa o mancata.
+- **Quando la palla scende su un tuo giocatore il gioco si ferma** e nel riquadro in basso compaiono i pulsanti **Bagher**, **Palleggio** e **Schiaccia**. Poi si tocca il campo per direzionare:
+  - con bagher e palleggio si tocca la propria metà: la palla va lì e la prende il compagno più vicino (toccando un compagno, va a lui). Al terzo tocco la palla va mandata di là;
+  - con schiaccia si tocca un avversario o un punto del loro campo, poi si ferma la barra della potenza;
+  - il computer mira ai buchi; una schiacciata forte e lontana dai difensori fa punto più facilmente (`digChance`).
+- Si vince a 11 punti con 2 di vantaggio, al massimo 15 (`WIN_POINTS`, `MAX_POINTS` in `AyoVolleyScene.js`).
+- **Corpo e animazioni sono uguali per tutti e sono disegnati nel codice** (`art.js`):
+  - il corpo ha proporzioni umane: il giocatore è alto circa 3 teste, le gambe sono circa una volta e mezza il busto, le braccia un po' più lunghe del busto. Gli arti si assottigliano (coscia più grossa del polpaccio) e sono ombreggiati con la luce dall'alto a sinistra;
+  - le pose sono dritte (busto quasi verticale, ginocchia appena piegate in attesa);
+  - indossa maglia con maniche, pantaloncini, calzini bassi e scarpe;
+  - il punto dei piedi (`FEET`) deve restare al centro del fotogramma: specchiando lo sprite il corpo resta sotto la testa; cambiano solo la faccia (grande, sopra il corpo) e la divisa (`KITS`);
+  - le animazioni sono pose chiave (`KEYS`) con i tempi (`ANIM_DEFS`); i fotogrammi in mezzo si calcolano da soli, così i movimenti sono fluidi;
+  - le animazioni sono: attesa, corsa, bagher (preparazione, colpo, chiusura), palleggio (mani davanti alla fronte, spinta, chiusura in punta di piedi), schiacciata (carica, salto, braccio ad arco, colpo, atterraggio), battuta (lancio e colpo), tuffo, festa, delusione;
+  - il braccio davanti è su un livello sopra la faccia quando le mani sono alzate (`armOver`), così si vedono.
+
+---
+
+## Personaggi
+
+I compagni di squadra si scelgono nella sezione Personaggi e giocano con Ayo nei minigiochi di squadra (Ayo Volley). Ayo è sempre in squadra (capitano); i compagni sono al massimo 2, perché Ayo Volley è 3 contro 3 (`TEAM_SIZE` in `src/characters.js`).
+
+Catalogo in `data/characters.json` (per ora vuoto). Aggiungere un personaggio non richiede modifiche al codice:
+
+```json
+[
+  {
+    "id": "marco",
+    "name": "Marco",
+    "face": "assets/characters/marco.png",
+    "price": 200,
+    "description": "Alza come un professionista"
+  }
+]
+```
+
+- `id` resta in inglese/minuscolo e non va cambiato: finisce nel salvataggio.
+- `price` sono i punti per sbloccarlo; `null` = non ancora in vendita. `"default": true` = sbloccato fin dall'inizio.
+- `face` è un PNG trasparente disegnato **come il livello della testa di Ayo**: 50×98 con la testa nello stesso punto (il modo più comodo è un livello in più nel file Piskel di Ayo). Il gioco ne ritaglia il riquadro della testa (`HEAD_CROP` in `src/characters.js`). Un PNG più piccolo si usa intero, con il collo in basso al centro.
+- La faccia di Ayo è quella del guardaroba, con la testa scelta (balaklava, casco) e gli accessori della testa (occhiali).
+- **Modalità prova**: con `TEST_MODE.ownAllCharacters = true` in `src/config.js` tutti i personaggi risultano sbloccati. Va messa a `false` prima di regalare il gioco.
+
 ---
 
 ## Struttura delle cartelle
@@ -268,16 +325,20 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
 │   └── audio/
 ├── data/
 │   ├── items.json
+│   ├── characters.json
 │   └── quotes.json
 └── src/
     ├── main.js
     ├── config.js
     ├── save.js
+    ├── characters.js
+    ├── pixel.js            (kit per disegnare pixel art nel codice)
     ├── components/AyoSprite.js
     ├── scenes/
     └── minigames/
         ├── registry.js
-        └── ...
+        ├── superAyoWorld/
+        └── ayoVolley/
 ```
 
 ---

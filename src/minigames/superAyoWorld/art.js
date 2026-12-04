@@ -1,6 +1,6 @@
 // Sprite di Super Ayo World, disegnati nel codice alla stessa scala dei pixel di Ayo (1×).
 // Le texture si creano una volta sola e restano per tutta la sessione.
-import { makeFromRows, makeSheet } from './pixel.js';
+import { makeFromRows, makeSheet } from '../../pixel.js';
 
 const OUT = '#1b1326'; // contorno scuro comune
 
