@@ -6,7 +6,7 @@
 //   {
 //     "id": "marco",                          nome interno (finisce nel salvataggio: non cambiarlo)
 //     "name": "Marco",                        nome mostrato
-//     "face": "assets/characters/marco.png",  la faccia (vedi sotto)
+//     "face": "assets/characters/marco.png",  (facoltativo) la faccia (vedi sotto); senza, una sagoma con "?"
 //     "model": "assets/characters/marco.vrm", (facoltativo) il personaggio 3D fatto con VRoid Studio
 //     "price": 200,                           punti per sbloccarlo; null = non ancora in vendita
 //     "default": true,                        (facoltativo) sbloccato fin dall'inizio
@@ -24,7 +24,8 @@
 // La faccia è un PNG trasparente disegnato come il livello della testa di Ayo:
 // 50×98 con la testa nello stesso punto (il modo più comodo: un livello in più nel file Piskel di Ayo).
 // Il gioco ne ritaglia il riquadro della testa (HEAD_CROP). Un PNG più piccolo si usa intero,
-// con il collo in basso al centro. Il corpo e le animazioni sono uguali per tutti (vedi ayoVolley/art.js).
+// con il collo in basso al centro. Finché la faccia non c'è si vede una sagoma grigia col "?" (MISSING_FACE).
+// Il corpo e le animazioni sono uguali per tutti (vedi ayoVolley/art.js).
 import { BODY_PARTS, TEST_MODE, bodyTextureKey } from './config.js';
 import { itemTextureKey, wornItems } from './catalog.js';
 import { getTextureBounds, hasArt } from './textures.js';
@@ -60,9 +61,10 @@ export function initCharacters(list) {
     return;
   }
   for (const c of list) {
-    const valid = c && typeof c.id === 'string' && c.id !== AYO_ID && typeof c.name === 'string' && typeof c.face === 'string';
+    const valid = c && typeof c.id === 'string' && c.id !== AYO_ID && typeof c.name === 'string'
+      && (c.face == null || typeof c.face === 'string');
     if (!valid) {
-      console.warn('Personaggio ignorato, mancano id, name o face:', c);
+      console.warn('Personaggio ignorato, mancano id o name:', c);
       continue;
     }
     if (byId.has(c.id)) {
@@ -90,9 +92,38 @@ export function faceTexture(scene, who, equipped = null) {
   if (who === AYO_ID && equipped) return ayoFace(scene, equipped);
   if (who === AYO_ID || who == null) return composeFace(scene, PLAIN_AYO_FACE, [bodyTextureKey('head')]);
   const c = getCharacter(who);
-  const source = c ? faceSourceKey(c.id) : null;
-  if (!source || !scene.textures.exists(source)) return composeFace(scene, PLAIN_AYO_FACE, [bodyTextureKey('head')]);
+  if (!c) return composeFace(scene, PLAIN_AYO_FACE, [bodyTextureKey('head')]);
+  const source = faceSourceKey(c.id);
+  if (!scene.textures.exists(source)) return missingFace(scene);
   return composeFace(scene, `face:${c.id}`, [source]);
+}
+
+// Faccia non ancora disegnata: una testa grigia in pixel art con il "?" (come gli oggetti "in arrivo").
+export const MISSING_FACE = 'face:missing';
+const QUESTION = ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..'];
+function missingFace(scene) {
+  if (scene.textures.exists(MISSING_FACE)) return MISSING_FACE;
+  const { w, h } = HEAD_CROP;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const cx = FACE_NECK.x;
+  const inHead = (x, y, grow = 0) => ((x + 0.5 - cx) / (8.5 + grow)) ** 2 + ((y + 0.5 - 13) / (11 + grow)) ** 2 <= 1;
+  const inNeck = (x, y, grow = 0) => Math.abs(x + 0.5 - cx) <= 3.5 + grow && y >= 20 && y < h - 1 + grow;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const body = inHead(x, y) || inNeck(x, y);
+      const edge = !body && (inHead(x, y, 1) || inNeck(x, y, 1));
+      if (!body && !edge) continue;
+      ctx.fillStyle = edge ? '#1a1c2c' : y > 13 && inHead(x, y) ? '#566c86' : '#6f87a0';
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  ctx.fillStyle = '#f4f4f4';
+  QUESTION.forEach((row, y) => [...row].forEach((ch, x) => ch === '#' && ctx.fillRect(Math.round(cx - 2.5) + x, 8 + y, 1, 1)));
+  scene.textures.addCanvas(MISSING_FACE, canvas);
+  return MISSING_FACE;
 }
 
 function ayoFace(scene, equipped) {

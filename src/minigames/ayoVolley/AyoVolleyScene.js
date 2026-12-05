@@ -33,7 +33,7 @@ import { PixelButton } from '../../ui/Button.js';
 import { getSafeArea } from '../../ui/safeArea.js';
 import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
-import { createVolleyTextures, kitFor } from './art.js';
+import { KITS, createVolleyTextures, kitFor } from './art.js';
 import { Player3D } from './Player3D.js';
 import { createVRM, isThreeLoaded, loadThree, modelProgress, preloadModel } from './three.js';
 import { createProgressBar } from '../../ui/progressBar.js';
@@ -326,6 +326,11 @@ export class AyoVolleyScene extends Phaser.Scene {
         style: (i + (teamId === 'away' ? 1 : 0)) % 3,
       });
       p.slot = slot;
+      // il nome del personaggio sotto i piedi, del colore della squadra
+      p.nameTag = pixelText(this, 0, 0, name, { size: TEXT_SIZE.small, color: KITS[kitFor(teamId, this.setup.mode)].ring })
+        .setOrigin(0.5, 0)
+        .setDepth(2);
+      p.nameTag.setShadow(1, 1, COLORS.ink, 0, false, true);
       p.stats = characterStats(id, 'volley');
       // ognuno salta a modo suo: chi schiaccia più forte salta più in alto
       p.jumpH = SPIKE_JUMP * (0.8 + 0.4 * p.stats.attack) * rand(0.95, 1.05);
@@ -2005,6 +2010,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     }
     this.drawRing(real);
     this.updateMeter();
+    this.placeNameTags();
     const S = this.L.S;
     const bob = Math.round(Math.sin(time / 140) * 3);
     for (const m of this.markers) {
@@ -2017,6 +2023,20 @@ export class AyoVolleyScene extends Phaser.Scene {
       this.ballGlow.setPosition(at.x, at.y);
     }
     this.view.render();
+  }
+
+  // I nomi sotto i piedi dei giocatori (sotto il cerchio della squadra), sempre dentro lo schermo.
+  placeNameTags() {
+    const U = this.U;
+    const S = this.L.S;
+    for (const p of this.players) {
+      const t = p.nameTag;
+      if (!t) continue;
+      t.setVisible(p.group.visible);
+      const at = this.view.toScreen(p.x, p.y + 15 * S, 0);
+      const half = t.width / 2 + 2;
+      t.setPosition(Math.round(Phaser.Math.Clamp(at.x, half, U.W - half)), Math.round(Math.min(at.y + 2, U.panelTop - t.height - 2)));
+    }
   }
 
   // Cerchio della ricezione a terra: si chiude nel momento giusto.

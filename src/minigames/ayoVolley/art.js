@@ -35,6 +35,7 @@ export const KITS = {
     shorts: mat('#1f2f5a', '#141f3e', '#34497e'),
     shortsFar: mat('#18264a', '#0f1830', '#263a66'),
     trim: '#ffd23f',
+    ring: '#4ec8ff', // cerchio sotto i piedi e nome
   },
   away: {
     jersey: mat('#e04a3a', '#a8352a', '#ff7a5a'),
@@ -42,6 +43,7 @@ export const KITS = {
     shorts: mat('#2a2a38', '#18181f', '#44445c'),
     shortsFar: mat('#202030', '#121218', '#363648'),
     trim: '#ffffff',
+    ring: '#ff5a4a',
   },
   // spiaggia: canottiera senza maniche, pantaloncini colorati e piedi scalzi
   homeBeach: {
@@ -50,6 +52,7 @@ export const KITS = {
     shorts: mat('#ffd23f', '#d8a420', '#fff08a'),
     shortsFar: mat('#e8bc30', '#b88a18', '#f8de6a'),
     trim: '#ffffff',
+    ring: '#2a8fff',
     sleeveless: true,
     barefoot: true,
   },
@@ -59,6 +62,7 @@ export const KITS = {
     shorts: mat('#f4f4f4', '#c8ccd8', '#ffffff'),
     shortsFar: mat('#d8dce6', '#aab2c0', '#eceff4'),
     trim: '#ffd23f',
+    ring: '#ff3a6a',
     sleeveless: true,
     barefoot: true,
   },

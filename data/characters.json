@@ -1,1 +1,102 @@
-[]
+[
+  {
+    "id": "capo_plaza",
+    "name": "Capo Plaza",
+    "model": "assets/characters/Capo Plaza.vrm",
+    "price": 400,
+    "description": "Batte forte e non sbaglia un tempo",
+    "stats": {
+      "volley": { "attack": 78, "set": 62, "receive": 66, "serve": 84 }
+    }
+  },
+  {
+    "id": "baby_gang",
+    "name": "Baby Gang",
+    "model": "assets/characters/Baby Gang.vrm",
+    "price": 400,
+    "description": "Schiaccia senza pensarci due volte",
+    "stats": {
+      "volley": { "attack": 86, "set": 56, "receive": 62, "serve": 72 }
+    }
+  },
+  {
+    "id": "yamal",
+    "name": "Yamal",
+    "model": "assets/characters/Yamal.vrm",
+    "price": 600,
+    "description": "Il più giovane in campo, ma che talento",
+    "stats": {
+      "volley": { "attack": 82, "set": 76, "receive": 72, "serve": 70 }
+    }
+  },
+  {
+    "id": "olise",
+    "name": "Olise",
+    "model": "assets/characters/Olise.vrm",
+    "price": 500,
+    "description": "Tocco morbido: alza come un regista",
+    "stats": {
+      "volley": { "attack": 70, "set": 86, "receive": 72, "serve": 68 }
+    }
+  },
+  {
+    "id": "morad",
+    "name": "Morad",
+    "model": "assets/characters/Morad.vrm",
+    "price": 400,
+    "description": "Grinta da vendere, non molla una palla",
+    "stats": {
+      "volley": { "attack": 74, "set": 62, "receive": 82, "serve": 68 }
+    }
+  },
+  {
+    "id": "lello",
+    "name": "Lello",
+    "model": "assets/characters/Lello.vrm",
+    "price": 250,
+    "description": "Sempre pronto a tuffarsi",
+    "stats": {
+      "volley": { "attack": 64, "set": 70, "receive": 84, "serve": 66 }
+    }
+  },
+  {
+    "id": "elisa",
+    "name": "Elisa True Crime",
+    "model": "assets/characters/Elisa True Crime.vrm",
+    "price": 300,
+    "description": "Indaga su ogni pallone e lo trova sempre",
+    "stats": {
+      "volley": { "attack": 60, "set": 78, "receive": 80, "serve": 70 }
+    }
+  },
+  {
+    "id": "nucchio",
+    "name": "Nucchio",
+    "model": "assets/characters/Nucchio.vrm",
+    "price": 250,
+    "description": "Il jolly della squadra: sa fare un po' di tutto",
+    "stats": {
+      "volley": { "attack": 72, "set": 72, "receive": 72, "serve": 74 }
+    }
+  },
+  {
+    "id": "alessia_lanza",
+    "name": "Alessia Lanza",
+    "model": "assets/characters/Alessia Lanza.vrm",
+    "price": 350,
+    "description": "Sempre sorridente, anche dopo un punto perso",
+    "stats": {
+      "volley": { "attack": 66, "set": 80, "receive": 74, "serve": 72 }
+    }
+  },
+  {
+    "id": "sydney_sweeney",
+    "name": "Sydney Sweeney",
+    "model": "assets/characters/Sydney Sweeney.vrm",
+    "price": 450,
+    "description": "Da Hollywood al campo di pallavolo",
+    "stats": {
+      "volley": { "attack": 70, "set": 72, "receive": 76, "serve": 80 }
+    }
+  }
+]

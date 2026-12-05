@@ -100,6 +100,7 @@ function sanitize(data) {
 }
 
 // Squadre di Ayo Volley valide: personaggi sbloccati, ognuno al massimo una volta (gli "Ayo di prova" si ripetono).
+// Ayo gioca sempre nella tua squadra: se manca, prende il primo posto libero (o il primo posto).
 function cleanVolley(raw, characters) {
   const base = defaultVolley();
   if (!raw || typeof raw !== 'object') return base;
@@ -111,11 +112,13 @@ function cleanVolley(raw, characters) {
     used.add(id);
     return id;
   });
-  return {
-    home: team(raw.home, base.home),
-    away: team(raw.away, base.away),
-    mode: VOLLEY_MODES.includes(raw.mode) ? raw.mode : base.mode,
-  };
+  const home = team(raw.home, base.home);
+  const away = team(raw.away, base.away).map((id) => (id === AYO_ID ? null : id));
+  if (!home.includes(AYO_ID)) {
+    const free = home.indexOf(null);
+    home[free >= 0 ? free : 0] = AYO_ID;
+  }
+  return { home, away, mode: VOLLEY_MODES.includes(raw.mode) ? raw.mode : base.mode };
 }
 
 function ownsCharacterIn(list, id) {

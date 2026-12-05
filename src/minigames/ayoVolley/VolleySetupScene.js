@@ -12,6 +12,7 @@ import { iconKey } from '../../ui/icons.js';
 import { getSafeArea } from '../../ui/safeArea.js';
 import { createProgressBar } from '../../ui/progressBar.js';
 import { pixelText } from '../../ui/text.js';
+import { showToast } from '../../ui/toast.js';
 import { evenDown, hex } from '../../utils.js';
 import { MINIGAME_ID, loadVolleyModels } from './AyoVolleyScene.js';
 import { loadThree } from './three.js';
@@ -151,7 +152,8 @@ export class VolleySetupScene extends Phaser.Scene {
         const card = new PixelButton(this, Math.round(L.left + w / 2 + i * (w + GAP)), y, {
           width: w,
           height: CARD_H,
-          onClick: () => this.openPicker(team.id, i),
+          // Ayo gioca sempre nella tua squadra: il suo posto non si cambia (lo si sposta scegliendolo in un altro posto)
+          onClick: () => (id === AYO_ID ? this.ayoStays() : this.openPicker(team.id, i)),
         });
         this.fillCard(card, id, w);
         this.cards.push(card);
@@ -197,7 +199,8 @@ export class VolleySetupScene extends Phaser.Scene {
     layer.add(this.add.rectangle(0, 0, L.W, L.H, hex(COLORS.ink), 0.92).setOrigin(0).setInteractive());
     const title = teamId === 'home' ? 'Chi gioca con te?' : 'Chi gioca contro?';
     layer.add(pixelText(this, L.W / 2, L.safe.top + 24, title).setOrigin(0.5, 0));
-    const ids = [AYO_ID, ...getCharacters().map((c) => c.id).filter((id) => canPlayCharacter(id)), null];
+    // Ayo solo nella tua squadra (scegliendolo in un altro posto, si sposta lì)
+    const ids = [...(teamId === 'home' ? [AYO_ID] : []), ...getCharacters().map((c) => c.id).filter((id) => canPlayCharacter(id)), null];
     const top = L.safe.top + 60;
     const bottom = L.H - L.safe.bottom - 80;
     const scroll = new ScrollArea(this, L.left, top, L.right - L.left, bottom - top);
@@ -236,6 +239,11 @@ export class VolleySetupScene extends Phaser.Scene {
     });
     layer.add(cancel);
     this.pickerScroll = scroll;
+  }
+
+  ayoStays() {
+    playSfx('bump');
+    showToast(this, 'Ayo gioca sempre nella tua squadra!', this.L.W / 2, this.L.playY - 44);
   }
 
   // Dove è già in campo un personaggio (null se da nessuna parte).

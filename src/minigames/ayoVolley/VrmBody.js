@@ -19,6 +19,9 @@ const FIST_CURL = [1.35, 1.5, 1.0]; // pugno chiuso
 const FIST_THUMB = 0.7;
 const HEAD_YAW = 0.9; // quanto può girare la testa verso la palla (radianti)
 const HEAD_PITCH = 0.45;
+// ossa della maglia e delle gambe (per capire quali pezzi dei vestiti sono la maglia: paintShirt)
+const SHIRT_BONES = /^(spine|chest|upperChest|neck|(left|right)(Shoulder|UpperArm|LowerArm|Hand))$/;
+const LEG_BONES = /(UpperLeg|LowerLeg|Foot|Toes)$/;
 
 export class VrmBody {
   // vrm: il modello (da createVRM); colors: { jersey, shorts } della squadra; standHip: altezza dell'anca
@@ -98,25 +101,166 @@ export class VrmBody {
     return this.v0 ? out.set(p.z, p.y, -p.x) : out.set(-p.z, p.y, p.x);
   }
 
-  // Colori della squadra sui vestiti: i materiali di VRoid hanno nel nome Tops (maglia) e Bottoms
-  // (pantaloncini). Il colore si moltiplica per quello del vestito, quindi in VRoid vanno fatti bianchi.
+  // Colori della squadra sui vestiti.
+  // - VRoid: i materiali hanno nel nome Tops (maglia) e Bottoms (pantaloncini). Il colore si moltiplica
+  //   per quello del vestito, quindi in VRoid vanno fatti bianchi.
+  // - VIVERSE (e altri): un solo materiale "clothing" con un'unica immagine per maglia, pantaloni e scarpe.
+  //   Lì si ridipinge solo la maglia, di qualunque colore fosse (paintShirt).
   tintKit(colors) {
     const THREE = this.THREE;
     const shade = (hex) => new THREE.Color(hex).multiplyScalar(0.7);
+    const meshes = [];
     this.vrm.scene.traverse((o) => {
-      if (!o.isMesh) return;
+      if (o.isMesh) meshes.push(o);
+    });
+    for (const o of meshes) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) {
         const name = m.name ?? '';
-        // VRoid: Tops / Bottoms. VIVERSE (e altri): un solo materiale "clothing" per tutti i vestiti,
-        // che prende il colore della maglia (le parti nere, come i pantaloni, restano nere)
         // (in VRoid anche i pantaloncini hanno CLOTH nel nome: Bottoms va controllato prima)
-        const color = /bottoms/i.test(name) ? colors.shorts : /tops|onepiece|cloth/i.test(name) ? colors.jersey : null;
-        if (!color) continue;
-        m.color?.set(color);
-        if (m.shadeColorFactor) m.shadeColorFactor.copy(shade(color));
+        if (/bottoms/i.test(name)) this.multiply(m, colors.shorts, shade);
+        else if (/tops|onepiece/i.test(name)) this.multiply(m, colors.jersey, shade);
+        else if (/cloth/i.test(name) && !this.paintShirt(o, m, colors.jersey)) this.multiply(m, colors.jersey, shade);
       }
+    }
+  }
+
+  multiply(m, color, shade) {
+    m.color?.set(color);
+    if (m.shadeColorFactor) m.shadeColorFactor.copy(shade(color));
+  }
+
+  // Ridipinge col colore della squadra la maglia dentro l'immagine dei vestiti, lasciando com'erano
+  // pantaloni e scarpe. Quali pezzi sono la maglia si capisce dalle ossa a cui sono attaccati: ogni pezzo
+  // di stoffa (i triangoli collegati tra loro) è "sopra" se pesa più su busto e braccia che sulle gambe.
+  // Il colore nuovo tiene pieghe e ombre del vecchio (la luminosità rispetto a quella media della maglia),
+  // così una maglia nera e una bianca diventano tutte e due del colore della squadra.
+  // false se non si riesce (niente immagine, niente ossa): allora si moltiplica il colore come in VRoid.
+  paintShirt(mesh, m, color) {
+    const THREE = this.THREE;
+    const g = mesh.geometry;
+    const image = m.map?.image;
+    const { skinIndex, skinWeight, uv, position } = g.attributes;
+    if (!mesh.isSkinnedMesh || !image?.width || !skinIndex || !skinWeight || !uv || !g.index) return false;
+    const h = this.vrm.humanoid;
+    const boneNames = new Map();
+    for (const name of Object.keys(h.humanBones)) {
+      const node = h.getRawBoneNode(name);
+      if (node) boneNames.set(node, name);
+    }
+    const kind = mesh.skeleton.bones.map((b) => {
+      const name = boneNames.get(b) ?? '';
+      if (SHIRT_BONES.test(name)) return 1;
+      if (LEG_BONES.test(name)) return -1;
+      return 0;
     });
+    // pezzi di stoffa: vertici uniti dai triangoli e dalle cuciture (stessa posizione, coordinate diverse)
+    const n = skinIndex.count;
+    const parent = new Int32Array(n);
+    for (let v = 0; v < n; v++) parent[v] = v;
+    const find = (a) => {
+      while (parent[a] !== a) a = parent[a] = parent[parent[a]];
+      return a;
+    };
+    const join = (a, b) => {
+      a = find(a);
+      b = find(b);
+      if (a !== b) parent[a] = b;
+    };
+    const seen = new Map();
+    for (let v = 0; v < n; v++) {
+      const key = `${Math.round(position.getX(v) * 1e4)},${Math.round(position.getY(v) * 1e4)},${Math.round(position.getZ(v) * 1e4)}`;
+      if (seen.has(key)) join(v, seen.get(key));
+      else seen.set(key, v);
+    }
+    const idx = g.index.array;
+    for (let i = 0; i < idx.length; i += 3) {
+      join(idx[i], idx[i + 1]);
+      join(idx[i], idx[i + 2]);
+    }
+    const score = new Map();
+    for (let v = 0; v < n; v++) {
+      let s = 0;
+      for (let k = 0; k < 4; k++) s += kind[skinIndex.getComponent(v, k)] * skinWeight.getComponent(v, k);
+      const r = find(v);
+      score.set(r, (score.get(r) ?? 0) + s);
+    }
+    // la maschera della maglia, disegnando i suoi triangoli nell'immagine (con un bordino, per non
+    // lasciare righe del colore vecchio sulle cuciture)
+    const W = image.width;
+    const H = image.height;
+    const mask = document.createElement('canvas');
+    mask.width = W;
+    mask.height = H;
+    const mx = mask.getContext('2d');
+    mx.fillStyle = mx.strokeStyle = '#fff';
+    mx.lineWidth = 2;
+    mx.lineJoin = 'round';
+    mx.beginPath();
+    let any = false;
+    for (let i = 0; i < idx.length; i += 3) {
+      if (!(score.get(find(idx[i])) > 0)) continue;
+      any = true;
+      for (let k = 0; k < 3; k++) {
+        const v = idx[i + k];
+        // le immagini dei glTF non sono capovolte (flipY false): v = 0 è la riga in alto
+        const px = uv.getX(v) * W;
+        const py = (m.map.flipY ? 1 - uv.getY(v) : uv.getY(v)) * H;
+        if (k) mx.lineTo(px, py);
+        else mx.moveTo(px, py);
+      }
+      mx.closePath();
+    }
+    if (!any) return false;
+    mx.fill();
+    mx.stroke();
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const cx = canvas.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(image, 0, 0);
+    const pixels = cx.getImageData(0, 0, W, H);
+    const px = pixels.data;
+    const inside = mx.getImageData(0, 0, W, H).data;
+    // luminosità media della maglia (in una scala che va da 0 a 255)
+    let sum = 0;
+    let count = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (inside[i + 3] < 128) continue;
+      sum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      count++;
+    }
+    const mean = sum / Math.max(1, count);
+    const team = new THREE.Color(color);
+    const r = team.r * 255;
+    const gr = team.g * 255;
+    const b = team.b * 255;
+    const soft = 40; // smorza le differenze nei colori molto scuri (dove sarebbero solo disturbo)
+    for (let i = 0; i < px.length; i += 4) {
+      const a = inside[i + 3] / 255;
+      if (a <= 0) continue;
+      const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      const s = Math.min(1.35, Math.max(0.45, (lum + soft) / (mean + soft)));
+      px[i] += (Math.min(255, r * s) - px[i]) * a;
+      px[i + 1] += (Math.min(255, gr * s) - px[i + 1]) * a;
+      px[i + 2] += (Math.min(255, b * s) - px[i + 2]) * a;
+    }
+    cx.putImageData(pixels, 0, 0);
+    const old = m.map;
+    const map = new THREE.CanvasTexture(canvas);
+    for (const key of ['flipY', 'colorSpace', 'wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'channel']) {
+      if (key in old) map[key] = old[key];
+    }
+    map.needsUpdate = true;
+    // l'immagine può servire anche ad altro (VIVERSE la usa anche come luce propria, emissiveMap):
+    // va cambiata dappertutto, se no il colore vecchio torna fuori
+    for (const key of Object.keys(m)) {
+      if (m[key] === old) m[key] = map;
+    }
+    m.color?.set(0xffffff);
+    m.needsUpdate = true;
+    old.dispose();
+    return true;
   }
 
   // Mani un po' chiuse (a riposo le dita di VRoid sono dritte e aperte). grip: 0 = rilassate,

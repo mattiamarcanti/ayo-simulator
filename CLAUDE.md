@@ -44,9 +44,9 @@ Nel `<head>` di `index.html`:
 <link rel="manifest" href="./manifest.json">
 ```
 
-`manifest.json`: `name` "Ayo Simulator", `short_name` "Ayo", `start_url` "./", `scope` "./", `display` "standalone", `orientation` "portrait", colori di sfondo e tema coerenti, icone 192 e 512 px.
+`manifest.json`: `name` "Ayo Simulator", `short_name` "Ayo Simulator" (è il nome sotto l'icona sulla Home: iOS lo prende dal manifest), `start_url` "./", `scope` "./", `display` "standalone", `orientation` "portrait", colori di sfondo e tema coerenti, icone 192 e 512 px.
 
-Icone: ricavate dalla testa di Ayo (`testa.png`) ingrandita con nearest neighbor su sfondo pieno. Servono `apple-touch-icon.png` 180×180, `icon-192.png`, `icon-512.png`. iOS non supporta la trasparenza nelle icone: usare uno sfondo colorato.
+Icone: disegnate dall'autore (la testa di Ayo di profilo su sfondo azzurro), da sostituire così come sono. Servono `apple-touch-icon.png` 180×180, `icon-192.png`, `icon-512.png`. iOS non supporta la trasparenza nelle icone: usare uno sfondo colorato.
 
 Service worker (`sw.js`, registrato da `src/pwa.js`):
 - Precache di tutti i file del gioco (HTML, JS, Phaser, asset, JSON, font). In `CORE` ci sono solo i file di base: gli altri si trovano da soli seguendo gli `import` dei moduli in `src/` e i percorsi scritti come stringhe nel codice e nei JSON (es. `image` e `parts` di `data/items.json`). Aggiungere un modulo o un oggetto non richiede di toccare `sw.js`; un percorso costruito a pezzi (es. `` `assets/${nome}.png` ``) invece non viene trovato, e va aggiunto a `CORE`.
@@ -258,7 +258,7 @@ Per aggiungere uno scenario:
 Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fondo dei buchi in `PIT_COLORS` di `SuperAyoWorldScene.js`. Per togliere uno scenario basta togliere la sua voce da `SCENARIOS`.
 
 **Ayo Volley** (`src/minigames/ayoVolley/`): pallavolo 3 contro 3 **in 3D** (three.js), ispirato a Inazuma Eleven.
-- **Schermata iniziale** (`VolleySetupScene.js`): si sceglie il campo, **Indoor** (palazzetto) o **Beach** (sabbia, mare, divise da spiaggia e piedi scalzi), e si formano le due squadre, la tua e gli avversari, tra i personaggi sbloccati. Ogni card mostra le statistiche di pallavolo, e per ogni squadra c'è la media. Toccando un posto si sceglie chi ci gioca (Ayo, un personaggio sbloccato o un "Ayo di prova"); se il personaggio era già in un altro posto, i due si scambiano. Le scelte si salvano e si ripropongono la volta dopo.
+- **Schermata iniziale** (`VolleySetupScene.js`): si sceglie il campo, **Indoor** (palazzetto) o **Beach** (sabbia, mare, divise da spiaggia e piedi scalzi), e si formano le due squadre, la tua e gli avversari, tra i personaggi sbloccati. Ogni card mostra le statistiche di pallavolo, e per ogni squadra c'è la media. Toccando un posto si sceglie chi ci gioca (Ayo, un personaggio sbloccato o un "Ayo di prova"); se il personaggio era già in un altro posto, i due si scambiano. **Ayo gioca sempre nella tua squadra**: il suo posto non si cambia (toccandolo compare "Ayo gioca sempre nella tua squadra!"), non compare nell'elenco degli avversari, e lo si sposta in un altro posto della tua squadra scegliendolo lì. Anche il salvataggio lo garantisce (`cleanVolley` in `src/save.js`: se manca, prende il primo posto libero). Le scelte si salvano e si ripropongono la volta dopo.
 - Si vede tutto il campo: la telecamera sta dietro alla tua metà campo e guarda verso gli avversari del computer, di là dalla rete.
 - **Come è fatto il 3D:**
   - `View3D.js`: pavimento (lo stesso disegno del campo di `createCourt`, steso a terra), rete, pallone, luci, cartelloni o mare, telecamera. three.js disegna su una tela fuori dallo schermo, copiata ogni fotogramma in un'immagine di Phaser tra il punteggio e il pannello. Sopra Phaser disegna scritte, indicatori, frecce e cerchio della ricezione.
@@ -275,8 +275,9 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
   - `loadVolleyModels` (in `AyoVolleyScene.js`) prepara una copia del modello per ogni giocatore; la schermata iniziale la chiama prima di partire, la partita la rifà da sola se manca (es. dopo aver girato il telefono). Intanto si vede una barra di caricamento (`createProgressBar` in `src/ui/progressBar.js`; il pulsante "Gioca!" sparisce): `loadVolleyModels(setup, onProgress)` conta three.js, i byte scaricati dei file `.vrm` (`modelProgress` in `three.js`) e i personaggi preparati.
   - `VrmBody.js` muove il modello con le stesse animazioni: ogni osso (coscia, stinco, piede, schiena) viene girato per puntare come il pezzo corrispondente dello scheletro del gioco, quindi funziona con personaggi di qualunque altezza. Il petto gira con le spalle (`twist`). Le braccia usano la cinematica inversa (`solveArm`): il polso del modello va esattamente dove il gioco fa toccare il pallone, il gomito si piega come quello del gioco. Il bacino si abbassa in modo che il piede più basso tocchi terra (in aria e nel tuffo sta dove dice lo scheletro).
   - Inoltre: testa e occhi seguono la palla (`HEAD_YAW`, `HEAD_PITCH`), dita un po' chiuse, occhi che sbattono, faccia `happy` durante la festa e `sad` dopo il punto perso; capelli e vestiti si muovono da soli (spring bones del modello).
-  - Divisa: i materiali con `Tops` nel nome prendono il colore della maglia della squadra, quelli con `Bottoms` quello dei pantaloncini. Il colore si moltiplica, quindi in VRoid maglia e pantaloncini vanno fatti bianchi. I modelli di VIVERSE Avatar Creator hanno un solo materiale per tutti i vestiti (`clothing`): prende tutto il colore della maglia (le parti nere restano nere).
-  - `assets/ayo/ayo.vrm` attuale: fatto con **VIVERSE Avatar Creator** (VRM 0.0). Nei metadati del file la licenza è `Redistribution_Prohibited`, uso commerciale non consentito, uso solo dell'autore: l'autore del gioco ha scelto di metterlo comunque nel gioco pubblico.
+  - **Squadra e nome sotto i piedi:** ogni giocatore ha a terra un anello del colore della squadra con il bordo scuro (`teamRing` in `View3D.js`, colore `ring` in `KITS` di `art.js`: azzurro la tua squadra, rosso gli avversari) e, subito sotto, il nome del personaggio dello stesso colore (`nameTag`, posizionato da `placeNameTags` in `AyoVolleyScene.js`). Servono perché molti modelli hanno vestiti neri, che il colore della divisa non cambia.
+  - Divisa: i materiali con `Tops` nel nome prendono il colore della maglia della squadra, quelli con `Bottoms` quello dei pantaloncini. Il colore si moltiplica, quindi in VRoid maglia e pantaloncini vanno fatti bianchi. I modelli di VIVERSE Avatar Creator hanno un solo materiale per tutti i vestiti (`clothing`), con un'unica immagine per maglia, pantaloni e scarpe: lì `paintShirt` (in `VrmBody.js`) ridipinge solo la maglia col colore della squadra, qualunque colore avesse (anche nera), tenendo pieghe e ombre. Quali pezzi sono la maglia lo capisce dalle ossa a cui sono attaccati: ogni pezzo di stoffa è "sopra" se pesa più su busto e braccia (`SHIRT_BONES`) che sulle gambe (`LEG_BONES`). Pantaloni e scarpe restano come nel modello. L'immagine nuova sostituisce anche la `emissiveMap`, che in VIVERSE è la stessa immagine.
+  - `assets/ayo/ayo.vrm` e i modelli in `assets/characters/`: fatti con **VIVERSE Avatar Creator** (VRM 0.0). Nei metadati dei file la licenza è `Redistribution_Prohibited`, uso commerciale non consentito, uso solo dell'autore: l'autore del gioco ha scelto di metterli comunque nel gioco pubblico. Il service worker li salva tutti per l'offline (circa 60 MB in tutto).
   - VRM 1.0 guarda verso +Z, VRM 0.0 verso -Z: `VrmBody` gestisce tutti e due.
 - Nella sezione Personaggi il giocatore si vede ancora in 2D (`VolleyPlayer.js`, con i fotogrammi disegnati da `art.js`).
 - **Formazione:** un alzatore avanti e due attaccanti dietro, larghi (`SPOTS`, `FRONT_ROW` in `AyoVolleyScene.js`): posto 0 dietro a destra (batte), posto 1 avanti un po' a destra del centro (alzatore), posto 2 dietro a sinistra. All'inizio il primo giocatore scelto va dietro a sinistra, il secondo avanti, il terzo dietro a destra (`LINEUP_SLOTS`). Chi schiaccia viene avanti al momento dell'alzata, ma sempre ad almeno `SPREAD` (0,3 larghezze del campo) dall'alzatore, così non stanno mai appiccicati.
@@ -318,7 +319,9 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
 
 La sezione Personaggi è un catalogo, come un negozio: per ogni personaggio si vedono nome, descrizione, statistiche (divise per minigioco) e prezzo, e lo si sblocca con i punti. Ayo c'è sempre ed è già sbloccato. Le squadre non si scelgono qui ma nei minigiochi (in Ayo Volley, nella schermata iniziale).
 
-Catalogo in `data/characters.json` (per ora vuoto). Aggiungere un personaggio non richiede modifiche al codice:
+Catalogo in `data/characters.json`. Ci sono Capo Plaza (`capo_plaza`), Baby Gang (`baby_gang`), Yamal (`yamal`), Olise (`olise`), Morad (`morad`), Lello (`lello`), Elisa True Crime (`elisa`), Nucchio (`nucchio`), Alessia Lanza (`alessia_lanza`) e Sydney Sweeney (`sydney_sweeney`), ognuno col suo modello 3D in `assets/characters/` (file `.vrm` di VIVERSE Avatar Creator, col nome dell'esportazione). **Statistiche e prezzi sono provvisori**, inventati: li deciderà l'autore. Le facce PNG non ci sono ancora.
+
+Aggiungere un personaggio non richiede modifiche al codice:
 
 ```json
 [
@@ -339,7 +342,7 @@ Catalogo in `data/characters.json` (per ora vuoto). Aggiungere un personaggio no
 - `price` sono i punti per sbloccarlo; `null` = non ancora in vendita. `"default": true` = sbloccato fin dall'inizio.
 - `stats` (facoltativo, da 0 a 100) è diviso per minigioco. Per Ayo Volley (`volley`): `attack` (forza della schiacciata), `set` (qualità del palleggio), `receive` (ricezione), `serve` (battuta). Quelle che mancano valgono 70 (`DEFAULT_STAT`).
 - I gruppi di statistiche e i loro nomi sono in `STAT_GROUPS` di `src/characters.js`, dove ci sono anche le statistiche di Ayo. Per un minigioco nuovo basta aggiungere un gruppo lì e i valori nel catalogo: la sezione Personaggi lo mostra da sola.
-- `face` è un PNG trasparente disegnato **come il livello della testa di Ayo**: 50×98 con la testa nello stesso punto (il modo più comodo è un livello in più nel file Piskel di Ayo). Il gioco ne ritaglia il riquadro della testa (`HEAD_CROP` in `src/characters.js`). Un PNG più piccolo si usa intero, con il collo in basso al centro.
+- `face` (facoltativo finché non è pronta: intanto si vede una sagoma grigia col "?", `MISSING_FACE` in `src/characters.js`) è un PNG trasparente disegnato **come il livello della testa di Ayo**: 50×98 con la testa nello stesso punto (il modo più comodo è un livello in più nel file Piskel di Ayo). Il gioco ne ritaglia il riquadro della testa (`HEAD_CROP` in `src/characters.js`). Un PNG più piccolo si usa intero, con il collo in basso al centro.
 - La faccia di Ayo è quella del guardaroba, con la testa scelta (balaklava, casco) e gli accessori della testa (occhiali).
 - **Modalità prova**: con `TEST_MODE.ownAllCharacters = true` in `src/config.js` tutti i personaggi risultano sbloccati. Va messa a `false` prima di regalare il gioco.
 
@@ -360,6 +363,7 @@ Catalogo in `data/characters.json` (per ora vuoto). Aggiungere un personaggio no
 ├── assets/
 │   ├── ayo/body/
 │   ├── ayo/items/
+│   ├── characters/        (modelli 3D .vrm e facce dei personaggi)
 │   ├── ui/
 │   ├── fonts/
 │   └── audio/

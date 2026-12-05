@@ -383,6 +383,8 @@ export class Player3D {
     this.watch = null; // la palla da seguire con lo sguardo ({ x, y, z })
     this.shadow = view.blob(10);
     const k = KITS[kit];
+    // cerchio del colore della squadra sotto i piedi
+    this.teamRing = view.teamRing(13, k.ring);
     if (vrm) {
       // personaggio fatto con VRoid Studio
       this.body = new VrmBody(vrm, { colors: { jersey: k.jersey.base, shorts: k.shorts.base }, standHip: poseJoints('STAND').hip.y });
@@ -770,6 +772,8 @@ export class Player3D {
     const k = Math.max(0.5, 1 - this.z / (80 * this.S));
     this.view.toWorld(this.x, this.y, 0, this.shadow.position).setY(0.3);
     this.shadow.scale.set(k, 1, k);
+    this.view.toWorld(this.x, this.y, 0, this.teamRing.position).setY(0.35);
+    this.teamRing.scale.set(k, 1, k);
     if (this.body) {
       // la testa segue la palla, quindi la posa si rifà a ogni fotogramma
       this.body.pose(J, this.ballLocal());
@@ -796,12 +800,14 @@ export class Player3D {
   setVisible(visible) {
     this.group.visible = visible;
     this.shadow.visible = visible;
+    this.teamRing.visible = visible;
     return this;
   }
 
   destroy() {
     this.view.world.remove(this.group);
     this.view.world.remove(this.shadow);
+    this.view.world.remove(this.teamRing);
     this.head?.material.dispose();
     this.jerseyMat?.dispose();
     this.jerseyMap?.dispose();

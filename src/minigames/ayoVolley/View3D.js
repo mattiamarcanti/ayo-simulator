@@ -207,6 +207,23 @@ export class View3D {
     return mesh;
   }
 
+  // Cerchio della squadra a terra, sotto i piedi: anello del colore della squadra con un bordo scuro,
+  // così le squadre si distinguono anche quando i personaggi hanno vestiti scuri.
+  teamRing(r, color) {
+    const THREE = this.THREE;
+    const group = new THREE.Group();
+    const ring = (inner, outer, c, opacity, order) => {
+      const geo = this.geometry(`ring:${inner}:${outer}`, () => new THREE.RingGeometry(inner, outer, 36).rotateX(-Math.PI / 2));
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity, depthWrite: false }));
+      mesh.renderOrder = order;
+      group.add(mesh);
+    };
+    ring(r - 3.4, r + 1, 0x1a1c2c, 0.75, 2);
+    ring(r - 2.4, r, color, 1, 3);
+    this.world.add(group);
+    return group;
+  }
+
   // ------------------------------------------------------------------ campo
 
   buildLights() {
