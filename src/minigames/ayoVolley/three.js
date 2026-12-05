@@ -36,12 +36,54 @@ const loadVrmLibs = () => {
 };
 
 // I file si scaricano una volta sola; ogni giocatore poi ha la sua copia del personaggio.
+// Mentre si scarica si contano i byte arrivati, per la barra di caricamento (modelProgress).
 const files = new Map();
 function fetchModel(path) {
   if (!files.has(path)) {
-    files.set(path, fetch(path).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+    const file = { loaded: 0, total: 0, done: false };
+    file.promise = download(path, file)
+      .catch(() => null)
+      .finally(() => {
+        file.done = true;
+      });
+    files.set(path, file);
   }
-  return files.get(path);
+  return files.get(path).promise;
+}
+
+async function download(path, file) {
+  const response = await fetch(path);
+  if (!response.ok) return null;
+  file.total = Number(response.headers.get('content-length')) || 0;
+  if (!response.body?.getReader) return response.arrayBuffer();
+  const reader = response.body.getReader();
+  const chunks = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    file.loaded += value.byteLength;
+  }
+  const out = new Uint8Array(file.loaded);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out.buffer;
+}
+
+// Comincia a scaricare il file .vrm in `path` (se non è già in corso).
+export function preloadModel(path) {
+  if (path) fetchModel(path);
+}
+
+// Quanto è stato scaricato del file in `path`, da 0 a 1 (1 = finito, anche se il file non c'era).
+export function modelProgress(path) {
+  const file = path && files.get(path);
+  if (!file) return path ? 0 : 1;
+  if (file.done) return 1;
+  return file.total ? Math.min(0.99, file.loaded / file.total) : 0;
 }
 
 // Un personaggio nuovo dal file .vrm in `path` (relativo alla pagina), o null se il file non c'è

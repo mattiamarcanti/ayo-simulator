@@ -10,6 +10,7 @@ import { PixelButton } from '../../ui/Button.js';
 import { ScrollArea } from '../../ui/ScrollArea.js';
 import { iconKey } from '../../ui/icons.js';
 import { getSafeArea } from '../../ui/safeArea.js';
+import { createProgressBar } from '../../ui/progressBar.js';
 import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { MINIGAME_ID, loadVolleyModels } from './AyoVolleyScene.js';
@@ -54,7 +55,7 @@ export class VolleySetupScene extends Phaser.Scene {
     this.createHeader();
     this.createModes();
     this.createTeams();
-    new PixelButton(this, L.W / 2, L.playY, {
+    this.playButton = new PixelButton(this, L.W / 2, L.playY, {
       width: evenDown(Math.min(300, L.right - L.left)),
       height: 56,
       label: 'Gioca!',
@@ -273,13 +274,21 @@ export class VolleySetupScene extends Phaser.Scene {
     this.starting = true;
     setVolleySetup(this.setup);
     const L = this.L;
-    const note = pixelText(this, L.W / 2, L.playY - 40, 'Caricamento...', { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0.5);
+    // al posto del pulsante, la barra di caricamento dei personaggi 3D
+    this.playButton.setVisible(false);
+    const bar = createProgressBar(this, L.W / 2, L.playY, Math.min(300, L.right - L.left));
     const setup = getVolleySetup();
-    loadVolleyModels(setup)
-      .then((models) => goTo(this, 'AyoVolley', { minigameId: this.minigameId, setup, models }))
+    loadVolleyModels(setup, (v) => bar.set(v))
+      .then((models) => {
+        bar.set(1);
+        // un attimo per vedere la barra piena
+        this.time.delayedCall(180, () => goTo(this, 'AyoVolley', { minigameId: this.minigameId, setup, models }));
+      })
       .catch(() => {
+        bar.destroy();
         this.starting = false;
-        note.setText('Errore nel caricamento, riprova');
+        this.playButton.setVisible(true);
+        pixelText(this, L.W / 2, L.playY - 40, 'Errore nel caricamento, riprova', { size: TEXT_SIZE.small, color: COLORS.orange }).setOrigin(0.5);
       });
   }
 }

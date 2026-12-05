@@ -10,8 +10,9 @@
 //   (il computer ogni tanto fa anche la palla corta).
 // Gli indicatori sono come quelli di NBA 2K: rosso (sbagliato), giallo (buono, il più comune) e una
 // striscia verde (tempismo perfetto). Il risultato dipende dall'indicatore, dalla statistica del giocatore
-// (characters.js) e, per l'attacco, dalla qualità del palleggio. Anche sul giallo la palla può finire
-// in rete o fuori (ERRORS), sul rosso molto più spesso. La schiacciata sul verde invece arriva sempre
+// (characters.js) e, per l'attacco, dalla qualità del palleggio. In battuta e schiacciata anche sul giallo
+// la palla può finire in rete o fuori (ERRORS), sul rosso molto più spesso; ricezione e palleggio
+// invece sbagliano solo sul rosso (sul giallo sono solo meno precisi). La schiacciata sul verde invece arriva sempre
 // in campo (niente rete, fuori o muro): poi sta alla difesa avversaria prenderla.
 // Il verde non è sempre nello stesso punto della barra (METER.target), quindi non si va "a memoria".
 // Chi non tocca la palla si muove da solo: la difesa si abbassa, un giocatore di prima linea va a muro
@@ -34,7 +35,8 @@ import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { createVolleyTextures, kitFor } from './art.js';
 import { Player3D } from './Player3D.js';
-import { createVRM, isThreeLoaded, loadThree } from './three.js';
+import { createVRM, isThreeLoaded, loadThree, modelProgress, preloadModel } from './three.js';
+import { createProgressBar } from '../../ui/progressBar.js';
 import { View3D } from './View3D.js';
 
 export const MINIGAME_ID = 'ayo_volley';
@@ -62,13 +64,16 @@ const FLOOR_MARGIN = 130; // pavimento attorno al campo
 const HUD_H = 44;
 const PANEL_H = 120;
 // posti in campo (squadra in basso): fx = da sinistra a destra, d = distanza dalla rete in mezzi campi.
-// 0 dietro al centro (batte), 1 avanti a sinistra, 2 avanti a destra.
+// Un alzatore avanti e due attaccanti dietro, larghi: 0 dietro a destra (batte), 1 avanti (alzatore,
+// un po' a destra del centro), 2 dietro a sinistra. Chi schiaccia viene avanti al momento dell'alzata.
 const SPOTS = [
-  { fx: 0.5, d: 0.7 },
-  { fx: 0.27, d: 0.3 },
-  { fx: 0.73, d: 0.3 },
+  { fx: 0.76, d: 0.64 },
+  { fx: 0.56, d: 0.2 },
+  { fx: 0.24, d: 0.6 },
 ];
-const FRONT_ROW = [1, 2];
+const FRONT_ROW = [1];
+// chi schiaccia sta almeno così lontano dall'alzatore (in larghezze del campo)
+const SPREAD = 0.3;
 // dove va in campo, all'inizio, ciascun giocatore della squadra scelta (nell'ordine della schermata iniziale)
 const LINEUP_SLOTS = [2, 1, 0];
 // tempi della schiacciata
@@ -78,30 +83,32 @@ const T_UP = 0.3;
 // Larghezza (mezza) delle zone verde e gialla, che cresce un po' con la statistica del giocatore.
 // Il verde non è sempre nello stesso punto: a ogni barra cade a caso tra target[0] e target[1].
 const METER = { fill: 0.82, target: [0.64, 0.86], green: 0.012, greenStat: 0.012, yellow: 0.1, yellowStat: 0.05 };
+// Esito della barra, scritto in basso a destra quando la fermi (il rosso dice se eri in anticipo o in ritardo).
 const GRADES = {
   green: { label: 'PERFETTO!', color: '#7dff6b' },
   yellow: { label: 'BUONO', color: '#ffd23f' },
-  red: { label: 'SBAGLIATO', color: '#ff5a6a' },
+  early: { label: 'TROPPO PRESTO', color: '#ff5a6a' },
+  late: { label: 'TROPPO TARDI', color: '#ff5a6a' },
 };
 // Probabilità di sbagliare (rete o fuori) a seconda del colore preso. Anche il verde non è mai sicuro:
 // un po' di fortuna (o sfortuna) c'è sempre, come nei giochi sportivi.
-// Per la ricezione il rosso è sempre una palla persa; giallo e verde a volte schizzano fuori.
+// La ricezione sbaglia solo sul rosso (palla persa): sul giallo arriva sempre all'alzatore, solo meno precisa.
 // La schiacciata sul verde non sbaglia mai (green: 0): arriva sempre in campo.
+// L'alzata sbaglia (rete o fuori) solo sul rosso: sul giallo è solo meno precisa e la schiacciata rende meno.
 const ERRORS = {
   serve: { green: 0.03, yellow: 0.09, red: 0.5 },
   jumpServe: { green: 0.05, yellow: 0.14, red: 0.55 },
   spike: { green: 0, yellow: 0.15, red: 0.5 },
   tip: { green: 0.03, yellow: 0.07, red: 0.3 },
-  set: { green: 0.01, yellow: 0.04, red: 0.35 },
-  receive: { green: 0.02, yellow: 0.08, red: 1 },
+  set: { green: 0, yellow: 0, red: 2 / 3 }, // rosso: 2 volte su 3 in rete o fuori, altrimenti alzata scarsa
 };
 // Fortuna: la forza di ogni colpo varia un po' a caso, e chi difende ha sempre almeno DIG_MIN
 // di possibilità di prendere la palla (e al massimo DIG_MAX).
 const LUCK = { min: 0.85, max: 1.12 };
 const DIG_MIN = 0.16;
-// Il computer: sbaglia meno (errors), colpisce più forte (power), difende meglio (dig) e la sua
-// ricezione schizza via meno spesso (shank).
-const CPU = { errors: 0.7, power: 1.1, dig: 0.06, shank: 0.5 };
+// Il computer: sbaglia meno (errors), colpisce più forte (power), difende meglio (dig); la sua
+// ricezione, quando la prende, schizza via solo sul rosso e solo a volte (shank).
+const CPU = { errors: 0.7, power: 1.1, dig: 0.06, shank: 0.6 };
 // Probabilità che il muro del computer fermi una tua schiacciata (mai sul verde): sul giallo dipende da
 // quanto eri lontano dal verde e da quanto era buono il palleggio, sul rosso è alta.
 const BLOCK = { yellow: 0.08, yellowMiss: 0.14, badSet: 0.1, red: 0.3 };
@@ -127,11 +134,36 @@ const other = (team) => (team === 'home' ? 'away' : 'home');
 
 // Prepara i personaggi 3D fatti con VRoid Studio (file .vrm) delle due squadre: { home: [vrm|null x3], away: [...] }.
 // null = il personaggio non ha il modello: si usa il corpo disegnato nel codice.
-export async function loadVolleyModels(setup) {
-  await loadThree();
-  const team = (ids) => Promise.all(ids.map((id) => createVRM(modelPath(id))));
-  const [home, away] = await Promise.all([team(setup.home), team(setup.away)]);
-  return { home, away };
+// onProgress(da 0 a 1) racconta quanto manca: three.js, poi i file da scaricare (la parte più lunga,
+// misurata in byte) e infine i personaggi da preparare, uno per giocatore.
+export async function loadVolleyModels(setup, onProgress = null) {
+  const paths = [...setup.home, ...setup.away].map((id) => modelPath(id));
+  const files = [...new Set(paths.filter(Boolean))];
+  files.forEach(preloadModel);
+  let libs = 0;
+  let made = 0;
+  const DOWNLOAD = 4; // un file da scaricare vale quanto 4 personaggi da preparare
+  const report = () => {
+    if (!onProgress) return;
+    const downloaded = files.reduce((sum, path) => sum + modelProgress(path), 0);
+    onProgress((libs + downloaded * DOWNLOAD + made) / (1 + files.length * DOWNLOAD + paths.length));
+  };
+  const timer = onProgress ? setInterval(report, 50) : null;
+  try {
+    await loadThree();
+    libs = 1;
+    const create = (id) =>
+      createVRM(modelPath(id)).then((vrm) => {
+        made += 1;
+        report();
+        return vrm;
+      });
+    const team = (ids) => Promise.all(ids.map(create));
+    const [home, away] = await Promise.all([team(setup.home), team(setup.away)]);
+    return { home, away };
+  } finally {
+    if (timer) clearInterval(timer);
+  }
 }
 const rand = (a, b) => a + Math.random() * (b - a);
 // Distanza del punto q dal segmento a-b (sullo schermo).
@@ -164,8 +196,11 @@ export class AyoVolleyScene extends Phaser.Scene {
     if (!isThreeLoaded() || !this.models) {
       const data = { minigameId: this.minigameId, setup: this.setup, resume: this.resume };
       this.cameras.main.setBackgroundColor(COLORS.ink);
-      pixelText(this, this.scale.width / 2, this.scale.height / 2, 'Caricamento...').setOrigin(0.5);
-      loadVolleyModels(this.setup).then((models) => this.sys.isActive() && this.scene.restart({ ...data, models }));
+      const { width, height } = this.scale;
+      const bar = createProgressBar(this, width / 2, Math.round(height / 2), Math.min(240, width - 64));
+      loadVolleyModels(this.setup, (v) => bar.set(v))
+        .then((models) => this.sys.isActive() && this.scene.restart({ ...data, models }))
+        .catch(() => bar.fail('Errore nel caricamento'));
       return;
     }
     this.tweens.resumeAll();
@@ -798,8 +833,7 @@ export class AyoVolleyScene extends Phaser.Scene {
       this.stats.bonus += 25;
     }
     this.release(p);
-    // anche sul giallo (e, raramente, sul verde) la palla può schizzare via
-    if (Math.random() < this.shankChance(res, attack)) return this.shank(p);
+    // sul giallo la ricezione arriva sempre all'alzatore: solo meno precisa (più difficile dopo)
     const grade = res.grade === 'green' ? 'perfect' : res.q >= 0.5 ? 'good' : 'poor';
     return this.passToSetter(p, grade);
   }
@@ -925,11 +959,6 @@ export class AyoVolleyScene extends Phaser.Scene {
     }
   }
 
-  // Probabilità che una ricezione presa schizzi via: dipende dall'indicatore e dalla forza del colpo.
-  shankChance(res, attack) {
-    return ERRORS.receive[res.grade] * (1.6 - res.q) + 0.22 * (attack.power ?? 0.3);
-  }
-
   // Ricezione sbagliata: la palla schizza fuori dal campo.
   shank(p) {
     const L = this.L;
@@ -988,7 +1017,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     playSfx('ball');
     this.release(p);
     const res = this.cpuResult(p.stats.receive);
-    if (res.grade !== 'red' && Math.random() < this.shankChance(res, attack) * CPU.shank) return this.shank(p);
+    if (res.grade === 'red' && Math.random() < CPU.shank) return this.shank(p);
     return this.passToSetter(p, res.grade === 'green' ? 'perfect' : res.grade === 'red' || res.q < 0.4 ? 'poor' : 'good');
   }
 
@@ -1047,7 +1076,7 @@ export class AyoVolleyScene extends Phaser.Scene {
   }
 
   // Palleggio verso `mate`. La qualità (0-1) dipende dall'indicatore e dalla statistica di chi alza:
-  // un'alzata scarsa è imprecisa e rende meno la schiacciata; ogni tanto finisce in rete o fuori.
+  // un'alzata scarsa è imprecisa e rende meno la schiacciata; solo sul rosso a volte finisce in rete o fuori.
   // jump: palleggio in salto.
   async setTo(setter, mate, res, { safe = false, jump = false } = {}) {
     const L = this.L;
@@ -1070,7 +1099,7 @@ export class AyoVolleyScene extends Phaser.Scene {
       return { fault: { team: setter.team, kind: 'set', fault: into ? 'RETE!' : 'FUORI!', landed } };
     }
     const miss = (1 - quality) * 26 * S;
-    const spot = this.attackSpot(mate);
+    const spot = this.attackSpot(mate, setter);
     const q = this.clampSide(mate.team, { x: spot.x + rand(-miss, miss), y: spot.y + rand(-miss, miss) * 0.5 });
     const to = { ...q, z: this.contactZ('SET_HIT') };
     const apexZ = (90 + 40 * quality) * S;
@@ -1084,10 +1113,25 @@ export class AyoVolleyScene extends Phaser.Scene {
 
   // Dove va l'alzata per chi schiaccia: verso la rete come nella pallavolo vera, all'altezza della
   // prima linea (ATTACK_D); un po' verso il centro del campo. Chi è già più avanti resta dov'è.
-  attackSpot(p) {
+  // Mai addosso all'alzatore: almeno SPREAD di distanza, dalla parte in cui si trova chi schiaccia
+  // (o, se lì non c'è spazio, dall'altra).
+  attackSpot(p, setter = null) {
     const L = this.L;
+    const S = L.S;
     const d = Math.min(ATTACK_D, Math.abs(p.y - L.netY) / L.half);
-    return { x: p.x + (L.cx - p.x) * 0.15, y: L.netY - this.side(p.team) * d * L.half };
+    let x = p.x + (L.cx - p.x) * 0.1;
+    if (setter) {
+      const gap = SPREAD * L.courtW;
+      const lo = L.courtLeft + 14 * S;
+      const hi = L.courtRight - 14 * S;
+      if (Math.abs(x - setter.x) < gap) {
+        let dir = Math.sign(p.x - setter.x) || (setter.x > L.cx ? -1 : 1);
+        if (setter.x + dir * gap < lo || setter.x + dir * gap > hi) dir = -dir;
+        x = setter.x + dir * gap;
+      }
+      x = Phaser.Math.Clamp(x, lo, hi);
+    }
+    return { x, y: L.netY - this.side(p.team) * d * L.half };
   }
 
   // Chi alza salta se la ricezione è arrivata bene (e un po' a caso).
@@ -1551,14 +1595,35 @@ export class AyoVolleyScene extends Phaser.Scene {
         const q = grade === 'green' ? 1 : grade === 'yellow' ? 1 - (a - gw) / (yw - gw) : 0;
         m.stopped = grade;
         this.drawMeter(m);
-        const info = GRADES[grade];
-        this.popupAt(info.label, { x: p.x, y: p.y, z: p.z + 92 * this.L.S }, info.color);
+        this.meterResult(GRADES[grade === 'red' ? (off < 0 ? 'early' : 'late') : grade]);
         playSfx(grade === 'green' ? 'coin' : grade === 'yellow' ? 'tick' : 'bump');
         this.time.delayedCall(450, () => g.destroy());
         resolve({ grade, q, early: off < 0 });
       };
       this.meter = m;
       this.tapWaiter = m.finish;
+    });
+  }
+
+  // La scritta dell'esito in basso a destra, sopra il pannello: compare con un piccolo rimbalzo e sparisce.
+  meterResult(info) {
+    const U = this.U;
+    this.meterLabel?.destroy();
+    const t = pixelText(this, U.W - U.safe.right - 12, U.panelTop - 12, info.label, { size: TEXT_SIZE.normal, color: info.color })
+      .setOrigin(1, 1)
+      .setDepth(3700);
+    t.setShadow(2, 2, COLORS.ink, 0, false, true);
+    this.meterLabel = t;
+    this.tweens.add({ targets: t, scale: { from: 1.4, to: 1 }, duration: 220, ease: 'Back.easeOut' });
+    this.tweens.add({
+      targets: t,
+      alpha: 0,
+      delay: 1100,
+      duration: 250,
+      onComplete: () => {
+        t.destroy();
+        if (this.meterLabel === t) this.meterLabel = null;
+      },
     });
   }
 
