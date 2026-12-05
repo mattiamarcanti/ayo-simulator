@@ -1,6 +1,6 @@
 import { BODY_PARTS, COLORS, GAME_TITLE, TEXT_SIZE, bodyTextureKey } from '../config.js';
 import { imagePathsOf, initCatalog, itemTextureKey } from '../catalog.js';
-import { faceSourceKey, initCharacters } from '../characters.js';
+import { armsSourceKey, faceSourceKey, initCharacters } from '../characters.js';
 import { loadSave, requestPersistentStorage } from '../save.js';
 import { registerIcons } from '../ui/icons.js';
 import { pixelText } from '../ui/text.js';
@@ -34,6 +34,10 @@ export class BootScene extends Phaser.Scene {
     this.load.on('filecomplete-json-characters', (key, type, data) => {
       for (const c of Array.isArray(data) ? data : []) {
         if (typeof c?.id === 'string' && typeof c.face === 'string') this.load.image(faceSourceKey(c.id), c.face);
+        // braccia (più personaggi possono avere le stesse: si carica una volta sola)
+        if (typeof c?.arms === 'string' && !this.textures.exists(armsSourceKey(c.arms))) {
+          this.load.image(armsSourceKey(c.arms), c.arms);
+        }
       }
     });
   }

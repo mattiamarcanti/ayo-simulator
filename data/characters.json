@@ -22,6 +22,8 @@
   {
     "id": "yamal",
     "name": "Yamal",
+    "face": "assets/characters/Yamal.png",
+    "arms": "assets/characters/braccia scure.png",
     "model": "assets/characters/Yamal.vrm",
     "price": 600,
     "description": "Il più giovane in campo, ma che talento",
@@ -42,6 +44,7 @@
   {
     "id": "morad",
     "name": "Morad",
+    "face": "assets/characters/Morad.png",
     "model": "assets/characters/Morad.vrm",
     "price": 400,
     "description": "Grinta da vendere, non molla una palla",

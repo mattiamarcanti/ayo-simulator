@@ -3,9 +3,11 @@
 // Ayo c'è sempre ed è già sbloccato. Le squadre si formano poi nei minigiochi (es. Ayo Volley).
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
-import { AYO_ID, STAT_GROUPS, characterName, faceTexture, getCharacter, getCharacters, statValues } from '../characters.js';
-import { createVolleyTextures } from '../minigames/ayoVolley/art.js';
-import { VolleyPlayer } from '../minigames/ayoVolley/VolleyPlayer.js';
+import {
+  AYO_ID, CHARACTER_OUTFIT, STAT_GROUPS, armsLayerTexture, characterName, faceTexture, getCharacter, getCharacters,
+  headLayerTexture, statValues,
+} from '../characters.js';
+import { AyoSprite } from '../components/AyoSprite.js';
 import { buyCharacter, canPlayCharacter, getEquipped, getPoints } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { PointsPill } from '../ui/PointsPill.js';
@@ -36,7 +38,6 @@ export class CharactersScene extends Phaser.Scene {
   }
 
   create() {
-    createVolleyTextures(this, ['home']);
     this.L = this.computeLayout();
     this.equipped = getEquipped();
     this.player = null;
@@ -143,22 +144,21 @@ export class CharactersScene extends Phaser.Scene {
     g.fillStyle(hex('#f4f4f4')).fillRect(L.left + 8, top + SHOW_H - 48, 104, 2);
     this.show.add(g);
 
-    // il personaggio in piedi, con la divisa (grande se c'è posto)
+    // il personaggio in piedi (grande se c'è posto): Ayo vestito come nel guardaroba, gli altri con la
+    // loro testa, maglietta bianca, cargo neri e scarpe nere (CHARACTER_OUTFIT)
     const S = L.W >= 360 ? 2 : 1;
-    this.player = new VolleyPlayer(this, {
-      kit: 'home',
-      face: faceTexture(this, id, id === AYO_ID ? this.equipped : null),
-      facing: 1,
-      scale: S,
-      x: L.left + 60,
-      y: top + SHOW_H - 24,
-      name: characterName(id),
-    });
+    this.player = id === AYO_ID
+      ? new AyoSprite(this, L.left + 60, top + SHOW_H - 14, this.equipped, { scale: S })
+      : new AyoSprite(this, L.left + 60, top + SHOW_H - 14, CHARACTER_OUTFIT, {
+        scale: S,
+        head: headLayerTexture(this, id),
+        arms: armsLayerTexture(this, id),
+      });
     if (!owned) {
       this.player.setAlpha(0.45);
-      this.player.head.setTint(0x333344);
+      this.player.layers.get('head').setTint(0x333344);
     }
-    this.player.render();
+    this.player.startIdle();
 
     // nome, stato, descrizione
     const x = L.left + 124;
@@ -252,9 +252,5 @@ export class CharactersScene extends Phaser.Scene {
     new PixelButton(this, L.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Home') }).setDepth(11);
     pixelText(this, L.left + 56, midY, 'Personaggi').setOrigin(0, 0.5).setDepth(11);
     this.pill = new PointsPill(this, L.right, midY, getPoints()).setDepth(11);
-  }
-
-  update(time, delta) {
-    this.player?.update(Math.min(delta, 50) / 1000);
   }
 }

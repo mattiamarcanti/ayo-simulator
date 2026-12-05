@@ -15,7 +15,8 @@ function thumbnailImages(item) {
 }
 
 // Miniatura di un oggetto: solo la parte disegnata, ingrandita del fattore intero più grande
-// che sta in maxWidth × maxHeight, centrata in (cx, cy). Non viene aggiunta alla scena.
+// che sta in maxWidth × maxHeight (rimpicciolita se non ci sta neanche a 1×), centrata in (cx, cy).
+// Non viene aggiunta alla scena.
 // Un oggetto non ancora disegnato (PNG vuoto) mostra un punto di domanda.
 export function itemThumbnail(scene, item, cx, cy, maxWidth, maxHeight, maxScale = 3) {
   if (item.slot === 'background') return backgroundThumbnail(scene, item, cx, cy, maxWidth, maxHeight);
@@ -35,7 +36,10 @@ export function itemThumbnail(scene, item, cx, cy, maxWidth, maxHeight, maxScale
   const y1 = Math.max(...boxes.map((b) => b.y + b.height));
   const b = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 
-  const scale = Phaser.Math.Clamp(Math.floor(Math.min(maxWidth / b.width, maxHeight / b.height)), 1, maxScale);
+  // per fattori interi; solo se non ci sta neanche a grandezza naturale (es. Babbo Natale col cappello,
+  // alto quasi quanto tutto Ayo) si rimpicciolisce quanto basta per stare nella card
+  const fit = Math.min(maxWidth / b.width, maxHeight / b.height);
+  const scale = fit >= 1 ? Math.min(Math.floor(fit), maxScale) : fit;
   const left = Math.round(cx - (b.x + b.width / 2) * scale);
   const top = Math.round(cy - (b.y + b.height / 2) * scale);
   const images = keys.map((key) => {

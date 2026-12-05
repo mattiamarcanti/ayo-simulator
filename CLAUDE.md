@@ -100,12 +100,12 @@ Slot modificabili, che sono anche le categorie (schede) di Negozio e Guardaroba,
 | `shirt` | SOPRA | Maglietta bianca, Felpa da Maranza, Maglietta Yamal, Addominali Gattouz |
 | `pants` | SOTTO | Cargo neri, Jeans baggy, Gonnellina rosa |
 | `shoes` | SCARPE | Scarpe nere, Jordan 1 |
-| `outfit` | OUTFIT | Pallavolo: copre insieme sopra e sotto |
+| `outfit` | OUTFIT | Pallavolo (copre sopra e sotto), Babbo Natale (sopra, sotto e il cappello) |
 | `background` | SFONDO | sfondo della Home: Cielo azzurro |
 
 Uno solo per slot, tranne `accessory`: gli accessori si possono indossare **più di uno insieme** (nel salvataggio sono una lista di id, `MULTI_SLOTS` in `src/config.js`). Due accessori che sostituiscono lo stesso livello del corpo (Balaklava e Casco moto) si escludono a vicenda. Nel guardaroba un tocco mette o toglie l'accessorio, e la card "nessuno" li toglie tutti. `held`, `accessory` e `outfit` possono essere vuoti. Le schede compaiono sempre, anche se la categoria è vuota.
 
-**Outfit**: un oggetto con slot `outfit` e il campo `parts` (`{ "shirt": "...png", "pants": "...png" }`) disegna le sue immagini al posto dei capi di quegli slot, che restano memorizzati. Scegliendo un capo in uno slot coperto (es. una maglietta) l'outfit si toglie e tornano i capi di prima. I pezzi di un outfit non si vendono né si indossano separatamente.
+**Outfit**: un oggetto con slot `outfit` e il campo `parts` (`{ "shirt": "...png", "pants": "...png" }`) disegna le sue immagini al posto dei capi di quegli slot, che restano memorizzati. Scegliendo un capo in uno slot coperto (es. una maglietta) l'outfit si toglie e tornano i capi di prima. Un pezzo per `accessory` (es. il cappello di Babbo Natale) invece non copre niente: si disegna sopra agli accessori indossati, che restano (cappello e occhiali insieme), e compare anche nella faccia di Ayo. I pezzi di un outfit non si vendono né si indossano separatamente.
 
 **Sfondi**: oggetti con slot `background`. `"builtin": "sky"` è il cielo disegnato nel codice (`src/backgrounds.js`); per i nuovi sfondi basta un PNG in pixel art in `"image"`, ingrandito per un fattore intero fino a coprire l'area e allineato in basso al centro. Nel guardaroba, la scheda SFONDO mostra l'anteprima dietro ad Ayo.
 
@@ -279,7 +279,7 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
   - Divisa: i materiali con `Tops` nel nome prendono il colore della maglia della squadra, quelli con `Bottoms` quello dei pantaloncini. Il colore si moltiplica, quindi in VRoid maglia e pantaloncini vanno fatti bianchi. I modelli di VIVERSE Avatar Creator hanno un solo materiale per tutti i vestiti (`clothing`), con un'unica immagine per maglia, pantaloni e scarpe: lì `paintShirt` (in `VrmBody.js`) ridipinge solo la maglia col colore della squadra, qualunque colore avesse (anche nera), tenendo pieghe e ombre. Quali pezzi sono la maglia lo capisce dalle ossa a cui sono attaccati: ogni pezzo di stoffa è "sopra" se pesa più su busto e braccia (`SHIRT_BONES`) che sulle gambe (`LEG_BONES`). Pantaloni e scarpe restano come nel modello. L'immagine nuova sostituisce anche la `emissiveMap`, che in VIVERSE è la stessa immagine.
   - `assets/ayo/ayo.vrm` e i modelli in `assets/characters/`: fatti con **VIVERSE Avatar Creator** (VRM 0.0). Nei metadati dei file la licenza è `Redistribution_Prohibited`, uso commerciale non consentito, uso solo dell'autore: l'autore del gioco ha scelto di metterli comunque nel gioco pubblico. Il service worker li salva tutti per l'offline (circa 60 MB in tutto).
   - VRM 1.0 guarda verso +Z, VRM 0.0 verso -Z: `VrmBody` gestisce tutti e due.
-- Nella sezione Personaggi il giocatore si vede ancora in 2D (`VolleyPlayer.js`, con i fotogrammi disegnati da `art.js`).
+- `VolleyPlayer.js` (il giocatore 2D coi fotogrammi di `art.js`) non si usa più nella sezione Personaggi.
 - **Formazione:** un alzatore avanti e due attaccanti dietro, larghi (`SPOTS`, `FRONT_ROW` in `AyoVolleyScene.js`): posto 0 dietro a destra (batte), posto 1 avanti un po' a destra del centro (alzatore), posto 2 dietro a sinistra. All'inizio il primo giocatore scelto va dietro a sinistra, il secondo avanti, il terzo dietro a destra (`LINEUP_SLOTS`). Chi schiaccia viene avanti al momento dell'alzata, ma sempre ad almeno `SPREAD` (0,3 larghezze del campo) dall'alzatore, così non stanno mai appiccicati.
 - **Battuta e rotazione come nella pallavolo vera:** chi fa punto ha la battuta. Se la squadra che batteva fa punto, batte di nuovo lo stesso giocatore. Se invece il punto lo fa l'altra squadra, questa riconquista la battuta e ruota: ognuno passa al posto successivo (dietro a destra → avanti → dietro a sinistra → dietro a destra). Batte chi in quel momento sta dietro a destra, quindi a turno battono tutti, Ayo compreso. Un posto libero lo prende un "Ayo di prova".
 - **Indicatori stile NBA 2K** (`timingMeter`): una barra accanto al giocatore si riempie e si ferma toccando lo schermo. Zone: rosso (sbagliato), giallo (buono, il risultato più comune) e una striscia verde stretta (tempismo perfetto). Verde e giallo si allargano un po' con la statistica del giocatore (`METER`). Fermata la barra, in basso a destra compare l'esito (`meterResult`, testi in `GRADES`): "PERFETTO!" verde, "BUONO" giallo, "TROPPO PRESTO" o "TROPPO TARDI" rosso.
@@ -319,7 +319,7 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
 
 La sezione Personaggi è un catalogo, come un negozio: per ogni personaggio si vedono nome, descrizione, statistiche (divise per minigioco) e prezzo, e lo si sblocca con i punti. Ayo c'è sempre ed è già sbloccato. Le squadre non si scelgono qui ma nei minigiochi (in Ayo Volley, nella schermata iniziale).
 
-Catalogo in `data/characters.json`. Ci sono Capo Plaza (`capo_plaza`), Baby Gang (`baby_gang`), Yamal (`yamal`), Olise (`olise`), Morad (`morad`), Lello (`lello`), Elisa True Crime (`elisa`), Nucchio (`nucchio`), Alessia Lanza (`alessia_lanza`) e Sydney Sweeney (`sydney_sweeney`), ognuno col suo modello 3D in `assets/characters/` (file `.vrm` di VIVERSE Avatar Creator, col nome dell'esportazione). **Statistiche e prezzi sono provvisori**, inventati: li deciderà l'autore. Le facce PNG non ci sono ancora.
+Catalogo in `data/characters.json`. Ci sono Capo Plaza (`capo_plaza`), Baby Gang (`baby_gang`), Yamal (`yamal`), Olise (`olise`), Morad (`morad`), Lello (`lello`), Elisa True Crime (`elisa`), Nucchio (`nucchio`), Alessia Lanza (`alessia_lanza`) e Sydney Sweeney (`sydney_sweeney`), ognuno col suo modello 3D in `assets/characters/` (file `.vrm` di VIVERSE Avatar Creator, col nome dell'esportazione). **Statistiche e prezzi sono provvisori**, inventati: li deciderà l'autore. Le facce PNG arrivano man mano: per ora ci sono Morad e Yamal (`assets/characters/Morad.png`, `Yamal.png`).
 
 Aggiungere un personaggio non richiede modifiche al codice:
 
@@ -329,6 +329,7 @@ Aggiungere un personaggio non richiede modifiche al codice:
     "id": "marco",
     "name": "Marco",
     "face": "assets/characters/marco.png",
+    "arms": "assets/characters/braccia scure.png",
     "price": 200,
     "description": "Alza come un professionista",
     "stats": {
@@ -343,7 +344,8 @@ Aggiungere un personaggio non richiede modifiche al codice:
 - `stats` (facoltativo, da 0 a 100) è diviso per minigioco. Per Ayo Volley (`volley`): `attack` (forza della schiacciata), `set` (qualità del palleggio), `receive` (ricezione), `serve` (battuta). Quelle che mancano valgono 70 (`DEFAULT_STAT`).
 - I gruppi di statistiche e i loro nomi sono in `STAT_GROUPS` di `src/characters.js`, dove ci sono anche le statistiche di Ayo. Per un minigioco nuovo basta aggiungere un gruppo lì e i valori nel catalogo: la sezione Personaggi lo mostra da sola.
 - `face` (facoltativo finché non è pronta: intanto si vede una sagoma grigia col "?", `MISSING_FACE` in `src/characters.js`) è un PNG trasparente disegnato **come il livello della testa di Ayo**: 50×98 con la testa nello stesso punto (il modo più comodo è un livello in più nel file Piskel di Ayo). Il gioco ne ritaglia il riquadro della testa (`HEAD_CROP` in `src/characters.js`). Un PNG più piccolo si usa intero, con il collo in basso al centro.
-- La faccia di Ayo è quella del guardaroba, con la testa scelta (balaklava, casco) e gli accessori della testa (occhiali).
+- La faccia di Ayo è quella del guardaroba, con la testa scelta (balaklava, casco) e gli accessori della testa (occhiali, cappello di Babbo Natale).
+- Nella sezione Personaggi il personaggio scelto si vede in grande con `AyoSprite`: Ayo vestito come nel guardaroba, gli altri con la loro testa al posto di quella di Ayo (`headLayerTexture`, opzione `head` di `AyoSprite`) e sempre maglietta bianca, cargo neri e scarpe nere (`CHARACTER_OUTFIT` in `src/characters.js`). I personaggi di colore hanno anche le braccia scure: `"arms": "assets/characters/braccia scure.png"` nel catalogo (un PNG 50×98 come le braccia di Ayo, lo stesso per tutti; `armsLayerTexture`, opzione `arms` di `AyoSprite`). Senza faccia si vede la sagoma grigia col "?".
 - **Modalità prova**: con `TEST_MODE.ownAllCharacters = true` in `src/config.js` tutti i personaggi risultano sbloccati. Va messa a `false` prima di regalare il gioco.
 
 ---

@@ -7,6 +7,7 @@
 //     "id": "marco",                          nome interno (finisce nel salvataggio: non cambiarlo)
 //     "name": "Marco",                        nome mostrato
 //     "face": "assets/characters/marco.png",  (facoltativo) la faccia (vedi sotto); senza, una sagoma con "?"
+//     "arms": "assets/characters/braccia scure.png", (facoltativo) le braccia, se non sono quelle di Ayo
 //     "model": "assets/characters/marco.vrm", (facoltativo) il personaggio 3D fatto con VRoid Studio
 //     "price": 200,                           punti per sbloccarlo; null = non ancora in vendita
 //     "default": true,                        (facoltativo) sbloccato fin dall'inizio
@@ -25,9 +26,11 @@
 // 50×98 con la testa nello stesso punto (il modo più comodo: un livello in più nel file Piskel di Ayo).
 // Il gioco ne ritaglia il riquadro della testa (HEAD_CROP). Un PNG più piccolo si usa intero,
 // con il collo in basso al centro. Finché la faccia non c'è si vede una sagoma grigia col "?" (MISSING_FACE).
+// Le braccia (facoltative, es. "braccia scure.png" per i personaggi di colore) sono un PNG 50×98 come
+// il livello delle braccia di Ayo: si vedono nella sezione Personaggi (armsLayerTexture).
 // Il corpo e le animazioni sono uguali per tutti (vedi ayoVolley/art.js).
 import { BODY_PARTS, TEST_MODE, bodyTextureKey } from './config.js';
-import { itemTextureKey, wornItems } from './catalog.js';
+import { getItem, itemTextureKey, wornItems } from './catalog.js';
 import { getTextureBounds, hasArt } from './textures.js';
 
 export const AYO_ID = 'ayo';
@@ -52,6 +55,7 @@ const characters = [];
 const byId = new Map();
 
 export const faceSourceKey = (id) => `face-src:${id}`;
+export const armsSourceKey = (path) => `arms-src:${path}`;
 
 export function initCharacters(list) {
   characters.length = 0;
@@ -62,7 +66,7 @@ export function initCharacters(list) {
   }
   for (const c of list) {
     const valid = c && typeof c.id === 'string' && c.id !== AYO_ID && typeof c.name === 'string'
-      && (c.face == null || typeof c.face === 'string');
+      && (c.face == null || typeof c.face === 'string') && (c.arms == null || typeof c.arms === 'string');
     if (!valid) {
       console.warn('Personaggio ignorato, mancano id o name:', c);
       continue;
@@ -98,6 +102,36 @@ export function faceTexture(scene, who, equipped = null) {
   return composeFace(scene, `face:${c.id}`, [source]);
 }
 
+// Vestiti dei personaggi nella sezione Personaggi: maglietta bianca, cargo neri e scarpe nere
+// (id di data/items.json). Ayo invece è vestito come nel guardaroba.
+export const CHARACTER_OUTFIT = { shirt: 'shirt_white', pants: 'pants_cargo_black', shoes: 'shoes_black' };
+
+// La testa di un personaggio come livello 50×98, da mettere al posto di quella di Ayo (AyoSprite, opzione
+// `head`): il PNG della faccia se è 50×98, altrimenti la faccia ritagliata (o la sagoma col "?") messa
+// nel punto della testa.
+export function headLayerTexture(scene, who) {
+  const source = faceSourceKey(who);
+  if (scene.textures.exists(source)) {
+    const img = scene.textures.get(source).getSourceImage();
+    if (img.width === 50 && img.height === 98) return source;
+  }
+  const key = `head-layer:${who}`;
+  if (scene.textures.exists(key)) return key;
+  const face = faceTexture(scene, who);
+  const canvas = document.createElement('canvas');
+  canvas.width = 50;
+  canvas.height = 98;
+  canvas.getContext('2d').drawImage(scene.textures.get(face).getSourceImage(), HEAD_CROP.x, HEAD_CROP.y);
+  scene.textures.addCanvas(key, canvas);
+  return key;
+}
+
+// Le braccia di un personaggio come livello 50×98 (AyoSprite, opzione `arms`), o null = quelle di Ayo.
+export function armsLayerTexture(scene, who) {
+  const path = getCharacter(who)?.arms;
+  return path && scene.textures.exists(armsSourceKey(path)) ? armsSourceKey(path) : null;
+}
+
 // Faccia non ancora disegnata: una testa grigia in pixel art con il "?" (come gli oggetti "in arrivo").
 export const MISSING_FACE = 'face:missing';
 const QUESTION = ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..'];
@@ -129,7 +163,10 @@ function missingFace(scene) {
 function ayoFace(scene, equipped) {
   const layers = [];
   let head = bodyTextureKey('head');
-  for (const item of wornItems(equipped, 'accessory')) {
+  // gli accessori, più il pezzo dell'outfit che va con loro (il cappello di Babbo Natale)
+  const hat = getItem(equipped.outfit)?.parts?.accessory;
+  const worn = [...wornItems(equipped, 'accessory'), ...(hat ? [{ image: hat }] : [])];
+  for (const item of worn) {
     if (!item.image || !hasArt(scene, item.image)) continue;
     const key = itemTextureKey(item.image);
     if (BODY_PARTS[item.replaces] && item.replaces === 'head') {

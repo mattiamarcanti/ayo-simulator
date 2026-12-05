@@ -24,10 +24,14 @@ function applyTexture(image, imagePath, tint) {
 // - un oggetto con `"replaces": "head"` (passamontagna, casco) prende invece il posto della testa;
 // - un outfit con `parts` disegna le sue immagini negli slot che copre (es. shirt e pants),
 //   al posto dei capi scelti lì, che restano memorizzati e tornano quando si toglie l'outfit;
+//   negli slot multipli invece si aggiunge sopra (il cappello di Babbo Natale sta con gli occhiali);
 // - le immagini ancora vuote (oggetto non disegnato) vengono ignorate: la testa non sparisce.
 export class AyoSprite extends Phaser.GameObjects.Container {
-  constructor(scene, x, y, equipped = {}, { scale = 4 } = {}) {
+  // head, arms: (facoltativi) texture 50×98 da usare al posto della testa e delle braccia di Ayo
+  // (i personaggi: headLayerTexture e armsLayerTexture in characters.js)
+  constructor(scene, x, y, equipped = {}, { scale = 4, head = null, arms = null } = {}) {
     super(scene, x, y);
+    this.bodyKeys = { head, arms };
     this.layers = new Map();
     this.equipped = Object.fromEntries(SLOTS.map((slot) => [slot, isMultiSlot(slot) ? [] : null]));
     this.breath = 0;
@@ -87,7 +91,8 @@ export class AyoSprite extends Phaser.GameObjects.Container {
 
     for (const slot of DRAWN_SLOTS) {
       const outfitPart = outfit?.parts?.[slot];
-      if (outfitPart) {
+      // negli slot multipli (accessori) il pezzo dell'outfit si aggiunge sopra agli altri
+      if (outfitPart && !isMultiSlot(slot)) {
         if (hasArt(this.scene, outfitPart)) show(slot, { image: outfitPart, tint: outfit.tint });
         continue;
       }
@@ -95,6 +100,7 @@ export class AyoSprite extends Phaser.GameObjects.Container {
         if (!item.image || !hasArt(this.scene, item.image)) continue;
         show(BODY_PARTS[item.replaces] ? item.replaces : slot, item);
       }
+      if (outfitPart && hasArt(this.scene, outfitPart)) show(slot, { image: outfitPart, tint: outfit.tint });
     }
 
     for (const layer of LAYER_ORDER) {
@@ -110,7 +116,8 @@ export class AyoSprite extends Phaser.GameObjects.Container {
       } else if (arts.length) {
         applyTexture(object, arts[0].image, arts[0].tint);
       } else if (layer.body) {
-        object.setVisible(true).setTexture(bodyTextureKey(layer.body)).clearTint();
+        const key = this.bodyKeys[layer.body] ?? bodyTextureKey(layer.body);
+        object.setVisible(true).setTexture(key).clearTint();
       } else {
         object.setVisible(false);
       }

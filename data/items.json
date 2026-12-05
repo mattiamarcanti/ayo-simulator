@@ -109,6 +109,18 @@
     "price": null
   },
   {
+    "id": "outfit_santa",
+    "name": "Babbo Natale",
+    "slot": "outfit",
+    "parts": {
+      "shirt": "assets/ayo/items/maglia_ babbo natale_ayo_1.png",
+      "pants": "assets/ayo/items/pantaloni_ babbo natale_ayo_1.png",
+      "accessory": "assets/ayo/items/accessori_ cappello babbo natale_ayo_1.png"
+    },
+    "price": null,
+    "description": "Ho ho ho!"
+  },
+  {
     "id": "background_sky",
     "name": "Cielo azzurro",
     "slot": "background",
