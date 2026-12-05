@@ -2,6 +2,7 @@
   {
     "id": "capo_plaza",
     "name": "Capo Plaza",
+    "face": "assets/characters/Capo Plaza.png",
     "model": "assets/characters/Capo Plaza.vrm",
     "price": 400,
     "description": "Batte forte e non sbaglia un tempo",
@@ -34,6 +35,8 @@
   {
     "id": "olise",
     "name": "Olise",
+    "face": "assets/characters/Olise.png",
+    "arms": "assets/characters/braccia molto scure.png",
     "model": "assets/characters/Olise.vrm",
     "price": 500,
     "description": "Tocco morbido: alza come un regista",
@@ -55,6 +58,7 @@
   {
     "id": "lello",
     "name": "Lello",
+    "face": "assets/characters/Lello.png",
     "model": "assets/characters/Lello.vrm",
     "price": 250,
     "description": "Sempre pronto a tuffarsi",
@@ -75,6 +79,7 @@
   {
     "id": "nucchio",
     "name": "Nucchio",
+    "face": "assets/characters/Nucchio.png",
     "model": "assets/characters/Nucchio.vrm",
     "price": 250,
     "description": "Il jolly della squadra: sa fare un po' di tutto",
