@@ -8,6 +8,8 @@
 //     "name": "Marco",                        nome mostrato
 //     "face": "assets/characters/marco.png",  (facoltativo) la faccia (vedi sotto); senza, una sagoma con "?"
 //     "arms": "assets/characters/braccia scure.png", (facoltativo) le braccia, se non sono quelle di Ayo
+//     "torso": "assets/characters/corpo donna sopra.png", (facoltativi, insieme) il corpo intero già vestito
+//     "legs": "assets/characters/corpo donna sotto.png",  (le ragazze): busto con le braccia, e gambe
 //     "model": "assets/characters/marco.vrm", (facoltativo) il personaggio 3D fatto con VRoid Studio
 //     "price": 200,                           punti per sbloccarlo; null = non ancora in vendita
 //     "default": true,                        (facoltativo) sbloccato fin dall'inizio
@@ -28,6 +30,9 @@
 // con il collo in basso al centro. Finché la faccia non c'è si vede una sagoma grigia col "?" (MISSING_FACE).
 // Le braccia (facoltative, es. "braccia scure.png" per i personaggi di colore) sono un PNG 50×98 come
 // il livello delle braccia di Ayo: si vedono nella sezione Personaggi (armsLayerTexture).
+// Il corpo (facoltativo, per le ragazze) sono due PNG 50×98 senza testa, già vestiti e allineati: "torso"
+// (busto e braccia, che si muovono col respiro) e "legs" (gambe e scarpe, ferme). Nella sezione Personaggi
+// si vedono al posto di braccia e vestiti (bodyLayerTexture).
 // Il corpo e le animazioni sono uguali per tutti (vedi ayoVolley/art.js).
 import { BODY_PARTS, TEST_MODE, bodyTextureKey } from './config.js';
 import { getItem, itemTextureKey, outfitCovering, wornItems } from './catalog.js';
@@ -56,6 +61,7 @@ const byId = new Map();
 
 export const faceSourceKey = (id) => `face-src:${id}`;
 export const armsSourceKey = (path) => `arms-src:${path}`;
+export const bodySourceKey = (path) => `body-src:${path}`;
 
 export function initCharacters(list) {
   characters.length = 0;
@@ -66,7 +72,7 @@ export function initCharacters(list) {
   }
   for (const c of list) {
     const valid = c && typeof c.id === 'string' && c.id !== AYO_ID && typeof c.name === 'string'
-      && (c.face == null || typeof c.face === 'string') && (c.arms == null || typeof c.arms === 'string');
+      && [c.face, c.arms, c.torso, c.legs].every((path) => path == null || typeof path === 'string');
     if (!valid) {
       console.warn('Personaggio ignorato, mancano id o name:', c);
       continue;
@@ -130,6 +136,15 @@ export function headLayerTexture(scene, who) {
 export function armsLayerTexture(scene, who) {
   const path = getCharacter(who)?.arms;
   return path && scene.textures.exists(armsSourceKey(path)) ? armsSourceKey(path) : null;
+}
+
+// Il corpo intero di un personaggio, { torso, legs } (AyoSprite, opzione `body`), o null = braccia e
+// vestiti come gli altri.
+export function bodyLayerTexture(scene, who) {
+  const c = getCharacter(who);
+  const keys = [c?.torso, c?.legs].map((path) => path && bodySourceKey(path));
+  if (!keys.every((key) => key && scene.textures.exists(key))) return null;
+  return { torso: keys[0], legs: keys[1] };
 }
 
 // Faccia non ancora disegnata: una testa grigia in pixel art con il "?" (come gli oggetti "in arrivo").

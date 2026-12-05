@@ -29,9 +29,13 @@ function applyTexture(image, imagePath, tint) {
 export class AyoSprite extends Phaser.GameObjects.Container {
   // head, arms: (facoltativi) texture 50×98 da usare al posto della testa e delle braccia di Ayo
   // (i personaggi: headLayerTexture e armsLayerTexture in characters.js)
-  constructor(scene, x, y, equipped = {}, { scale = 4, head = null, arms = null } = {}) {
+  // body: (facoltativo) { torso, legs }, texture 50×98 del corpo intero già vestito (bodyLayerTexture):
+  // si vedono solo la testa e questo corpo, senza braccia né vestiti. Il busto (con le braccia) respira
+  // con la testa, le gambe stanno ferme.
+  constructor(scene, x, y, equipped = {}, { scale = 4, head = null, arms = null, body = null } = {}) {
     super(scene, x, y);
     this.bodyKeys = { head, arms };
+    this.fullBody = body;
     this.layers = new Map();
     this.equipped = Object.fromEntries(SLOTS.map((slot) => [slot, isMultiSlot(slot) ? [] : null]));
     this.breath = 0;
@@ -45,6 +49,13 @@ export class AyoSprite extends Phaser.GameObjects.Container {
           .setVisible(!layer.slot);
       this.layers.set(layer.body ?? layer.slot, object);
       this.add(object);
+    }
+
+    if (body) {
+      // sopra la testa, così il collo entra nella scollatura; il busto sopra le gambe
+      this.legsImage = new Phaser.GameObjects.Image(scene, 0, 0, body.legs).setOrigin(0.5, 1);
+      this.torsoImage = new Phaser.GameObjects.Image(scene, 0, 0, body.torso).setOrigin(0.5, 1);
+      this.addAt([this.legsImage, this.torsoImage], 1);
     }
 
     this.setEquipped(equipped);
@@ -105,7 +116,11 @@ export class AyoSprite extends Phaser.GameObjects.Container {
       const name = layer.body ?? layer.slot;
       const object = this.layers.get(name);
       const arts = shown.get(name) ?? [];
-      if (object instanceof Phaser.GameObjects.Container) {
+      if (this.fullBody && name !== 'head') {
+        // corpo intero: niente braccia né vestiti
+        if (object instanceof Phaser.GameObjects.Container) object.removeAll(true);
+        object.setVisible(false);
+      } else if (object instanceof Phaser.GameObjects.Container) {
         object.removeAll(true);
         for (const art of arts) {
           const image = new Phaser.GameObjects.Image(this.scene, 0, 0, '__DEFAULT').setOrigin(0.5, 1);
@@ -143,6 +158,7 @@ export class AyoSprite extends Phaser.GameObjects.Container {
   setBreath(offset) {
     this.breath = offset;
     for (const name of UPPER_BODY_LAYERS) this.layers.get(name).y = offset;
+    if (this.torsoImage) this.torsoImage.y = offset;
   }
 
   // Saltello di `height` pixel di Ayo (quindi moltiplicati per la scala).

@@ -4,8 +4,8 @@
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import {
-  AYO_ID, CHARACTER_OUTFIT, STAT_GROUPS, armsLayerTexture, characterName, faceTexture, getCharacter, getCharacters,
-  headLayerTexture, statValues,
+  AYO_ID, CHARACTER_OUTFIT, STAT_GROUPS, armsLayerTexture, bodyLayerTexture, characterName, faceTexture,
+  getCharacter, getCharacters, headLayerTexture, statValues,
 } from '../characters.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { buyCharacter, canPlayCharacter, getEquipped, getPoints } from '../save.js';
@@ -145,7 +145,8 @@ export class CharactersScene extends Phaser.Scene {
     this.show.add(g);
 
     // il personaggio in piedi (grande se c'è posto): Ayo vestito come nel guardaroba, gli altri con la
-    // loro testa, maglietta bianca, cargo neri e scarpe nere (CHARACTER_OUTFIT)
+    // loro testa, maglietta bianca, cargo neri e scarpe nere (CHARACTER_OUTFIT), o il loro corpo intero
+    // se ce l'hanno (le ragazze: "torso" e "legs" nel catalogo)
     const S = L.W >= 360 ? 2 : 1;
     this.player = id === AYO_ID
       ? new AyoSprite(this, L.left + 60, top + SHOW_H - 14, this.equipped, { scale: S })
@@ -153,6 +154,7 @@ export class CharactersScene extends Phaser.Scene {
         scale: S,
         head: headLayerTexture(this, id),
         arms: armsLayerTexture(this, id),
+        body: bodyLayerTexture(this, id),
       });
     if (!owned) {
       this.player.setAlpha(0.45);
