@@ -10,10 +10,10 @@
 //   (il computer ogni tanto fa anche la palla corta).
 // Gli indicatori sono come quelli di NBA 2K: rosso (sbagliato), giallo (buono, il più comune) e una
 // striscia verde (tempismo perfetto). Il risultato dipende dall'indicatore, dalla statistica del giocatore
-// (characters.js) e, per l'attacco, dalla qualità del palleggio. In battuta e schiacciata anche sul giallo
-// la palla può finire in rete o fuori (ERRORS), sul rosso molto più spesso; ricezione e palleggio
-// invece sbagliano solo sul rosso (sul giallo sono solo meno precisi). La schiacciata sul verde invece arriva sempre
-// in campo (niente rete, fuori o muro): poi sta alla difesa avversaria prenderla.
+// (characters.js) e, per l'attacco, dalla qualità del palleggio. Si sbaglia (rete, fuori, ricezione
+// persa) solo sul rosso (ERRORS): sul giallo la palla va sempre di là, solo meno precisa e meno forte,
+// quindi è più difficile fare punto; il muro del computer può fermare le schiacciate gialle e rosse
+// (poi sta alla difesa avversaria prenderla).
 // Il verde non è sempre nello stesso punto della barra (METER.target), quindi non si va "a memoria".
 // Chi non tocca la palla si muove da solo: la difesa si abbassa, un giocatore di prima linea va a muro
 // davanti a chi schiaccia e salta con lui (il muro del computer può fermare le tue schiacciate).
@@ -82,7 +82,7 @@ const T_UP = 0.3;
 // Indicatore stile NBA 2K: la barra si riempie in `fill` secondi e il verde è a `target`.
 // Larghezza (mezza) delle zone verde e gialla, che cresce un po' con la statistica del giocatore.
 // Il verde non è sempre nello stesso punto: a ogni barra cade a caso tra target[0] e target[1].
-const METER = { fill: 0.82, target: [0.64, 0.86], green: 0.012, greenStat: 0.012, yellow: 0.1, yellowStat: 0.05 };
+const METER = { fill: 0.82, target: [0.64, 0.86], green: 0.0105, greenStat: 0.0105, yellow: 0.09, yellowStat: 0.045 };
 // Esito della barra, scritto in basso a destra quando la fermi (il rosso dice se eri in anticipo o in ritardo).
 const GRADES = {
   green: { label: 'PERFETTO!', color: '#7dff6b' },
@@ -90,16 +90,14 @@ const GRADES = {
   early: { label: 'TROPPO PRESTO', color: '#ff5a6a' },
   late: { label: 'TROPPO TARDI', color: '#ff5a6a' },
 };
-// Probabilità di sbagliare (rete o fuori) a seconda del colore preso. Anche il verde non è mai sicuro:
-// un po' di fortuna (o sfortuna) c'è sempre, come nei giochi sportivi.
-// La ricezione sbaglia solo sul rosso (palla persa): sul giallo arriva sempre all'alzatore, solo meno precisa.
-// La schiacciata sul verde non sbaglia mai (green: 0): arriva sempre in campo.
-// L'alzata sbaglia (rete o fuori) solo sul rosso: sul giallo è solo meno precisa e la schiacciata rende meno.
+// Probabilità di sbagliare (rete o fuori) a seconda del colore preso. Si sbaglia solo sul rosso:
+// sul giallo e sul verde la palla va sempre di là (o all'alzatore, per la ricezione). Il giallo è solo
+// meno preciso e meno forte, quindi è più difficile fare punto. La ricezione rossa è sempre palla persa.
 const ERRORS = {
-  serve: { green: 0.03, yellow: 0.09, red: 0.5 },
-  jumpServe: { green: 0.05, yellow: 0.14, red: 0.55 },
-  spike: { green: 0, yellow: 0.15, red: 0.5 },
-  tip: { green: 0.03, yellow: 0.07, red: 0.3 },
+  serve: { green: 0, yellow: 0, red: 0.5 },
+  jumpServe: { green: 0, yellow: 0, red: 0.55 },
+  spike: { green: 0, yellow: 0, red: 0.5 },
+  tip: { green: 0, yellow: 0, red: 0.3 },
   set: { green: 0, yellow: 0, red: 2 / 3 }, // rosso: 2 volte su 3 in rete o fuori, altrimenti alzata scarsa
 };
 // Fortuna: la forza di ogni colpo varia un po' a caso, e chi difende ha sempre almeno DIG_MIN
@@ -108,10 +106,10 @@ const LUCK = { min: 0.85, max: 1.12 };
 const DIG_MIN = 0.16;
 // Il computer: sbaglia meno (errors), colpisce più forte (power), difende meglio (dig); la sua
 // ricezione, quando la prende, schizza via solo sul rosso e solo a volte (shank).
-const CPU = { errors: 0.7, power: 1.1, dig: 0.06, shank: 0.6 };
-// Probabilità che il muro del computer fermi una tua schiacciata (mai sul verde): sul giallo dipende da
-// quanto eri lontano dal verde e da quanto era buono il palleggio, sul rosso è alta.
-const BLOCK = { yellow: 0.08, yellowMiss: 0.14, badSet: 0.1, red: 0.3 };
+const CPU = { errors: 0.7, power: 1.1, dig: 0.2, shank: 0.6 };
+// Probabilità che il muro del computer fermi una tua schiacciata: mai sul verde, 1 volta su 5 sul giallo,
+// 3 su 10 sul rosso (se non è già finita in rete o fuori).
+const BLOCK = { green: 0, yellow: 0.2, red: 0.3 };
 // Dove il pallone tocca il giocatore in ogni posa: sulle braccia unite (bagher), tra le mani
 // (palleggio) o sulla mano destra (schiacciata, battuta); `up` = quanto sta sopra (il raggio del pallone).
 const TOUCH = {
@@ -605,11 +603,12 @@ export class AyoVolleyScene extends Phaser.Scene {
 
   // Esito di battuta, schiacciata o palla corta: errore (rete o fuori) oppure la forza del colpo (0-1).
   // Contano la statistica del giocatore, l'indicatore e, per gli attacchi, la qualità del palleggio.
-  // La schiacciata sul verde non va mai in rete o fuori. jump: battuta in salto (più forte, più rischiosa).
+  // Sul giallo e sul verde non va mai in rete o fuori: sbaglia solo il rosso.
+  // jump: battuta in salto (più forte; sul rosso più rischiosa).
   // cpu: colpo del computer (sbaglia meno e colpisce più forte, vedi CPU).
   resolveShot(kind, res, { stat, setQuality = 1, far = 0, jump = false, cpu = false }) {
     let err = ERRORS[kind === 'serve' && jump ? 'jumpServe' : kind][res.grade];
-    const sure = kind === 'spike' && res.grade === 'green';
+    const sure = res.grade !== 'red';
     if (!sure) {
       if (kind !== 'serve') err += (1 - setQuality) * 0.12;
       if (kind === 'spike') err += Math.max(0, far - 0.4) * 0.25;
@@ -1185,9 +1184,9 @@ export class AyoVolleyScene extends Phaser.Scene {
     const far = Math.abs(p.y - L.netY) / L.half;
     const cpu = p.team === 'away';
     let shot = perfect ? { fault: null, power: 1 } : this.resolveShot(kind, res, { stat: p.stats.attack, setQuality, far, cpu });
-    // il muro del computer può fermare la tua schiacciata (mai quella sul verde)
+    // il muro del computer può fermare la tua schiacciata gialla o rossa (mai quella sul verde)
     if (!cpu && kind === 'spike' && !shot.fault && res.grade !== 'green' && this.block?.attacker === p
-      && Math.random() < this.blockChance(res, setQuality)) {
+      && Math.random() < BLOCK[res.grade]) {
       shot = { fault: 'block', power: 0 };
     }
     const tip = kind === 'tip';
@@ -1208,13 +1207,6 @@ export class AyoVolleyScene extends Phaser.Scene {
       this.popupAt('COMBO PERFETTA!', { x: c.x, y: c.y, z: c.z + 20 * L.S }, '#7dff6b');
     }
     return this.launchAttack(p, { target, kind, perfect, ...shot });
-  }
-
-  // Probabilità che il muro del computer fermi la schiacciata (vedi BLOCK).
-  blockChance(res, setQuality) {
-    if (res.grade === 'green') return 0;
-    if (res.grade === 'red') return BLOCK.red;
-    return BLOCK.yellow + BLOCK.yellowMiss * (1 - res.q) + BLOCK.badSet * (1 - setQuality);
   }
 
   // Chi difende contro `attacker`: un giocatore di prima linea va a rete davanti a lui per il muro
@@ -1857,7 +1849,7 @@ export class AyoVolleyScene extends Phaser.Scene {
       'Secondo tocco: palleggio. Tocca il compagno a cui alzarla.',
       'Terzo tocco: schiacciata! Tocca un punto del campo avversario.',
       'Poi ferma la barra: rosso sbagliato, giallo buono, verde perfetto! Il verde cambia posto ogni volta.',
-      'Col giallo la palla può finire in rete, fuori o sul muro. La schiacciata verde arriva sempre in campo!',
+      'Con giallo e verde la palla va sempre di là: sbagli solo col rosso. Il muro può fermare la schiacciata gialla, mai la verde!',
       'Puoi trascinare i tuoi giocatori col dito per metterli dove vuoi.',
       `Vince chi arriva a ${WIN_POINTS} punti con 2 di vantaggio.`,
     ];
