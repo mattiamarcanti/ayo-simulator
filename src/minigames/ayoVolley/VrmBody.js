@@ -15,6 +15,8 @@ import { getThree } from './three.js';
 const FINGERS = ['Index', 'Middle', 'Ring', 'Little'];
 const FINGER_CURL = [0.35, 0.55, 0.4]; // prossimale, intermedia, distale (radianti)
 const THUMB_CURL = 0.3;
+const FIST_CURL = [1.35, 1.5, 1.0]; // pugno chiuso
+const FIST_THUMB = 0.7;
 const HEAD_YAW = 0.9; // quanto può girare la testa verso la palla (radianti)
 const HEAD_PITCH = 0.45;
 
@@ -51,6 +53,15 @@ export class VrmBody {
       };
     };
     this.legs = { left: leg('left'), right: leg('right') };
+    // braccia: lunghezze del braccio e dell'avambraccio, nelle unità del gioco (servono a portare
+    // i polsi del modello esattamente dove sono le mani del gioco, cioè sul pallone)
+    const arm = (side) => {
+      const up = pos(`${side}UpperArm`);
+      const low = pos(`${side}LowerArm`);
+      const hand = pos(`${side}Hand`);
+      return { upper: up.distanceTo(low) * this.scale, fore: low.distanceTo(hand) * this.scale };
+    };
+    this.arms = { left: arm('left'), right: arm('right') };
     // il modello dentro al gruppo del giocatore: il suo "avanti" diventa l'avanti del giocatore
     vrm.scene.scale.setScalar(this.scale);
     vrm.scene.rotation.y = this.v0 ? -Math.PI / 2 : Math.PI / 2;
@@ -73,6 +84,7 @@ export class VrmBody {
     this.q = {
       inv: new THREE.Quaternion(), id: new THREE.Quaternion(),
       a: new THREE.Vector3(), b: new THREE.Vector3(), dir: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0),
+      sh: new THREE.Vector3(), twist: new THREE.Quaternion(),
       euler: new THREE.Euler(0, 0, 0, 'YXZ'),
     };
   }
@@ -107,17 +119,25 @@ export class VrmBody {
     });
   }
 
-  // Mani un po' chiuse (a riposo le dita di VRoid sono dritte e aperte).
-  curlFingers() {
+  // Mani un po' chiuse (a riposo le dita di VRoid sono dritte e aperte). grip: 0 = rilassate,
+  // 1 = pugno (le esultanze coi pugni). Le dita non sono tutte uguali: verso il mignolo si chiudono di più.
+  curlFingers(grip = 0) {
     for (const side of ['left', 'right']) {
-      const s = (side === 'left' ? -1 : 1) * (this.v0 ? -1 : 1);
-      for (const f of FINGERS) {
+      const s = this.side(side);
+      FINGERS.forEach((f, n) => {
+        const more = 1 + n * 0.08;
         ['Proximal', 'Intermediate', 'Distal'].forEach((part, i) => {
-          this.bone(`${side}${f}${part}`)?.rotation.set(0, 0, s * FINGER_CURL[i]);
+          const c = (FINGER_CURL[i] + (FIST_CURL[i] - FINGER_CURL[i]) * grip) * more;
+          this.bone(`${side}${f}${part}`)?.rotation.set(0, 0, s * c);
         });
-      }
-      this.bone(`${side}ThumbProximal`)?.rotation.set(0, -s * THUMB_CURL, 0);
+      });
+      this.bone(`${side}ThumbProximal`)?.rotation.set(0, -s * (THUMB_CURL + (FIST_THUMB - THUMB_CURL) * grip), 0);
     }
+  }
+
+  // Segno delle rotazioni che chiudono la mano (dita e polso verso il palmo) per il lato `side`.
+  side(side) {
+    return (side === 'left' ? -1 : 1) * (this.v0 ? -1 : 1);
   }
 
   // Gira l'osso `name` perché punti da a verso b (punti dello spazio del giocatore); rest = la direzione
@@ -133,6 +153,51 @@ export class VrmBody {
     return world;
   }
 
+  // Gomito per portare il polso da `sh` (spalla del modello) a `hand` con braccio lungo a e avambraccio
+  // lungo b (cinematica inversa a due ossa). Il gomito si piega dalla parte del gomito del gioco (pole).
+  // Restituisce { elbow, hand } (la mano si avvicina se è troppo lontana). Punti { x, y, z } del giocatore.
+  solveArm(sh, hand, pole, a, b) {
+    let dx = hand.x - sh.x;
+    let dy = hand.y - sh.y;
+    let dz = hand.z - sh.z;
+    const len = Math.hypot(dx, dy, dz) || 1e-6;
+    const d = Math.max(Math.abs(a - b) + 0.01, Math.min(a + b - 0.01, len));
+    dx /= len;
+    dy /= len;
+    dz /= len;
+    // direzione verso il gomito del gioco, senza la parte lungo spalla-mano
+    let px = pole.x - sh.x;
+    let py = pole.y - sh.y;
+    let pz = pole.z - sh.z;
+    const k = px * dx + py * dy + pz * dz;
+    px -= dx * k;
+    py -= dy * k;
+    pz -= dz * k;
+    let pl = Math.hypot(px, py, pz);
+    if (pl < 1e-4) {
+      // gomito del gioco sulla linea spalla-mano: si piega verso il basso
+      px = 0;
+      py = -1;
+      pz = 0;
+      const k2 = py * dy;
+      px -= dx * k2;
+      py -= dy * k2;
+      pz -= dz * k2;
+      pl = Math.hypot(px, py, pz) || 1;
+    }
+    px /= pl;
+    py /= pl;
+    pz /= pl;
+    const cos = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
+    const sin = Math.sqrt(1 - cos * cos);
+    const elbow = {
+      x: sh.x + (dx * cos + px * sin) * a,
+      y: sh.y + (dy * cos + py * sin) * a,
+      z: sh.z + (dz * cos + pz * sin) * a,
+    };
+    return { elbow, hand: { x: sh.x + dx * d, y: sh.y + dy * d, z: sh.z + dz * d } };
+  }
+
   // La posa J (articolazioni del giocatore, vedi Player3D) sul modello. look: dove sta la palla, nello
   // spazio del giocatore (null = guarda avanti).
   pose(J, look) {
@@ -142,10 +207,15 @@ export class VrmBody {
     const FWD = this.v0 ? -1 : 1;
     const id = this.q.id;
 
-    // busto: il bacino resta dritto, la schiena si piega come lo scheletro del gioco
+    // busto: il bacino resta dritto, la schiena si piega come lo scheletro del gioco e le spalle girano
+    // (twist, + = spalla destra indietro) attorno alla schiena
     const spine = this.aim('spine', J.hip, J.neck, V(0, 1, 0), id);
-    for (const name of ['chest', 'upperChest', 'neck', 'leftShoulder', 'rightShoulder']) this.bone(name)?.quaternion.identity();
+    for (const name of ['upperChest', 'neck', 'leftShoulder', 'rightShoulder']) this.bone(name)?.quaternion.identity();
     this.bone('hips').quaternion.identity();
+    const chestBone = this.bone('chest');
+    const twist = this.q.twist.setFromAxisAngle(this.q.up, chestBone ? (-(J.twist ?? 0) * Math.PI) / 180 : 0);
+    chestBone?.quaternion.copy(twist);
+    const chest = spine.clone().multiply(twist);
 
     // gambe: la gamba "davanti" (F) del gioco è la destra
     const legs = [['right', J.legF], ['left', J.legB]];
@@ -162,14 +232,6 @@ export class VrmBody {
       lowest = Math.max(lowest, m.ankleY - (m.hipOffsetY + m.thigh * d1.y + m.shin * d2.y));
     }
 
-    // braccia: il braccio "davanti" (F) del gioco è il destro; a riposo (a T) il sinistro punta verso +X
-    const arms = [['right', J.armF, -X], ['left', J.armB, X]];
-    for (const [side, A, x] of arms) {
-      const upper = this.aim(`${side}UpperArm`, A.shoulder, A.elbow, V(x, 0, 0), spine);
-      this.aim(`${side}LowerArm`, A.elbow, A.hand, V(x, 0, 0), upper);
-      this.bone(`${side}Hand`)?.quaternion.identity();
-    }
-
     // testa: dritta e girata verso la palla (entro HEAD_YAW / HEAD_PITCH)
     let yaw = 0;
     let pitch = 0;
@@ -183,13 +245,38 @@ export class VrmBody {
     }
     const headWorld = new THREE.Quaternion().slerpQuaternions(spine, id, 0.6)
       .multiply(new THREE.Quaternion().setFromEuler(this.q.euler.set(pitch, yaw, 0)));
-    this.bone('head')?.quaternion.copy(spine.clone().invert().multiply(headWorld));
+    this.bone('head')?.quaternion.copy(chest.clone().invert().multiply(headWorld));
 
     // bacino: avanti/indietro e di lato come lo scheletro; in altezza in modo che il piede più basso
-    // tocchi terra (in aria resta dove dice lo scheletro, il salto lo fa il gioco)
+    // tocchi terra. In aria (o sdraiato, nel tuffo) sta dove dice lo scheletro: il salto lo fa il gioco.
     const hip = this.toModel(J.hip, V()).divideScalar(this.scale);
     const hips = this.bone('hips');
-    hips.position.set(hip.x, J.air ? hip.y : lowest, hip.z);
+    const free = Math.max(J.air ?? 0, J.floor ?? 0);
+    hips.position.set(hip.x, lowest + (hip.y - lowest) * free, hip.z);
+
+    // braccia: il braccio "davanti" (F) del gioco è il destro; a riposo (a T) il sinistro punta verso +X.
+    // Il polso del modello va esattamente sulla mano del gioco (dove arriva il pallone), il gomito si
+    // piega come quello del gioco.
+    const arms = [['right', J.armF, -X], ['left', J.armB, X]];
+    const group = this.object.parent;
+    for (const [side, A, x] of arms) {
+      const node = this.bone(`${side}UpperArm`);
+      if (!node || !group) continue;
+      node.updateWorldMatrix(true, false);
+      const w = group.worldToLocal(node.getWorldPosition(this.q.sh));
+      const { elbow, hand } = this.solveArm({ x: w.x, y: w.y, z: w.z }, A.hand, A.elbow, this.arms[side].upper, this.arms[side].fore);
+      const upper = this.aim(`${side}UpperArm`, w, elbow, V(x, 0, 0), chest);
+      this.aim(`${side}LowerArm`, elbow, hand, V(x, 0, 0), upper);
+      // polso: un po' piegato verso il palmo, come una mano rilassata (Player3D: wristF / wristB)
+      const flex = (side === 'right' ? J.wristF : J.wristB) ?? 0;
+      this.bone(`${side}Hand`)?.rotation.set(0, 0, this.side(side) * flex);
+    }
+    // dita: rilassate o a pugno, cambiano piano (Player3D: grip)
+    const grip = J.grip ?? 0;
+    if (Math.abs(grip - (this.gripShown ?? 0)) > 0.02) {
+      this.gripShown = grip;
+      this.curlFingers(grip);
+    }
   }
 
   // Espressione della faccia: 'happy', 'sad' o null.

@@ -11,63 +11,177 @@
 // `heading` (angolo sul piano): verso la rete quando sta per colpire o batte (locked), verso dove corre
 // quando corre, altrimenti verso la palla (lookAt). Stesse funzioni di VolleyPlayer (il giocatore 2D).
 import { FACE_NECK, HEAD_CROP } from '../../characters.js';
-import { ANIMS, BODY_COLORS, FRAME_JOINTS, KITS, POSE_JOINTS } from './art.js';
+import { ANIMS, BODY_COLORS, FRAME_POSES, KITS, POSES } from './art.js';
 import { getThree } from './three.js';
 import { VrmBody } from './VrmBody.js';
 
 export const RUN_SPEED = 130; // pixel al secondo
 const TURN_SPEED = 10; // radianti al secondo
 const LOOK_DEADZONE = 0.35; // radianti: per piccole differenze non si gira (niente tremolii)
-// Distanza dal centro del corpo, di lato. Le gambe si aprono un po' verso il basso (piedi alla larghezza
-// delle spalle, come nella posizione d'attesa della pallavolo) e i gomiti stanno un po' in fuori.
-const LAT = { hip: 3.4, knee: 4.2, foot: 5.0, shoulder: 7.4, elbowOut: 1.4, joined: 1.6 };
-// Nel disegno di tre quarti la spalla e l'anca davanti sono un po' più avanti di quelle dietro:
-// in 3D si rimettono in linea (spostamento in avanti e in basso, in pixel del disegno).
-const SHIFT = { armF: [-1.5, 0], armB: [2.5, 0.5], legF: [-0.5, 0], legB: [1.5, 0.5] };
+// Distanza dal centro del corpo, di lato: anche, spalle e mani unite (bagher).
+const LAT = { hip: 3.6, shoulder: 7.3, joined: 1.6 };
 const OUTLINE = 0.55; // spessore del contorno
-// In 3D le gambe sono un po' più lunghe che nel disegno 2D (figura più slanciata, da atleta):
-// tutto ciò che sta sopra l'anca si alza di conseguenza, i piedi restano a terra.
+// In 3D le gambe sono un po' più lunghe che nel disegno 2D (figura più slanciata, da atleta).
 const LEG_STRETCH = 1.18;
+// Lunghezze dei pezzi (pixel del disegno): busto fino al collo, petto e spalle lungo il busto, braccio,
+// avambraccio (fino al polso), coscia, tibia, piede (dalla caviglia alla punta) e tallone.
+// Busto e braccia hanno le proporzioni del modello 3D di Ayo (assets/ayo/ayo.vrm): così le sue mani
+// arrivano proprio dove il gioco fa toccare il pallone.
+const LEN = { torso: 23.5, chest: 15, shoulder: 20.7, upper: 9.6, fore: 8.8, thigh: 15 * LEG_STRETCH, shin: 15 * LEG_STRETCH, foot: 5, heel: 1.5 };
+const TOE_OUT = 10; // le punte dei piedi un po' in fuori
+const DEG = Math.PI / 180;
+// apertura di lato di braccia tese che si uniscono davanti (bagher): le mani si toccano al centro
+const JOINED_OUT = -Math.asin((LAT.shoulder - LAT.joined) / (LEN.upper + LEN.fore)) / DEG;
+// Varianti delle animazioni: ogni giocatore ha il suo stile (style) e fa sempre la sua.
+// ready: ognuno la sua (secondo lo stile). cheer e sad: una a caso, e durante la festa (o la
+// delusione) ogni tanto si cambia, così non sono mai uguali.
+const VARIANTS = {
+  ready: ['ready', 'ready2', 'ready3'],
+  cheer: ['cheer', 'cheer2', 'cheer3', 'cheer4', 'cheer5', 'cheer6', 'cheer7', 'cheer8', 'cheer9', 'cheer10'],
+  sad: ['sad', 'sad2', 'sad3', 'sad4', 'sad5', 'sad6', 'sad7', 'sad8', 'sad9'],
+};
+const RANDOM_VARIANTS = ['cheer', 'sad'];
+// Gesti dell'attesa (art.js), diversi per stile: ognuno ha i suoi preferiti.
+const FIDGETS = [
+  ['fShift', 'fShiftR', 'fLook', 'fHips', 'fStretch', 'fShake', 'fCalf', 'fKnees', 'fWipe', 'fSide'],
+  ['fHop', 'fHop', 'fCalf', 'fSwing', 'fShake', 'fLeg', 'fSquat', 'fShift', 'fLook', 'fClap'],
+  ['fClap', 'fShiftR', 'fSide', 'fHips', 'fLook', 'fWipe', 'fSwing', 'fStretch', 'fKnees', 'fLeg'],
+];
+// durante lo scambio (non nella pausa tra un punto e l'altro) solo i gesti piccoli
+const CALM_ONLY = ['fHop', 'fClap', 'fStretch', 'fSide', 'fKnees', 'fSquat', 'fLeg', 'fSwing'];
+const WALK_SPEED = 32; // gironzolare nel campo
+
+// Braccia vive: sopra all'animazione le braccia non stanno mai ferme. Oscillano piano (come quando si
+// respira e si sta in piedi), restano indietro quando il corpo accelera o si gira (inerzia, con una
+// molla) e i polsi si piegano un po' seguendo il movimento. LIVE: quanto, per animazione (0 = niente:
+// nei colpi la mano deve stare esattamente dove arriva il pallone). Le fidget (f*) valgono come idle.
+const LIVE = {
+  idle: 1, walk: 1, ready: 0.85, defense: 0.75, cheer: 0.9, sad: 0.8, run: 0.7, shuffle: 0.7, backpedal: 0.7,
+  hold: 0, land: 0.6, softLand: 0.6, blockLand: 0.5, approach: 0.4, fidget: 0.8,
+};
+const SWAY = { swing: 6, swing2: 3, out: 3.5, elbow: 7 }; // gradi
+const INERTIA = { acc: 0.05, turn: 9, max: 28 }; // gradi per (px/s²), gradi per (rad/s), massimo
+const SPRING = { k: 55, damp: 9 };
+// Mani: 0 = aperte e rilassate, 1 = pugno. Per le animazioni non scritte qui: rilassate.
+const GRIP = { cheer: 1, cheer2: 1, cheer7: 1, cheer8: 0.8, sad9: 1, run: 0.45, approach: 0.3, fShake: 0, set: 0, setPrep: 0 };
+const WRIST = 0.12; // piega del polso a riposo (radianti)
+const STROLL = [8, 24]; // quanto si allontana gironzolando dal suo posto
+// Animazioni di corsa: si sceglie da sola quella giusta per la direzione (vedi update).
+const RUN_ANIMS = ['run', 'shuffle', 'backpedal'];
 
 // ------------------------------------------------------------------ scheletro in 3D
 
-// Articolazioni in 3D, rispetto ai piedi: x in avanti, y in alto, z di lato (+ = destra).
-// Braccio e gamba "davanti" (F) sono a destra, quelli "dietro" (B) a sinistra.
-function to3D(j) {
-  const lift = -j.hip.y * (LEG_STRETCH - 1);
-  const v = (q, lat, [dx, dy] = [0, 0]) => ({ x: q.x + dx, y: -(q.y + dy) + lift, z: lat });
-  const vl = (q, lat, [dx, dy] = [0, 0]) => ({ x: q.x + dx, y: -(q.y + dy) * LEG_STRETCH, z: lat });
+// Gira il punto q attorno a c: di `a` gradi attorno all'asse di lato (z: + = in avanti) o in avanti (x).
+const DEGR = Math.PI / 180;
+function rotZ(q, c, a) {
+  const s = Math.sin(a * DEGR);
+  const k = Math.cos(a * DEGR);
+  const x = q.x - c.x;
+  const y = q.y - c.y;
+  return { x: c.x + x * k - y * s, y: c.y + x * s + y * k, z: q.z };
+}
+function rotX(q, c, a) {
+  const s = Math.sin(a * DEGR);
+  const k = Math.cos(a * DEGR);
+  const y = q.y - c.y;
+  const z = q.z - c.z;
+  return { x: q.x, y: c.y + y * k - z * s, z: c.z + y * s + z * k };
+}
+// Braccio mosso: tutto il braccio avanti/indietro (swing) e di lato (out) attorno alla spalla, e
+// l'avambraccio piegato in più (elbow) attorno al gomito.
+function swingArm(A, swing, outA, elbowA) {
+  let elbow = rotX(rotZ(A.elbow, A.shoulder, swing), A.shoulder, outA);
+  let hand = rotX(rotZ(A.hand, A.shoulder, swing), A.shoulder, outA);
+  hand = rotZ(hand, elbow, elbowA);
+  return { shoulder: A.shoulder, elbow, hand };
+}
+
+const lerp = (a, b, u) => a + (b - a) * u;
+const smooth = (u) => u * u * (3 - 2 * u);
+const add = (p, d, k) => ({ x: p.x + d.x * k, y: p.y + d.y * k, z: p.z + d.z * k });
+
+// Direzione: angolo `a` (gradi; 0 = giù, 90 = avanti, 180 = su) nel piano avanti F / su, aperta di
+// `out` gradi verso il lato R (side = +1 destra, -1 sinistra). F e R sono orizzontali.
+function dir(a, out, F, R, side) {
+  const s = Math.sin(a * DEG);
+  const c = Math.cos(a * DEG);
+  const so = Math.sin(out * DEG) * side;
+  const co = Math.cos(out * DEG);
+  return { x: F.x * s * co + R.x * so, y: -c * co, z: F.z * s * co + R.z * so };
+}
+
+// Articolazioni in 3D di una posa (completa, da art.js), con l'anca sopra i piedi in (0, 0, 0):
+// x in avanti, y in alto, z di lato (+ = destra). Braccio e gamba F sono i destri, B i sinistri.
+function limbs(pose) {
+  const hip = { x: -pose.lean * 0.1 + pose.shift, y: 0, z: 0 };
+  const F = { x: 1, y: 0, z: 0 };
+  const R = { x: 0, y: 0, z: 1 };
+  // busto: in avanti (lean) e di lato (tilt); le spalle girano attorno al busto (twist)
+  const l = pose.lean * DEG;
+  const t = pose.tilt * DEG;
+  const n = Math.hypot(Math.sin(l), Math.cos(l), Math.sin(t));
+  const up = { x: Math.sin(l) / n, y: Math.cos(l) / n, z: Math.sin(t) / n };
+  const tw = pose.twist * DEG;
+  const Fc = { x: Math.cos(tw), y: 0, z: Math.sin(tw) };
+  const Rc = { x: -Math.sin(tw), y: 0, z: Math.cos(tw) };
+  const neck = add(hip, up, LEN.torso);
+  const chest = add(hip, up, LEN.chest);
+  const shoulders = add(hip, up, LEN.shoulder);
   const leg = (key, side) => {
-    const l = j[key];
-    const s = SHIFT[key];
-    return {
-      hip: vl(l.hip, side * LAT.hip, s),
-      knee: vl(l.knee, side * LAT.knee, s),
-      ankle: vl(l.ankle, side * LAT.foot, s),
-      toe: vl(l.toe, side * LAT.foot, s),
-      heel: vl(l.heel, side * LAT.foot, s),
-    };
+    const [a, k, out] = pose[key];
+    const h = add(hip, R, side * LAT.hip);
+    const knee = add(h, dir(a, out, F, R, side), LEN.thigh);
+    const ankle = add(knee, dir(a + k, out * 0.45, F, R, side), LEN.shin);
+    const toeOut = { x: Math.cos(TOE_OUT * DEG), y: 0, z: side * Math.sin(TOE_OUT * DEG) };
+    const foot = dir(pose[key === 'legF' ? 'toeF' : 'toeB'], 0, toeOut, R, side);
+    return { hip: h, knee, ankle, toe: add(ankle, foot, LEN.foot), heel: add(ankle, foot, -LEN.heel) };
   };
   const arm = (key, side) => {
-    const a = j[key];
-    const s = SHIFT[key];
-    const sh = side * LAT.shoulder;
-    const hand = side * (j.joined ? LAT.joined : LAT.shoulder);
-    const elbow = j.joined ? sh + (hand - sh) * 0.45 : sh + side * LAT.elbowOut;
-    return { shoulder: v(a.shoulder, sh, s), elbow: v(a.elbow, elbow, s), hand: v(a.hand, hand, s) };
+    const [a, e, out, fore] = pose[key];
+    const sh = add(shoulders, Rc, side * LAT.shoulder);
+    const elbow = add(sh, dir(a, lerp(out, JOINED_OUT, pose.joined), Fc, Rc, side), LEN.upper);
+    const hand = add(elbow, dir(a + e, lerp(fore, JOINED_OUT, pose.joined), Fc, Rc, side), LEN.fore);
+    return { shoulder: sh, elbow, hand };
   };
+  return { hip, chest, neck, legF: leg('legF', 1), legB: leg('legB', -1), armF: arm('armF', 1), armB: arm('armB', -1) };
+}
+
+// Quanto scende il punto più basso: i piedi; sdraiato (floor) anche ginocchia, mani e busto.
+function lowest(j, floor) {
+  const feet = (L) => Math.min(L.ankle.y - 2, L.toe.y - 1.5, L.heel.y - 1.5);
+  let low = Math.min(feet(j.legF), feet(j.legB));
+  if (floor > 0) {
+    const body = Math.min(
+      j.legF.knee.y - 2.7, j.legB.knee.y - 2.7, j.armF.hand.y - 2, j.armB.hand.y - 2,
+      j.armF.elbow.y - 2.3, j.armB.elbow.y - 2.3, j.chest.y - 3.5, j.hip.y - 4, j.neck.y - 3,
+    );
+    low = lerp(low, Math.min(low, body), floor);
+  }
+  return low;
+}
+
+let standHip = null;
+// Posa → articolazioni rispetto ai piedi (a terra y = 0). A terra il punto più basso tocca il suolo;
+// in aria l'anca sta dove sarebbe da in piedi (più lift), a metà (air tra 0 e 1) in mezzo.
+function to3D(pose) {
+  standHip ??= -lowest(limbs(POSES.STAND), 0);
+  const j = limbs(pose);
+  const y = lerp(-lowest(j, pose.floor), standHip + pose.lift, pose.air);
+  const move = (q) => ({ x: q.x, y: q.y + y, z: q.z });
+  const leg = (L) => ({ hip: move(L.hip), knee: move(L.knee), ankle: move(L.ankle), toe: move(L.toe), heel: move(L.heel) });
+  const arm = (A) => ({ shoulder: move(A.shoulder), elbow: move(A.elbow), hand: move(A.hand) });
   return {
-    hip: v(j.hip, 0), chest: v(j.chest, 0), neck: v(j.neck, 0),
-    legF: leg('legF', 1), legB: leg('legB', -1), armF: arm('armF', 1), armB: arm('armB', -1),
-    air: j.air ? 1 : 0,
+    hip: move(j.hip), chest: move(j.chest), neck: move(j.neck),
+    legF: leg(j.legF), legB: leg(j.legB), armF: arm(j.armF), armB: arm(j.armB),
+    air: pose.air, floor: pose.floor, twist: pose.twist,
   };
 }
 
 let frames3 = null;
-let poses3 = null;
-const frameJoints = (i) => (frames3 ??= FRAME_JOINTS.map(to3D))[i];
-// Articolazioni di una posa chiave (KEYS in art.js), per sapere dove sarà la mano al momento del colpo.
-export const poseJoints = (name) => (poses3 ??= Object.fromEntries(Object.entries(POSE_JOINTS).map(([k, j]) => [k, to3D(j)])))[name];
+const poses3 = {};
+const frameJoints = (i) => (frames3 ??= FRAME_POSES.map(to3D))[i];
+// Articolazioni di una posa chiave (POSES in art.js), per sapere dove sarà la mano al momento del colpo.
+export const poseJoints = (name) => (poses3[name] ??= to3D(POSES[name]));
 
 const mix = (a, b, u) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u });
 const along = (p, d, k) => ({ x: p.x + d.x * k, y: p.y + d.y * k, z: p.z + d.z * k });
@@ -79,13 +193,14 @@ function unit(a, b) {
   return { x: x / l, y: y / l, z: z / l };
 }
 
-// Posa a metà tra due fotogrammi.
+// Posa a metà tra due pose (articolazioni).
 function blendJoints(a, b, u) {
   if (u <= 0.001 || a === b) return a;
+  if (u >= 0.999) return b;
   const out = {};
   for (const [k, va] of Object.entries(a)) {
     const vb = b[k];
-    if (typeof va === 'number') out[k] = u < 0.5 ? va : vb;
+    if (typeof va === 'number') out[k] = va + (vb - va) * u;
     else if ('x' in va) out[k] = mix(va, vb, u);
     else out[k] = Object.fromEntries(Object.entries(va).map(([n, q]) => [n, mix(q, vb[n], u)]));
   }
@@ -223,7 +338,7 @@ function temps(THREE) {
 }
 
 export class Player3D {
-  constructor(scene, view, { kit, face, x, y, team, name, number = 1, vrm = null }) {
+  constructor(scene, view, { kit, face, x, y, team, name, number = 1, vrm = null, style = 0 }) {
     const THREE = getThree();
     this.THREE = THREE;
     this.scene = scene;
@@ -246,6 +361,21 @@ export class Player3D {
     this.netHeading = team === 'away' ? Math.PI / 2 : -Math.PI / 2;
     this.heading = this.netHeading;
     this.flipped = false;
+    // stile del giocatore: quale variante fa delle animazioni (attesa, festa, delusione) e a che ritmo,
+    // così i giocatori non si muovono tutti uguali e tutti insieme
+    this.style = style;
+    this.tempo = 0.88 + Math.random() * 0.24;
+    this.fade = null;
+    this.idle = null; // attesa: tra quanto fa un gesto o gironzola ({ t })
+    this.chain = null; // festa / delusione: tra quanto cambia gesto ({ t })
+    this.anchor = { x, y }; // il suo posto: gironzola qui intorno
+    this.lastFidget = null;
+    // braccia vive: fasi a caso (ognuno oscilla a modo suo), molle dell'inerzia, quanto (live)
+    this.live = 0;
+    this.grip = 0;
+    this.phase = Array.from({ length: 8 }, () => Math.random() * Math.PI * 2);
+    this.springs = { F: { s: 0, v: 0, o: 0, w: 0 }, B: { s: 0, v: 0, o: 0, w: 0 } };
+    this.motion = { x, y, vf: 0, vr: 0, af: 0, ar: 0, h: this.heading, turn: 0, t: 0 };
 
     this.group = new THREE.Group();
     this.group.scale.setScalar(this.S);
@@ -289,8 +419,9 @@ export class Player3D {
     this.render();
   }
 
+  // gironzolare non conta: per il gioco chi gironzola è fermo (e lo si può fermare in ogni momento)
   get moving() {
-    return this.move !== null;
+    return this.move !== null && !this.move.stroll;
   }
 
   get airborne() {
@@ -298,31 +429,86 @@ export class Player3D {
   }
 
   // Animazione da ANIMS. Quelle che non si ripetono restano sull'ultimo fotogramma.
-  play(name, { onEnd = null } = {}) {
-    const def = ANIMS[name];
+  // idle, cheer e sad hanno più varianti: ognuno fa quella del suo stile.
+  // Si passa dalla posa di prima alla nuova in `fade` secondi (quello dell'animazione se manca).
+  play(name, { onEnd = null, fade = null, fidget = false } = {}) {
+    const variants = VARIANTS[name];
+    let key = name;
+    if (variants && RANDOM_VARIANTS.includes(name)) {
+      const others = variants.filter((v) => v !== this.anim?.key);
+      key = others[Math.floor(Math.random() * others.length)];
+    } else if (variants) {
+      key = variants[this.style % variants.length];
+    }
+    const def = ANIMS[key];
     if (!def) return this;
-    this.anim = { name, def, t: 0, onEnd };
-    this.setFrame(def.frames[0]);
+    // un'animazione nuova ferma il gironzolare (tranne la camminata stessa)
+    if (this.move?.stroll && key !== 'walk') this.move = null;
+    // attesa: ogni tanto un gesto o due passi; festa e delusione: ogni tanto cambiano gesto
+    if (name === 'idle') this.idle = { t: 0.6 + Math.random() * 2.2 };
+    else if (!fidget && key !== 'walk') this.idle = null;
+    this.chain = RANDOM_VARIANTS.includes(name) ? { t: 0.9 + Math.random() * 0.8 } : null;
+    const from = this.anim ? this.currentJoints() : null;
+    // le animazioni che si ripetono partono da un punto a caso (i giocatori non vanno a tempo tra loro)
+    const t = def.loop && name !== 'run' ? Math.random() * (def.frames.length / def.fps) : 0;
+    this.anim = { name, key, def, t, onEnd };
+    this.frame = def.frames[0];
+    const T = fade ?? def.fade;
+    this.fade = from && T > 0 ? { from, t: 0, T } : null;
+    this.joints = from;
     this.body?.setMood(name === 'cheer' ? 'happy' : name === 'sad' ? 'sad' : null);
     return this;
   }
 
-  setFrame(frame) {
-    this.frame = frame;
-    this.joints = null;
-    return this;
-  }
-
-  // Corre fino a (x, y). onArrive quando arriva.
-  runTo(x, y, { speed = RUN_SPEED, onArrive = null, rest = 'idle' } = {}) {
+  // Corre fino a (x, y). onArrive quando arriva; rest = l'animazione all'arrivo.
+  // anim: l'animazione mentre si muove (se manca, la corsa giusta per la direzione: vedi runAnim).
+  // sideStep: si sposta senza girarsi (passi laterali o all'indietro), come chi segue la palla in difesa.
+  runTo(x, y, { speed = RUN_SPEED, onArrive = null, rest = 'idle', anim = null, sideStep = false } = {}) {
+    this.anchor = { x, y };
     if (Math.hypot(x - this.x, y - this.y) < 1) {
       this.move = null;
       onArrive?.();
       return this;
     }
-    this.move = { x, y, speed: speed * this.S, onArrive, rest };
-    if (!this.airborne) this.play('run');
+    this.move = { x, y, speed: speed * this.S, onArrive, rest, anim, sideStep };
+    // se sta già correndo così non ricomincia l'animazione (es. mentre lo trascini col dito)
+    const run = anim ?? this.runAnim();
+    if (!this.airborne && this.anim?.name !== run) this.play(run);
     return this;
+  }
+
+  // Attesa: ogni tanto un gesto (FIDGETS) oppure, nella pausa tra un punto e l'altro (scene.calm),
+  // due passi lì intorno al suo posto.
+  idleAction() {
+    const calm = this.scene.calm;
+    if (calm && Math.random() < 0.4) {
+      const a = Math.random() * Math.PI * 2;
+      const r = (STROLL[0] + Math.random() * (STROLL[1] - STROLL[0])) * this.S;
+      const home = this.anchor;
+      const q = this.scene.clampSide(this.team, { x: home.x + Math.cos(a) * r, y: home.y + Math.sin(a) * r }, 10);
+      if (Math.hypot(q.x - this.x, q.y - this.y) > 4 * this.S) {
+        const anchor = this.anchor;
+        this.move = { x: q.x, y: q.y, speed: WALK_SPEED * this.S, onArrive: null, rest: 'idle', anim: 'walk', stroll: true };
+        this.play('walk');
+        this.anchor = anchor;
+        return;
+      }
+    }
+    const list = FIDGETS[this.style % FIDGETS.length].filter((f) => f !== this.lastFidget && (calm || !CALM_ONLY.includes(f)));
+    const f = list[Math.floor(Math.random() * list.length)];
+    this.lastFidget = f;
+    this.play(f, { fidget: true, onEnd: () => this.play('idle') });
+    this.idle = null;
+  }
+
+  // Corsa giusta per la direzione: chi guarda la rete (locked) e si sposta di lato fa i passi laterali,
+  // all'indietro corre all'indietro; gli altri si girano e corrono.
+  runAnim() {
+    const m = this.move;
+    if (!m || !(this.locked || m.sideStep)) return 'run';
+    let d = Math.atan2(m.y - this.y, m.x - this.x) - this.heading;
+    d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+    return d < 0.9 ? 'run' : d > 2.3 ? 'backpedal' : 'shuffle';
   }
 
   timeTo(x, y, speed = RUN_SPEED) {
@@ -335,12 +521,17 @@ export class Player3D {
     return this;
   }
 
-  // Punto del corpo ('handF' = mano destra, quella che schiaccia, o 'neck') sul piano del campo:
-  // { x, y (a terra), z (altezza) }. Senza `pose` vale la posa di adesso; con `pose` una posa chiave
-  // (KEYS in art.js) con il giocatore rivolto verso la rete, fermo in `at`.
+  // Punto del corpo ('handF' = mano destra, quella che schiaccia, 'hands' = tra le due mani, o 'neck')
+  // sul piano del campo: { x, y (a terra), z (altezza) }. Senza `pose` vale la posa di adesso; con `pose`
+  // una posa chiave (POSES in art.js) con il giocatore rivolto verso la rete, fermo in `at`.
   point(which, pose = null, at = this) {
     const J = pose ? poseJoints(pose) : this.currentJoints();
-    const q = which === 'neck' ? J.neck : J.armF.hand;
+    // platform = in mezzo agli avambracci uniti, poco prima dei polsi (dove si colpisce col bagher)
+    const fore = (A) => mix(A.elbow, A.hand, 0.7);
+    const q = which === 'neck' ? J.neck
+      : which === 'hands' ? mix(J.armF.hand, J.armB.hand, 0.5)
+      : which === 'platform' ? mix(fore(J.armF), fore(J.armB), 0.5)
+      : J.armF.hand;
     const h = pose ? this.netHeading : this.heading;
     const c = Math.cos(h);
     const s = Math.sin(h);
@@ -370,12 +561,12 @@ export class Player3D {
       const dy = m.y - this.y;
       const dist = Math.hypot(dx, dy);
       const step = m.speed * dt;
-      if (!this.locked && dist > 3) target = Math.atan2(dy, dx);
+      if (!this.locked && !m.sideStep && dist > 3) target = Math.atan2(dy, dx);
       if (dist <= step) {
         this.x = m.x;
         this.y = m.y;
         this.move = null;
-        if (!this.airborne && this.anim?.name === 'run') this.play(m.rest);
+        if (!this.airborne && (RUN_ANIMS.includes(this.anim?.name) || this.anim?.name === m.anim)) this.play(m.rest);
         m.onArrive?.();
       } else {
         this.x += (dx / dist) * step;
@@ -413,10 +604,25 @@ export class Player3D {
         j.onLand?.();
       }
     }
+    // attesa: dopo un po' un gesto o due passi
+    if (this.idle && !this.move && !this.airborne && !this.locked && this.anim?.name === 'idle') {
+      this.idle.t -= dt;
+      if (this.idle.t <= 0) this.idleAction();
+    }
+    // festa e delusione: ogni tanto cambiano gesto
+    if (this.chain && !this.move && !this.airborne) {
+      this.chain.t -= dt;
+      if (this.chain.t <= 0) this.play(this.anim.name, { fade: 0.25 });
+    }
+    // corsa: quella giusta per la direzione (passi laterali, all'indietro...)
+    if (this.move && !this.airborne && RUN_ANIMS.includes(this.anim?.name)) {
+      const want = this.runAnim();
+      if (want !== this.anim.name) this.play(want, { fade: 0.1 });
+    }
     if (this.anim) {
       const a = this.anim;
       const { frames, fps, loop } = a.def;
-      a.t += dt;
+      a.t += dt * (loop && a.name !== 'run' ? this.tempo : 1);
       const pos = a.t * fps;
       let i = Math.floor(pos);
       let frac = pos - i;
@@ -437,13 +643,87 @@ export class Player3D {
         next = i + 1;
       }
       this.frame = frames[i];
-      this.joints = blendJoints(frameJoints(frames[i]), frameJoints(frames[next]), frac);
+      let J = blendJoints(frameJoints(frames[i]), frameJoints(frames[next]), frac);
+      // passaggio morbido dalla posa di prima
+      if (this.fade) {
+        const f = this.fade;
+        f.t += dt;
+        const u = Math.min(1, f.t / f.T);
+        J = blendJoints(f.from, J, smooth(u));
+        if (u >= 1) this.fade = null;
+      }
+      this.joints = this.liveArms(J, dt);
     }
     this.render();
     if (this.body) {
       const w = this.watch;
       this.body.update(dt, w ? this.view.toWorld(w.x, w.y, w.z, this.lookWorld) : null);
     }
+  }
+
+  // Braccia vive (vedi LIVE): restituisce J con le braccia un po' mosse. Le articolazioni di J possono
+  // essere quelle (condivise) dei fotogrammi: non si toccano, si fanno nuove.
+  liveArms(J, dt) {
+    const mo = this.motion;
+    // velocità e accelerazione del corpo (avanti / destra del giocatore) e quanto gira
+    if (dt > 0) {
+      const c = Math.cos(this.heading);
+      const sn = Math.sin(this.heading);
+      const dx = (this.x - mo.x) / this.S / dt;
+      const dy = (this.y - mo.y) / this.S / dt;
+      const vf = dx * c + dy * sn;
+      const vr = -dx * sn + dy * c;
+      const k = Math.min(1, dt * 10);
+      mo.af += ((vf - mo.vf) / dt - mo.af) * k;
+      mo.ar += ((vr - mo.vr) / dt - mo.ar) * k;
+      mo.vf = vf;
+      mo.vr = vr;
+      let dh = this.heading - mo.h;
+      dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      mo.turn += (dh / dt - mo.turn) * k;
+      mo.h = this.heading;
+      mo.x = this.x;
+      mo.y = this.y;
+      mo.t += dt * this.tempo;
+    }
+    const name = this.anim?.name;
+    const key = this.anim?.key;
+    const want = LIVE[name] ?? (name?.startsWith('f') ? LIVE.fidget : 0);
+    // si accende piano, si spegne in fretta (prima di un colpo le braccia tornano subito precise)
+    this.live += (want - this.live) * Math.min(1, dt * (want < this.live ? 12 : 4));
+    const gripWant = GRIP[key] ?? GRIP[name] ?? 0;
+    this.grip += (gripWant - this.grip) * Math.min(1, dt * 8);
+    const amp = this.live;
+    const t = mo.t;
+    const ph = this.phase;
+    const clamp = (v) => Math.max(-INERTIA.max, Math.min(INERTIA.max, v));
+    // inerzia: accelerando in avanti le braccia restano indietro; girandosi restano fuori dalla curva
+    const lagSwing = clamp(-mo.af * INERTIA.acc);
+    const lagOut = clamp(mo.ar * INERTIA.acc * 0.6);
+    const lagTurn = clamp(-mo.turn * INERTIA.turn);
+    const out = { ...J };
+    const wrist = {};
+    for (const [key2, side, i] of [['armF', 1, 0], ['armB', -1, 4]]) {
+      const sp = this.springs[key2 === 'armF' ? 'F' : 'B'];
+      const swingT = amp * (SWAY.swing * Math.sin(t * 1.1 + ph[i]) + SWAY.swing2 * Math.sin(t * 2.3 + ph[i + 1])) + amp * lagSwing;
+      const outT = amp * (SWAY.out * Math.sin(t * 0.8 + ph[i + 2])) + amp * (lagOut * side + lagTurn * side);
+      // molla: le braccia arrivano dove dovrebbero con un po' di ritardo e un piccolo rimbalzo
+      if (dt > 0) {
+        sp.v += ((swingT - sp.s) * SPRING.k - sp.v * SPRING.damp) * dt;
+        sp.s += sp.v * dt;
+        sp.w += ((outT - sp.o) * SPRING.k - sp.w * SPRING.damp) * dt;
+        sp.o += sp.w * dt;
+      }
+      const elbow = amp * SWAY.elbow * (0.5 + 0.5 * Math.sin(t * 1.4 + ph[i + 3]));
+      // il polso si piega un po' a riposo e segue (in ritardo) il movimento del braccio
+      wrist[key2] = amp * (WRIST + 0.12 * Math.sin(t * 1.7 + ph[i + 3]) - sp.v * 0.004);
+      if (amp < 0.01) continue;
+      out[key2] = swingArm(J[key2], sp.s, -sp.o * side, elbow);
+    }
+    out.wristF = wrist.armF;
+    out.wristB = wrist.armB;
+    out.grip = this.grip;
+    return out;
   }
 
   // Dove sta la palla nello spazio del giocatore (x avanti, y su, z destra), per girare la testa.
