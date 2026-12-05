@@ -117,6 +117,7 @@
       "pants": "assets/ayo/items/pantaloni_ babbo natale_ayo_1.png",
       "accessory": "assets/ayo/items/accessori_ cappello babbo natale_ayo_1.png"
     },
+    "covers": ["held"],
     "price": null,
     "description": "Ho ho ho!"
   },

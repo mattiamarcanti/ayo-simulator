@@ -22,6 +22,7 @@ const HEAD_PITCH = 0.45;
 // ossa della maglia e delle gambe (per capire quali pezzi dei vestiti sono la maglia: paintShirt)
 const SHIRT_BONES = /^(spine|chest|upperChest|neck|(left|right)(Shoulder|UpperArm|LowerArm|Hand))$/;
 const LEG_BONES = /(UpperLeg|LowerLeg|Foot|Toes)$/;
+const MAX_TEXTURE = 512; // lato massimo delle immagini dei modelli (lighten)
 
 export class VrmBody {
   // vrm: il modello (da createVRM); colors: { jersey, shorts } della squadra; standHip: altezza dell'anca
@@ -68,6 +69,7 @@ export class VrmBody {
     // il modello dentro al gruppo del giocatore: il suo "avanti" diventa l'avanti del giocatore
     vrm.scene.scale.setScalar(this.scale);
     vrm.scene.rotation.y = this.v0 ? -Math.PI / 2 : Math.PI / 2;
+    this.lighten();
     this.tintKit(colors);
     this.curlFingers();
     // Capelli e vestiti (spring bones): si muovono rispetto al giocatore, non al mondo. Senza, correndo e
@@ -99,6 +101,54 @@ export class VrmBody {
   // Dallo spazio del giocatore (x avanti, y su, z destra) a quello del modello.
   toModel(p, out) {
     return this.v0 ? out.set(p.z, p.y, -p.x) : out.set(-p.z, p.y, p.x);
+  }
+
+  // Modello più leggero da disegnare (il caricamento della partita era lento soprattutto per questo):
+  // i modelli di VIVERSE hanno per ogni materiale 3 immagini 1024×1024 (colori, rilievo, lucido/metallo),
+  // ma in campo un giocatore è alto un centinaio di pixel. Si tengono solo i colori, rimpiccioliti a
+  // MAX_TEXTURE, e la superficie diventa opaca e non metallica (come la davano le immagini tolte).
+  lighten() {
+    const THREE = this.THREE;
+    const small = new Map(); // immagine originale -> rimpicciolita (la stessa può servire a più materiali)
+    const shrink = (texture) => {
+      if (!texture?.image?.width) return texture;
+      if (small.has(texture)) return small.get(texture);
+      let out = texture;
+      const { width, height } = texture.image;
+      const k = MAX_TEXTURE / Math.max(width, height);
+      if (k < 1) {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(width * k);
+        canvas.height = Math.round(height * k);
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(texture.image, 0, 0, canvas.width, canvas.height);
+        out = new THREE.CanvasTexture(canvas);
+        for (const key of ['flipY', 'colorSpace', 'wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'channel']) {
+          if (key in texture) out[key] = texture[key];
+        }
+        texture.dispose();
+      }
+      small.set(texture, out);
+      return out;
+    };
+    this.vrm.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        for (const key of ['normalMap', 'aoMap', 'roughnessMap', 'metalnessMap', 'bumpMap']) {
+          if (!m[key]) continue;
+          m[key].dispose();
+          m[key] = null;
+        }
+        if ('metalness' in m) m.metalness = 0;
+        if ('roughness' in m) m.roughness = 1;
+        // colori (e luce propria, che in VIVERSE è la stessa immagine)
+        for (const key of ['map', 'emissiveMap', 'shadeMultiplyTexture', 'alphaMap']) {
+          if (m[key]) m[key] = shrink(m[key]);
+        }
+        m.needsUpdate = true;
+      }
+    });
   }
 
   // Colori della squadra sui vestiti.

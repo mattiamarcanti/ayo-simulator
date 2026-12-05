@@ -52,8 +52,7 @@ Finché un personaggio non ha il suo file, il gioco usa il corpo disegnato nel c
      il proprio nome.
 3. Obiettivo: **meno di 5 MB per personaggio**. Il telefono deve caricarne fino a 6 per partita.
 4. Nome e posto del file:
-   - **Ayo**: `assets/ayo/ayo.vrm`, esattamente con questo nome. Lo usano anche gli "Ayo di prova",
-     cioè i posti liberi e gli avversari senza personaggio.
+   - **Ayo**: `assets/ayo/ayo.vrm`, esattamente con questo nome.
    - **Un altro personaggio**: `assets/characters/<id>.vrm` (es. `assets/characters/marco.vrm`).
      Poi in `data/characters.json` va aggiunta la riga `"model"` alla sua voce:
 

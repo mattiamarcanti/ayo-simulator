@@ -1,5 +1,5 @@
 import { BODY_PARTS, LAYER_ORDER, SLOTS, UPPER_BODY_LAYERS, bodyTextureKey } from '../config.js';
-import { copyEquipped, getItem, isMultiSlot, itemTextureKey, wornIds, wornItems } from '../catalog.js';
+import { copyEquipped, getItem, isMultiSlot, itemTextureKey, outfitCovering, wornIds, wornItems } from '../catalog.js';
 import { hasArt } from '../textures.js';
 
 const BREATH_MS = 700;
@@ -24,7 +24,7 @@ function applyTexture(image, imagePath, tint) {
 // - un oggetto con `"replaces": "head"` (passamontagna, casco) prende invece il posto della testa;
 // - un outfit con `parts` disegna le sue immagini negli slot che copre (es. shirt e pants),
 //   al posto dei capi scelti lì, che restano memorizzati e tornano quando si toglie l'outfit;
-//   negli slot multipli invece si aggiunge sopra (il cappello di Babbo Natale sta con gli occhiali);
+//   anche negli accessori (col cappello di Babbo Natale niente occhiali); gli slot in `covers` restano vuoti;
 // - le immagini ancora vuote (oggetto non disegnato) vengono ignorate: la testa non sparisce.
 export class AyoSprite extends Phaser.GameObjects.Container {
   // head, arms: (facoltativi) texture 50×98 da usare al posto della testa e delle braccia di Ayo
@@ -90,17 +90,15 @@ export class AyoSprite extends Phaser.GameObjects.Container {
     const show = (name, art) => shown.set(name, [...(shown.get(name) ?? []), art]);
 
     for (const slot of DRAWN_SLOTS) {
-      const outfitPart = outfit?.parts?.[slot];
-      // negli slot multipli (accessori) il pezzo dell'outfit si aggiunge sopra agli altri
-      if (outfitPart && !isMultiSlot(slot)) {
-        if (hasArt(this.scene, outfitPart)) show(slot, { image: outfitPart, tint: outfit.tint });
+      if (outfitCovering(this.equipped, slot)) {
+        const outfitPart = outfit.parts?.[slot];
+        if (outfitPart && hasArt(this.scene, outfitPart)) show(slot, { image: outfitPart, tint: outfit.tint });
         continue;
       }
       for (const item of wornItems(this.equipped, slot)) {
         if (!item.image || !hasArt(this.scene, item.image)) continue;
         show(BODY_PARTS[item.replaces] ? item.replaces : slot, item);
       }
-      if (outfitPart && hasArt(this.scene, outfitPart)) show(slot, { image: outfitPart, tint: outfit.tint });
     }
 
     for (const layer of LAYER_ORDER) {

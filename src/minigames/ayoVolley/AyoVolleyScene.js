@@ -62,7 +62,9 @@ const COURT_W = 270;
 const HALF = 220;
 const FLOOR_MARGIN = 130; // pavimento attorno al campo
 const HUD_H = 44;
-const PANEL_H = 120;
+// pannello in basso: solo la scritta su cosa fare (titolo e al massimo due righe di spiegazione)
+const PANEL_PAD = 8;
+const PANEL_H = PANEL_PAD + 16 + 6 + 2 * 12 + PANEL_PAD;
 // posti in campo (squadra in basso): fx = da sinistra a destra, d = distanza dalla rete in mezzi campi.
 // Un alzatore avanti e due attaccanti dietro, larghi: 0 dietro a destra (batte), 1 avanti (alzatore,
 // un po' a destra del centro), 2 dietro a sinistra. Chi schiaccia viene avanti al momento dell'alzata.
@@ -181,7 +183,7 @@ export class AyoVolleyScene extends Phaser.Scene {
   init(data) {
     this.minigameId = data?.minigameId ?? MINIGAME_ID;
     this.resume = data?.resume ?? null;
-    // squadre e campo: { home: [id x3], away: [id x3], mode: 'indoor' | 'beach' } (id null = "Ayo di prova")
+    // squadre e campo: { home: [id x3], away: [id x3], mode: 'indoor' | 'beach' }
     this.setup = data?.setup ?? getVolleySetup();
     // personaggi 3D già pronti (da loadVolleyModels); se mancano si preparano in create
     this.models = data?.models ?? null;
@@ -1720,44 +1722,18 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.serveDot.setX(this.serving === 'home' ? L.safe.left + 52 + this.scoreText.home.width + 14 : L.W - L.safe.right - 52 - this.scoreText.away.width - 14);
   }
 
-  // In basso: scritta su cosa fare e i pulsanti (o la barra della potenza).
+  // In basso: la scritta su cosa fare (titolo e spiegazione), niente di più.
   createPanel() {
     const L = this.U;
     const g = this.add.graphics().setDepth(5000);
     g.fillStyle(hex('#0c0a1c')).fillRect(0, L.panelTop, L.W, L.H - L.panelTop);
     g.fillStyle(hex('#3a4a9a')).fillRect(0, L.panelTop, L.W, 2);
-    this.promptTitle = pixelText(this, L.cx, L.panelTop + 14, '', { size: TEXT_SIZE.normal, color: COLORS.white })
+    this.promptTitle = pixelText(this, L.cx, L.panelTop + PANEL_PAD, '', { size: TEXT_SIZE.normal, color: COLORS.white })
       .setOrigin(0.5, 0).setDepth(5001);
     this.promptTitle.setShadow(2, 2, COLORS.ink, 0, false, true);
-    this.promptText = pixelText(this, L.cx, L.panelTop + 36, '', {
+    this.promptText = pixelText(this, L.cx, L.panelTop + PANEL_PAD + 22, '', {
       size: TEXT_SIZE.small, color: COLORS.mist, align: 'center', wrapWidth: L.W - 40,
     }).setOrigin(0.5, 0).setDepth(5001);
-  }
-
-  // Pulsanti scuri con il bordo chiaro, come nei giochi della DS.
-  showButtons(list) {
-    const L = this.U;
-    const gap = 8;
-    const n = list.length;
-    const w = evenDown(Math.min(150, (L.W - 24 - gap * (n - 1)) / n));
-    const y = L.panelTop + 82;
-    // tutti con la stessa grandezza di testo: quella che fa stare anche la scritta più lunga
-    const longest = Math.max(...list.map((o) => o.label.length));
-    const fontSize = longest * TEXT_SIZE.normal + 20 <= w ? TEXT_SIZE.normal : TEXT_SIZE.small;
-    list.forEach((o, i) => {
-      const x = Math.round(L.cx + (i - (n - 1) / 2) * (w + gap));
-      const button = new PixelButton(this, x, y, {
-        width: w,
-        height: 52,
-        label: o.label,
-        fontSize,
-        face: '#24306a',
-        faceLight: '#4a5ab0',
-        onClick: o.onClick,
-      }).setDepth(5002);
-      button.setHighlighted(true);
-      this.addPanel(button);
-    });
   }
 
   prompt(title, text = '') {

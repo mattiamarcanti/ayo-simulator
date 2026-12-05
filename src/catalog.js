@@ -91,11 +91,12 @@ export const copyEquipped = (equipped) => Object.fromEntries(
   Object.entries(equipped).map(([slot, value]) => [slot, Array.isArray(value) ? [...value] : value]),
 );
 
-// L'outfit indossato, se copre `slot` (es. la divisa da pallavolo copre shirt e pants).
-// Gli slot multipli non sono mai coperti: il pezzo dell'outfit (es. un cappello) si aggiunge agli accessori.
+// L'outfit indossato, se copre `slot`: gli slot dei suoi `parts` (es. la divisa da pallavolo copre shirt
+// e pants) e quelli in `covers`, che restano vuoti (es. Babbo Natale: niente oggetti in mano).
 export function outfitCovering(equipped, slot) {
   const outfit = getItem(equipped?.outfit);
-  return outfit?.parts?.[slot] && !isMultiSlot(slot) ? outfit : null;
+  const covers = outfit?.parts?.[slot] || (Array.isArray(outfit?.covers) && outfit.covers.includes(slot));
+  return covers ? outfit : null;
 }
 
 // Nuovo stato "indossati" dopo aver messo `id` nello slot (null = svuota lo slot).

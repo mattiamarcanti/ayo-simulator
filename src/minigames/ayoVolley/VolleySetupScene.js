@@ -1,9 +1,9 @@
 // Schermata iniziale di Ayo Volley: si sceglie il campo (indoor o beach) e si formano le due squadre
 // del 3 contro 3 tra i personaggi sbloccati, guardando le loro statistiche di pallavolo.
-// Un posto senza personaggio lo prende un "Ayo di prova". Le scelte restano per la partita dopo.
+// Le squadre sono sempre complete (cleanVolley in save.js). Le scelte restano per la partita dopo.
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
-import { AYO_ID, STAT_GROUPS, characterName, faceTexture, getCharacters, statValues } from '../../characters.js';
+import { AYO_ID, STAT_GROUPS, characterName, faceTexture, getCharacters, modelPath, statValues } from '../../characters.js';
 import { enterScene, goTo, restartOnResize } from '../../scenes/nav.js';
 import { canPlayCharacter, getEquipped, getVolleySetup, setVolleySetup } from '../../save.js';
 import { PixelButton } from '../../ui/Button.js';
@@ -15,7 +15,7 @@ import { pixelText } from '../../ui/text.js';
 import { showToast } from '../../ui/toast.js';
 import { evenDown, hex } from '../../utils.js';
 import { MINIGAME_ID, loadVolleyModels } from './AyoVolleyScene.js';
-import { loadThree } from './three.js';
+import { loadThree, preloadModel } from './three.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
@@ -43,10 +43,11 @@ export class VolleySetupScene extends Phaser.Scene {
   }
 
   create() {
-    // la partita è in 3D: intanto che si scelgono le squadre si carica three.js
+    // la partita è in 3D: intanto che si scelgono le squadre si caricano three.js e i personaggi in campo
     loadThree().catch(() => {});
     this.starting = false;
     this.setup = getVolleySetup();
+    this.preloadTeams();
     this.equipped = getEquipped();
     this.cards = [];
     this.picker = null;
@@ -168,7 +169,6 @@ export class VolleySetupScene extends Phaser.Scene {
   // Faccia, nome e statistiche di pallavolo dentro una card (o una riga dell'elenco).
   fillCard(card, id, w) {
     const face = new Phaser.GameObjects.Image(this, 0, -CARD_H / 2 + 36, faceTexture(this, id, id === AYO_ID ? this.equipped : null)).setScale(2);
-    if (id === null) face.setAlpha(0.6);
     const name = this.shortText(characterName(id), w - 8);
     const label = pixelText(this, 0, -CARD_H / 2 + 76, name, { size: TEXT_SIZE.small, add: false }).setOrigin(0.5, 0);
     const lines = this.statLines(id);
@@ -190,7 +190,7 @@ export class VolleySetupScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ scelta del giocatore
 
-  // Elenco a tutto schermo: Ayo, i personaggi sbloccati e "Ayo di prova".
+  // Elenco a tutto schermo: Ayo e i personaggi sbloccati.
   openPicker(teamId, index) {
     const { L } = this;
     playSfx('tick');
@@ -200,7 +200,7 @@ export class VolleySetupScene extends Phaser.Scene {
     const title = teamId === 'home' ? 'Chi gioca con te?' : 'Chi gioca contro?';
     layer.add(pixelText(this, L.W / 2, L.safe.top + 24, title).setOrigin(0.5, 0));
     // Ayo solo nella tua squadra (scegliendolo in un altro posto, si sposta lì)
-    const ids = [...(teamId === 'home' ? [AYO_ID] : []), ...getCharacters().map((c) => c.id).filter((id) => canPlayCharacter(id)), null];
+    const ids = [...(teamId === 'home' ? [AYO_ID] : []), ...getCharacters().map((c) => c.id).filter((id) => canPlayCharacter(id))];
     const top = L.safe.top + 60;
     const bottom = L.H - L.safe.bottom - 80;
     const scroll = new ScrollArea(this, L.left, top, L.right - L.left, bottom - top);
@@ -219,11 +219,11 @@ export class VolleySetupScene extends Phaser.Scene {
       const face = new Phaser.GameObjects.Image(this, -rowW / 2 + 36, -2, faceTexture(this, id, id === AYO_ID ? this.equipped : null)).setScale(2);
       const name = pixelText(this, -rowW / 2 + 72, -18, characterName(id), { size: TEXT_SIZE.normal, add: false }).setOrigin(0, 0.5);
       const stats = pixelText(this, -rowW / 2 + 72, 4, this.statLines(id).join('  '), { size: TEXT_SIZE.small, color: COLORS.mist, add: false }).setOrigin(0, 0.5);
-      const note = used && id !== null
+      const note = used
         ? pixelText(this, -rowW / 2 + 72, 20, used.teamId === 'home' ? 'Nella tua squadra' : 'Negli avversari', { size: TEXT_SIZE.small, color: COLORS.gold, add: false }).setOrigin(0, 0.5)
         : null;
       row.content.add([face, name, stats, ...(note ? [note] : [])]);
-      if (this.setup[teamId][index] === id && id !== null) row.setHighlighted(true);
+      if (this.setup[teamId][index] === id) row.setHighlighted(true);
       scroll.add(row);
     });
     scroll.setContentHeight(ids.length * (ROW_H + GAP) - GAP);
@@ -258,14 +258,20 @@ export class VolleySetupScene extends Phaser.Scene {
   // Mette `id` nel posto scelto; se era già in un altro posto, i due si scambiano.
   choose(teamId, index, id) {
     const current = this.setup[teamId][index];
-    const used = id === null ? null : this.whereUsed(id);
+    const used = this.whereUsed(id);
     if (used) this.setup[used.teamId][used.index] = current;
     this.setup[teamId][index] = id;
     setVolleySetup(this.setup);
     this.setup = getVolleySetup();
+    this.preloadTeams();
     playSfx('coin');
     this.closePicker();
     this.refreshCards();
+  }
+
+  // Comincia a scaricare i personaggi 3D delle squadre, così a "Gioca!" sono già pronti.
+  preloadTeams() {
+    for (const id of [...this.setup.home, ...this.setup.away]) preloadModel(modelPath(id));
   }
 
   closePicker() {

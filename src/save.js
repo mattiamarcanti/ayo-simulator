@@ -3,7 +3,7 @@ import { SLOTS, TEST_MODE } from './config.js';
 import {
   canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, takeOffItem, wearItem, wornIds,
 } from './catalog.js';
-import { AYO_ID, getCharacter, isFreeCharacter } from './characters.js';
+import { AYO_ID, getCharacter, getCharacters, isFreeCharacter } from './characters.js';
 
 const STORAGE_KEY = 'ayo-simulator-save';
 export const SAVE_VERSION = 4;
@@ -30,7 +30,8 @@ const MIGRATIONS = {
   },
 };
 
-// Ayo Volley: 3 giocatori per squadra (id del personaggio, AYO_ID, oppure null = "Ayo di prova").
+// Ayo Volley: 3 giocatori per squadra (id del personaggio o AYO_ID). I posti vuoti di defaultVolley
+// li riempie cleanVolley coi personaggi sbloccati.
 export const VOLLEY_TEAM = 3;
 export const VOLLEY_MODES = ['indoor', 'beach'];
 const defaultVolley = () => ({ home: [AYO_ID, null, null], away: [null, null, null], mode: 'indoor' });
@@ -99,8 +100,10 @@ function sanitize(data) {
   return clean;
 }
 
-// Squadre di Ayo Volley valide: personaggi sbloccati, ognuno al massimo una volta (gli "Ayo di prova" si ripetono).
+// Squadre di Ayo Volley valide: personaggi sbloccati, ognuno al massimo una volta.
 // Ayo gioca sempre nella tua squadra: se manca, prende il primo posto libero (o il primo posto).
+// I posti vuoti li prendono i personaggi sbloccati non ancora in campo, nell'ordine del catalogo (all'inizio
+// ne sono sbloccati 5: con Ayo bastano per due squadre da 3). Se non bastassero, anche quelli da sbloccare.
 function cleanVolley(raw, characters) {
   const base = defaultVolley();
   if (!raw || typeof raw !== 'object') return base;
@@ -117,6 +120,12 @@ function cleanVolley(raw, characters) {
   if (!home.includes(AYO_ID)) {
     const free = home.indexOf(null);
     home[free >= 0 ? free : 0] = AYO_ID;
+  }
+  const all = getCharacters().map((c) => c.id);
+  const spare = [...all.filter((id) => ownsCharacterIn(characters, id)), ...all.filter((id) => !ownsCharacterIn(characters, id))]
+    .filter((id) => !home.includes(id) && !away.includes(id));
+  for (const list of [home, away]) {
+    for (let i = 0; i < list.length; i++) if (list[i] === null && spare.length) list[i] = spare.shift();
   }
   return { home, away, mode: VOLLEY_MODES.includes(raw.mode) ? raw.mode : base.mode };
 }

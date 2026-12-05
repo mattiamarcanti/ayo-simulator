@@ -3,6 +3,9 @@
 //   all'ultimo push, senza numeri di versione da cambiare.
 // - Ogni file scaricato viene salvato: senza internet (o con la rete troppo lenta)
 //   il gioco parte con l'ultima versione vista.
+// - Eccezione: i personaggi 3D (.vrm, 4-8 MB l'uno) arrivano subito dalla copia salvata, e intanto si
+//   chiede al server se sono cambiati (cacheFirst): la versione nuova si vede dalla partita dopo.
+//   Riscaricarli ogni volta rendeva lentissimo l'avvio di Ayo Volley sul telefono.
 //
 // Non serve cambiare CACHE a ogni rilascio: si cambia solo se si vuole buttare via
 // tutto quello che è salvato sui telefoni e riscaricarlo da capo.
@@ -38,6 +41,8 @@ const IMPORT_RE = /\b(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?['"]([^'"\n
 // Percorsi di file del gioco scritti come stringhe, relativi alla pagina (es. 'assets/ayo/body/testa.png').
 const ASSET_RE = /^(?:\.\/)?(?:assets|data|icons|lib)\/[^'"`$\n]+\.(?:png|jpe?g|gif|webp|json|woff2?|ttf|mp3|ogg|wav|m4a|vrm|glb)$/i;
 const STRING_RE = /['"`]([^'"`\n]+)['"`]/g;
+// File grandi che cambiano di rado: prima la copia salvata (cacheFirst).
+const BIG_RE = /\.(?:vrm|glb)$/i;
 
 // Alla prima apertura si salva subito tutto il gioco, così funziona offline anche
 // nelle parti non ancora visitate.
@@ -72,6 +77,10 @@ self.addEventListener('fetch', (event) => {
   const key = isPage ? url.origin + url.pathname : request;
   // no-cache: il browser chiede sempre al server se il file è cambiato
   // (GitHub Pages altrimenti lo terrebbe vecchio fino a 10 minuti).
+  if (BIG_RE.test(url.pathname)) {
+    event.respondWith(cacheFirst(event, request));
+    return;
+  }
   const network = fetch(isPage ? new Request(url.href, { cache: 'no-cache' }) : new Request(request, { cache: 'no-cache' }));
   // Il file arriva al gioco subito; la copia si salva in parallelo, e il service worker
   // resta vivo finché il salvataggio finisce (anche se ha già risposto con la copia vecchia).
@@ -84,6 +93,30 @@ function save(key, response) {
   // La copia va fatta subito, prima che il gioco inizi a leggere la risposta.
   const copy = response.clone();
   return caches.open(CACHE).then((cache) => cache.put(key, copy));
+}
+
+// La copia salvata subito; poi, in sottofondo, si chiede al server se il file è cambiato. Con ETag o
+// Last-Modified della copia la risposta è "304, non cambiato", senza riscaricare i megabyte del file.
+async function cacheFirst(event, request) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(request);
+  if (!cached) {
+    const response = await fetch(new Request(request, { cache: 'no-cache' }));
+    event.waitUntil(Promise.resolve(save(request, response)).catch(() => {}));
+    return response;
+  }
+  event.waitUntil(refresh(cache, request, cached).catch(() => {}));
+  return cached;
+}
+
+async function refresh(cache, request, cached) {
+  const headers = {};
+  const etag = cached.headers.get('ETag');
+  const modified = cached.headers.get('Last-Modified');
+  if (etag) headers['If-None-Match'] = etag;
+  if (modified) headers['If-Modified-Since'] = modified;
+  const response = await fetch(request.url, { cache: 'no-store', headers });
+  if (response.status === 200 && response.type === 'basic') await cache.put(request, response);
 }
 
 async function networkFirst(network, key, isPage) {

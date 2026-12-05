@@ -60,7 +60,9 @@ export class WardrobeScene extends ItemBrowserScene {
     if (!entry || !byUser) return;
     const { slot, item } = entry;
     const id = item?.id ?? null;
-    const changed = isMultiSlot(slot) && id !== null && isWorn(getEquipped(), slot, id)
+    // un accessorio indossato si toglie; se però l'outfit copre gli accessori, toccarlo toglie l'outfit
+    const covered = outfitCovering(getEquipped(), slot);
+    const changed = isMultiSlot(slot) && id !== null && !covered && isWorn(getEquipped(), slot, id)
       ? unequip(slot, id)
       : equip(slot, id);
     if (!changed) return;

@@ -30,7 +30,7 @@
 // il livello delle braccia di Ayo: si vedono nella sezione Personaggi (armsLayerTexture).
 // Il corpo e le animazioni sono uguali per tutti (vedi ayoVolley/art.js).
 import { BODY_PARTS, TEST_MODE, bodyTextureKey } from './config.js';
-import { getItem, itemTextureKey, wornItems } from './catalog.js';
+import { getItem, itemTextureKey, outfitCovering, wornItems } from './catalog.js';
 import { getTextureBounds, hasArt } from './textures.js';
 
 export const AYO_ID = 'ayo';
@@ -48,7 +48,7 @@ export const STAT_GROUPS = {
     stats: [['attack', 'Attacco'], ['set', 'Palleggio'], ['receive', 'Ricezione'], ['serve', 'Battuta']],
   },
 };
-export const DEFAULT_STAT = 70; // chi non ha il valore nel catalogo (e gli "Ayo di prova")
+export const DEFAULT_STAT = 70; // chi non ha il valore nel catalogo
 const AYO_STATS = { volley: { attack: 76, set: 70, receive: 72, serve: 74 } };
 
 const characters = [];
@@ -87,7 +87,7 @@ export const getCharacter = (id) => (id == null ? null : byId.get(id) ?? null);
 // Posseduto fin dall'inizio (o in modalità prova).
 export const isFreeCharacter = (c) => Boolean(c?.default) || TEST_MODE.ownAllCharacters === true;
 
-// Facce di prova: un Ayo "pulito", senza accessori (i posti liberi in squadra e gli avversari).
+// Faccia di Ayo "pulita", senza accessori (quando non si conoscono i suoi vestiti).
 export const PLAIN_AYO_FACE = 'face:ayo-plain';
 
 // Texture della faccia di un personaggio, ritagliata e pronta da mettere sul corpo.
@@ -163,9 +163,9 @@ function missingFace(scene) {
 function ayoFace(scene, equipped) {
   const layers = [];
   let head = bodyTextureKey('head');
-  // gli accessori, più il pezzo dell'outfit che va con loro (il cappello di Babbo Natale)
+  // gli accessori, oppure il pezzo dell'outfit che li copre (il cappello di Babbo Natale)
   const hat = getItem(equipped.outfit)?.parts?.accessory;
-  const worn = [...wornItems(equipped, 'accessory'), ...(hat ? [{ image: hat }] : [])];
+  const worn = outfitCovering(equipped, 'accessory') ? (hat ? [{ image: hat }] : []) : wornItems(equipped, 'accessory');
   for (const item of worn) {
     if (!item.image || !hasArt(scene, item.image)) continue;
     const key = itemTextureKey(item.image);
@@ -205,7 +205,7 @@ function composeFace(scene, key, sources) {
   return key;
 }
 
-// Statistiche di un personaggio per un minigioco, da 0 a 100 (id null = un "Ayo di prova").
+// Statistiche di un personaggio per un minigioco, da 0 a 100.
 export function statValues(id, group = 'volley') {
   const raw = id === AYO_ID ? AYO_STATS[group] : getCharacter(id)?.stats?.[group];
   const out = {};
@@ -222,15 +222,15 @@ export function characterStats(id, group = 'volley') {
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v / 100]));
 }
 
-// File del personaggio 3D (.vrm) o null. Gli "Ayo di prova" (id null) usano il modello di Ayo.
+// File del personaggio 3D (.vrm) o null.
 export function modelPath(id) {
   if (id === AYO_ID || id == null) return AYO_MODEL;
   const model = getCharacter(id)?.model;
   return typeof model === 'string' ? model : null;
 }
 
-// Nome mostrato (null = "Ayo di prova").
+// Nome mostrato.
 export function characterName(id) {
   if (id === AYO_ID) return 'Ayo';
-  return getCharacter(id)?.name ?? 'Ayo di prova';
+  return getCharacter(id)?.name ?? 'Ayo';
 }

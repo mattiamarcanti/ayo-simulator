@@ -73,9 +73,12 @@ async function download(path, file) {
   return out.buffer;
 }
 
-// Comincia a scaricare il file .vrm in `path` (se non è già in corso).
+// Comincia a scaricare il file .vrm in `path` (se non è già in corso), e intanto anche le librerie
+// che servono a leggerlo.
 export function preloadModel(path) {
-  if (path) fetchModel(path);
+  if (!path) return;
+  fetchModel(path);
+  loadVrmLibs().catch(() => {});
 }
 
 // Quanto è stato scaricato del file in `path`, da 0 a 1 (1 = finito, anche se il file non c'era).
