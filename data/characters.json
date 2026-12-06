@@ -76,6 +76,17 @@
     }
   },
   {
+    "id": "tota",
+    "name": "Tota",
+    "face": "assets/characters/Tota.png",
+    "model": "assets/characters/tota.vrm",
+    "price": 350,
+    "description": "Mullet perfetto anche dopo un tuffo",
+    "stats": {
+      "volley": { "attack": 72, "set": 68, "receive": 78, "serve": 70 }
+    }
+  },
+  {
     "id": "olise",
     "name": "Olise",
     "face": "assets/characters/Olise.png",

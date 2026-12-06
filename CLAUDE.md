@@ -96,7 +96,7 @@ Slot modificabili, che sono anche le categorie (schede) di Negozio e Guardaroba,
 
 | Slot | Categoria | Contenuto |
 | --- | --- | --- |
-| `held` | OGGETTI | oggetto in mano (ancora nessuno) |
+| `held` | OGGETTI | oggetto in mano: Lacca per Mullet, Tartare Salmone, Iphone Duo, Bastone Nukk (disegnati insieme agli avambracci, prendono il posto delle braccia) |
 | `accessory` | ACCESSORI | Collana Trap, Occhiali veloci, Balaklava e Casco moto (questi due sostituiscono la testa) |
 | `shirt` | SOPRA | Maglietta bianca, Felpa da Maranza, Maglietta Yamal, Addominali Gattouz |
 | `pants` | SOTTO | Cargo neri, Jeans baggy, Gonnellina rosa |
@@ -137,7 +137,7 @@ Catalogo in `data/items.json`. Aggiungere un oggetto non deve richiedere modific
 ]
 ```
 
-Campi opzionali previsti: `tint` (colorazione via `setTint()`, funziona bene sui capi chiari come la maglietta bianca, non sui capi neri), `unlock` (condizione speciale, es. `{ "minigame": "...", "minScore": 500 }`), `hidden` (non visibile nel negozio finché non si sblocca), `replaces` (nome di un livello del corpo, es. `"head"`: l'oggetto viene disegnato al posto di quel livello invece che sopra, come la balaklava che sostituisce la testa). `"price": null` = prezzo non ancora deciso: nel negozio compare "--" e non si può comprare.
+Campi opzionali previsti: `tint` (colorazione via `setTint()`, funziona bene sui capi chiari come la maglietta bianca, non sui capi neri), `unlock` (condizione speciale, es. `{ "minigame": "...", "minScore": 500 }`), `hidden` (non visibile nel negozio finché non si sblocca), `replaces` (nome di un livello del corpo, es. `"head"`: l'oggetto viene disegnato al posto di quel livello invece che sopra, come la balaklava che sostituisce la testa), `hides` (lista di livelli del corpo che l'oggetto nasconde restando nel suo livello, es. `["arms"]` per gli oggetti in mano: il PNG contiene già gli avambracci che tengono l'oggetto, ed è disegnato sopra la maglia al posto delle braccia di Ayo). `"price": null` = prezzo non ancora deciso: nel negozio compare "--" e non si può comprare.
 
 **Modalità prova**: con `TEST_MODE.ownAllItems = true` in `src/config.js` tutti gli oggetti risultano posseduti (senza finire nel salvataggio), così si provano nel guardaroba. Va messa a `false` prima di regalare il gioco.
 
@@ -321,7 +321,7 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
 
 La sezione Personaggi è un catalogo, come un negozio: per ogni personaggio si vedono nome, descrizione, statistiche (divise per minigioco) e prezzo, e lo si sblocca con i punti. Ayo c'è sempre ed è già sbloccato. Le squadre non si scelgono qui ma nei minigiochi (in Ayo Volley, nella schermata iniziale).
 
-Catalogo in `data/characters.json`. Ci sono, in quest'ordine (l'ordine del file è quello della sezione Personaggi e della scelta delle squadre, sempre dopo Ayo): Morad (`morad`), Yamal (`yamal`), Alessia Lanza (`alessia_lanza`), Lello (`lello`), Capo Plaza (`capo_plaza`), Sydney Sweeney (`sydney_sweeney`), Olise (`olise`), Baby Gang (`baby_gang`), Elisa True Crime (`elisa`) e Nucchio (`nucchio`), ognuno col suo modello 3D in `assets/characters/` (file `.vrm` di VIVERSE Avatar Creator, col nome dell'esportazione). **Statistiche e prezzi sono provvisori**, inventati: li deciderà l'autore. Tutti hanno la faccia PNG in `assets/characters/<Nome>.png` (50×98; se arrivano come screenshot ingranditi vanno riportati a 50×98).
+Catalogo in `data/characters.json`. Ci sono, in quest'ordine (l'ordine del file è quello della sezione Personaggi e della scelta delle squadre, sempre dopo Ayo): Morad (`morad`), Yamal (`yamal`), Alessia Lanza (`alessia_lanza`), Lello (`lello`), Capo Plaza (`capo_plaza`), Sydney Sweeney (`sydney_sweeney`), Tota (`tota`), Olise (`olise`), Baby Gang (`baby_gang`), Elisa True Crime (`elisa`) e Nucchio (`nucchio`), ognuno col suo modello 3D in `assets/characters/` (file `.vrm` di VIVERSE Avatar Creator, col nome dell'esportazione). **Statistiche e prezzi sono provvisori**, inventati: li deciderà l'autore. Tutti hanno la faccia PNG in `assets/characters/<Nome>.png` (50×98; se arrivano come screenshot ingranditi vanno riportati a 50×98).
 
 Aggiungere un personaggio non richiede modifiche al codice:
 

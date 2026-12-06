@@ -1,5 +1,37 @@
 [
   {
+    "id": "held_mullet_spray",
+    "name": "Lacca per Mullet",
+    "slot": "held",
+    "image": "assets/ayo/items/oggetti_ lacca mullet_ayo_1.png",
+    "hides": ["arms"],
+    "price": null
+  },
+  {
+    "id": "held_salmon_tartare",
+    "name": "Tartare Salmone",
+    "slot": "held",
+    "image": "assets/ayo/items/oggetti_ tartare salmone_ayo_1.png",
+    "hides": ["arms"],
+    "price": null
+  },
+  {
+    "id": "held_iphone_duo",
+    "name": "Iphone Duo",
+    "slot": "held",
+    "image": "assets/ayo/items/oggetti_ iphone duo_ayo_1.png",
+    "hides": ["arms"],
+    "price": null
+  },
+  {
+    "id": "held_stick_nukk",
+    "name": "Bastone Nukk",
+    "slot": "held",
+    "image": "assets/ayo/items/oggetti_ bastone nukk_ayo_1.png",
+    "hides": ["arms"],
+    "price": null
+  },
+  {
     "id": "necklace_trap",
     "name": "Collana Trap",
     "slot": "accessory",
