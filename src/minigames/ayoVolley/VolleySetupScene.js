@@ -31,7 +31,7 @@ const TEAMS = [
   { id: 'away', label: 'AVVERSARI', color: '#b8392c' },
 ];
 // sigle delle statistiche di pallavolo, nell'ordine di STAT_GROUPS.volley
-const SHORT = { attack: 'ATT', set: 'PAL', receive: 'RIC', serve: 'BAT' };
+const SHORT = { attack: 'SCH', set: 'PAL', receive: 'RIC', serve: 'BAT' };
 
 export class VolleySetupScene extends Phaser.Scene {
   constructor() {
@@ -176,7 +176,7 @@ export class VolleySetupScene extends Phaser.Scene {
     card.content.add([face, label, ...stats]);
   }
 
-  // "ATT 76 PAL 70" e "RIC 72 BAT 74"
+  // "BAT 81 RIC 75" e "PAL 76 SCH 82"
   statLines(id) {
     const v = statValues(id, 'volley');
     const parts = STAT_GROUPS.volley.stats.map(([key]) => `${SHORT[key]} ${v[key]}`);

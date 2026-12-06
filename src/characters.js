@@ -47,14 +47,22 @@ export const HEAD_CROP = { x: 13, y: 0, w: 26, h: 30 };
 export const FACE_NECK = { x: 13.5, y: 28 };
 
 // Statistiche per minigioco: nome del gruppo e, per ognuna, [id, nome mostrato].
+// `traits` (DOTI) non è un minigioco: sono le doti del personaggio, mostrate per prime.
 export const STAT_GROUPS = {
+  traits: {
+    label: 'DOTI',
+    stats: [['wow', 'Effetto Wow'], ['aura', 'Aura']],
+  },
   volley: {
-    label: 'PALLAVOLO',
-    stats: [['attack', 'Attacco'], ['set', 'Palleggio'], ['receive', 'Ricezione'], ['serve', 'Battuta']],
+    label: 'VOLLEY',
+    stats: [['serve', 'Battuta'], ['receive', 'Ricezione'], ['set', 'Palleggio'], ['attack', 'Schiacciata']],
   },
 };
 export const DEFAULT_STAT = 70; // chi non ha il valore nel catalogo
-const AYO_STATS = { volley: { attack: 76, set: 70, receive: 72, serve: 74 } };
+const AYO_STATS = {
+  traits: { wow: 80, aura: 80 },
+  volley: { serve: 81, receive: 75, set: 76, attack: 82 },
+};
 
 const characters = [];
 const byId = new Map();

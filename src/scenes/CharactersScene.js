@@ -22,11 +22,12 @@ import { enterScene, goTo, restartOnResize } from './nav.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
-const SHOW_H = 236; // riquadro del personaggio scelto
+const SHOW_H = 272; // riquadro del personaggio scelto
 const CARD_H = 96;
 const MIN_CARD_W = 80;
 const GAP = 8;
 const BAR_W = 96;
+const LABEL_W = 96; // nome della statistica ("Schiacciata", "Effetto Wow")
 
 export class CharactersScene extends Phaser.Scene {
   constructor() {
@@ -207,9 +208,9 @@ export class CharactersScene extends Phaser.Scene {
 
   // Una riga di statistica: nome, barra e valore (0-100). Restituisce la y della riga dopo.
   statBar(x, y, label, value, maxW) {
-    const barW = Math.min(BAR_W, maxW - 72 - 28);
+    const barW = Math.min(BAR_W, maxW - LABEL_W - 28);
     const g = new Phaser.GameObjects.Graphics(this);
-    const bx = x + 72;
+    const bx = x + LABEL_W;
     g.fillStyle(hex(COLORS.ink)).fillRect(bx, y + 1, barW, 8);
     const color = value >= 80 ? '#7dff6b' : value >= 65 ? '#ffd23f' : '#ff8a5a';
     g.fillStyle(hex(color)).fillRect(bx + 1, y + 2, Math.round(((barW - 2) * value) / 100), 6);

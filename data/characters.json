@@ -8,7 +8,8 @@
     "price": 400,
     "description": "Grinta da vendere, non molla una palla",
     "stats": {
-      "volley": { "attack": 74, "set": 62, "receive": 82, "serve": 68 }
+      "traits": { "wow": 65, "aura": 71 },
+      "volley": { "serve": 74, "receive": 76, "set": 79, "attack": 79 }
     }
   },
   {
@@ -21,7 +22,8 @@
     "price": 600,
     "description": "Il più giovane in campo, ma che talento",
     "stats": {
-      "volley": { "attack": 82, "set": 76, "receive": 72, "serve": 70 }
+      "traits": { "wow": 71, "aura": 88 },
+      "volley": { "serve": 79, "receive": 72, "set": 95, "attack": 81 }
     }
   },
   {
@@ -35,7 +37,8 @@
     "price": 350,
     "description": "Sempre sorridente, anche dopo un punto perso",
     "stats": {
-      "volley": { "attack": 66, "set": 80, "receive": 74, "serve": 72 }
+      "traits": { "wow": 98, "aura": 71 },
+      "volley": { "serve": 74, "receive": 80, "set": 77, "attack": 78 }
     }
   },
   {
@@ -47,7 +50,8 @@
     "price": 250,
     "description": "Sempre pronto a tuffarsi",
     "stats": {
-      "volley": { "attack": 64, "set": 70, "receive": 84, "serve": 66 }
+      "traits": { "wow": 78, "aura": 93 },
+      "volley": { "serve": 76, "receive": 72, "set": 77, "attack": 81 }
     }
   },
   {
@@ -59,7 +63,8 @@
     "price": 400,
     "description": "Batte forte e non sbaglia un tempo",
     "stats": {
-      "volley": { "attack": 78, "set": 62, "receive": 66, "serve": 84 }
+      "traits": { "wow": 81, "aura": 80 },
+      "volley": { "serve": 82, "receive": 81, "set": 81, "attack": 79 }
     }
   },
   {
@@ -72,7 +77,8 @@
     "price": 450,
     "description": "Da Hollywood al campo di pallavolo",
     "stats": {
-      "volley": { "attack": 70, "set": 72, "receive": 76, "serve": 80 }
+      "traits": { "wow": 99, "aura": 81 },
+      "volley": { "serve": 77, "receive": 90, "set": 76, "attack": 75 }
     }
   },
   {
@@ -83,7 +89,8 @@
     "price": 350,
     "description": "Mullet perfetto anche dopo un tuffo",
     "stats": {
-      "volley": { "attack": 72, "set": 68, "receive": 78, "serve": 70 }
+      "traits": { "wow": 80, "aura": 85 },
+      "volley": { "serve": 81, "receive": 79, "set": 88, "attack": 79 }
     }
   },
   {
@@ -95,7 +102,8 @@
     "price": 500,
     "description": "Tocco morbido: alza come un regista",
     "stats": {
-      "volley": { "attack": 70, "set": 86, "receive": 72, "serve": 68 }
+      "traits": { "wow": 71, "aura": 93 },
+      "volley": { "serve": 80, "receive": 80, "set": 80, "attack": 91 }
     }
   },
   {
@@ -106,7 +114,8 @@
     "price": 400,
     "description": "Schiaccia senza pensarci due volte",
     "stats": {
-      "volley": { "attack": 86, "set": 56, "receive": 62, "serve": 72 }
+      "traits": { "wow": 73, "aura": 78 },
+      "volley": { "serve": 83, "receive": 81, "set": 84, "attack": 82 }
     }
   },
   {
@@ -119,7 +128,8 @@
     "price": 300,
     "description": "Indaga su ogni pallone e lo trova sempre",
     "stats": {
-      "volley": { "attack": 60, "set": 78, "receive": 80, "serve": 70 }
+      "traits": { "wow": 95, "aura": 87 },
+      "volley": { "serve": 87, "receive": 95, "set": 87, "attack": 82 }
     }
   },
   {
@@ -130,7 +140,8 @@
     "price": 250,
     "description": "Il jolly della squadra: sa fare un po' di tutto",
     "stats": {
-      "volley": { "attack": 72, "set": 72, "receive": 72, "serve": 74 }
+      "traits": { "wow": 99, "aura": 99 },
+      "volley": { "serve": 99, "receive": 99, "set": 99, "attack": 99 }
     }
   }
 ]

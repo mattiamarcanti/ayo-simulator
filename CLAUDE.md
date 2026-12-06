@@ -96,7 +96,7 @@ Slot modificabili, che sono anche le categorie (schede) di Negozio e Guardaroba,
 
 | Slot | Categoria | Contenuto |
 | --- | --- | --- |
-| `held` | OGGETTI | oggetto in mano: Lacca per Mullet, Tartare Salmone, Iphone Duo, Bastone Nukk (disegnati insieme agli avambracci, prendono il posto delle braccia) |
+| `held` | OGGETTI | oggetto in mano: Lacca per Mullet, Tartare Salmone, Iphone Duo, Bastone Nukk (solo l'oggetto, disegnato sopra le braccia e la maglia) |
 | `accessory` | ACCESSORI | Collana Trap, Occhiali veloci, Balaklava e Casco moto (questi due sostituiscono la testa) |
 | `shirt` | SOPRA | Maglietta bianca, Felpa da Maranza, Maglietta Yamal, Addominali Gattouz |
 | `pants` | SOTTO | Cargo neri, Jeans baggy, Gonnellina rosa |
@@ -137,7 +137,7 @@ Catalogo in `data/items.json`. Aggiungere un oggetto non deve richiedere modific
 ]
 ```
 
-Campi opzionali previsti: `tint` (colorazione via `setTint()`, funziona bene sui capi chiari come la maglietta bianca, non sui capi neri), `unlock` (condizione speciale, es. `{ "minigame": "...", "minScore": 500 }`), `hidden` (non visibile nel negozio finché non si sblocca), `replaces` (nome di un livello del corpo, es. `"head"`: l'oggetto viene disegnato al posto di quel livello invece che sopra, come la balaklava che sostituisce la testa), `hides` (lista di livelli del corpo che l'oggetto nasconde restando nel suo livello, es. `["arms"]` per gli oggetti in mano: il PNG contiene già gli avambracci che tengono l'oggetto, ed è disegnato sopra la maglia al posto delle braccia di Ayo). `"price": null` = prezzo non ancora deciso: nel negozio compare "--" e non si può comprare.
+Campi opzionali previsti: `tint` (colorazione via `setTint()`, funziona bene sui capi chiari come la maglietta bianca, non sui capi neri), `unlock` (condizione speciale, es. `{ "minigame": "...", "minScore": 500 }`), `hidden` (non visibile nel negozio finché non si sblocca), `replaces` (nome di un livello del corpo, es. `"head"`: l'oggetto viene disegnato al posto di quel livello invece che sopra, come la balaklava che sostituisce la testa). `"price": null` = prezzo non ancora deciso: nel negozio compare "--" e non si può comprare.
 
 **Modalità prova**: con `TEST_MODE.ownAllItems = true` in `src/config.js` tutti gli oggetti risultano posseduti (senza finire nel salvataggio), così si provano nel guardaroba. Va messa a `false` prima di regalare il gioco.
 
@@ -321,7 +321,7 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
 
 La sezione Personaggi è un catalogo, come un negozio: per ogni personaggio si vedono nome, descrizione, statistiche (divise per minigioco) e prezzo, e lo si sblocca con i punti. Ayo c'è sempre ed è già sbloccato. Le squadre non si scelgono qui ma nei minigiochi (in Ayo Volley, nella schermata iniziale).
 
-Catalogo in `data/characters.json`. Ci sono, in quest'ordine (l'ordine del file è quello della sezione Personaggi e della scelta delle squadre, sempre dopo Ayo): Morad (`morad`), Yamal (`yamal`), Alessia Lanza (`alessia_lanza`), Lello (`lello`), Capo Plaza (`capo_plaza`), Sydney Sweeney (`sydney_sweeney`), Tota (`tota`), Olise (`olise`), Baby Gang (`baby_gang`), Elisa True Crime (`elisa`) e Nucchio (`nucchio`), ognuno col suo modello 3D in `assets/characters/` (file `.vrm` di VIVERSE Avatar Creator, col nome dell'esportazione). **Statistiche e prezzi sono provvisori**, inventati: li deciderà l'autore. Tutti hanno la faccia PNG in `assets/characters/<Nome>.png` (50×98; se arrivano come screenshot ingranditi vanno riportati a 50×98).
+Catalogo in `data/characters.json`. Ci sono, in quest'ordine (l'ordine del file è quello della sezione Personaggi e della scelta delle squadre, sempre dopo Ayo): Morad (`morad`), Yamal (`yamal`), Alessia Lanza (`alessia_lanza`), Lello (`lello`), Capo Plaza (`capo_plaza`), Sydney Sweeney (`sydney_sweeney`), Tota (`tota`), Olise (`olise`), Baby Gang (`baby_gang`), Elisa True Crime (`elisa`) e Nucchio (`nucchio`), ognuno col suo modello 3D in `assets/characters/` (file `.vrm` di VIVERSE Avatar Creator, col nome dell'esportazione). Le statistiche sono quelle decise dall'autore; **i prezzi sono provvisori**, inventati: li deciderà l'autore. Tutti hanno la faccia PNG in `assets/characters/<Nome>.png` (50×98; se arrivano come screenshot ingranditi vanno riportati a 50×98).
 
 Aggiungere un personaggio non richiede modifiche al codice:
 
@@ -343,8 +343,8 @@ Aggiungere un personaggio non richiede modifiche al codice:
 
 - `id` resta in inglese/minuscolo e non va cambiato: finisce nel salvataggio.
 - `price` sono i punti per sbloccarlo; `null` = non ancora in vendita. `"default": true` = sbloccato fin dall'inizio.
-- `stats` (facoltativo, da 0 a 100) è diviso per minigioco. Per Ayo Volley (`volley`): `attack` (forza della schiacciata), `set` (qualità del palleggio), `receive` (ricezione), `serve` (battuta). Quelle che mancano valgono 70 (`DEFAULT_STAT`).
-- I gruppi di statistiche e i loro nomi sono in `STAT_GROUPS` di `src/characters.js`, dove ci sono anche le statistiche di Ayo. Per un minigioco nuovo basta aggiungere un gruppo lì e i valori nel catalogo: la sezione Personaggi lo mostra da sola.
+- `stats` (facoltativo, da 0 a 100) è diviso in gruppi. `traits` (DOTI, mostrato per primo, non è un minigioco): `wow` (Effetto Wow) e `aura` (Aura). Per Ayo Volley (`volley`, VOLLEY), in quest'ordine: `serve` (battuta), `receive` (ricezione), `set` (qualità del palleggio), `attack` (forza della schiacciata). Quelle che mancano valgono 70 (`DEFAULT_STAT`).
+- I gruppi di statistiche e i loro nomi sono in `STAT_GROUPS` di `src/characters.js`, dove ci sono anche le statistiche di Ayo (`AYO_STATS`). Per un minigioco nuovo basta aggiungere un gruppo lì e i valori nel catalogo: la sezione Personaggi lo mostra da sola.
 - `face` (facoltativo finché non è pronta: intanto si vede una sagoma grigia col "?", `MISSING_FACE` in `src/characters.js`) è un PNG trasparente disegnato **come il livello della testa di Ayo**: 50×98 con la testa nello stesso punto (il modo più comodo è un livello in più nel file Piskel di Ayo). Il gioco ne ritaglia il riquadro della testa (`HEAD_CROP` in `src/characters.js`). Un PNG più piccolo si usa intero, con il collo in basso al centro.
 - La faccia di Ayo è quella del guardaroba, con la testa scelta (balaklava, casco) e gli accessori della testa (occhiali, cappello di Babbo Natale).
 - Nella sezione Personaggi il personaggio scelto si vede in grande con `AyoSprite`: Ayo vestito come nel guardaroba, gli altri con la loro testa al posto di quella di Ayo (`headLayerTexture`, opzione `head` di `AyoSprite`) e sempre maglietta bianca, cargo neri e scarpe nere (`CHARACTER_OUTFIT` in `src/characters.js`). I personaggi di colore hanno anche le braccia scure: `"arms": "assets/characters/braccia scure.png"` (Yamal) o `"braccia molto scure.png"` (Olise) nel catalogo (un PNG 50×98 come le braccia di Ayo, da riusare per gli altri personaggi; `armsLayerTexture`, opzione `arms` di `AyoSprite`). Le ragazze (Alessia Lanza, Sydney Sweeney, Elisa True Crime) hanno invece il corpo intero già vestito, diviso in due PNG 50×98 senza testa: `"torso": "assets/characters/corpo donna sopra.png"` (busto e braccia, disegnato sopra la testa, si muove col respiro come la parte alta di Ayo) e `"legs": "assets/characters/corpo donna sotto.png"` (gambe e scarpe, ferme) nel catalogo (`bodyLayerTexture`, opzione `body` di `AyoSprite`): si vedono solo la loro testa e quel corpo, senza braccia né vestiti. Senza faccia si vede la sagoma grigia col "?".
