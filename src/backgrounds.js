@@ -3,7 +3,9 @@
 // Uno sfondo può essere:
 // - "builtin": disegnato nel codice (per ora solo "sky", il cielo azzurro col prato);
 // - "image": un PNG in pixel art, ingrandito per un fattore intero fino a coprire tutta l'area,
-//   allineato in basso al centro (i bordi in eccesso vengono tagliati).
+//   allineato in basso al centro (i bordi in eccesso vengono tagliati). Con "ground" (riga del PNG su cui
+//   poggia Ayo) l'immagine si allinea invece a quella riga, così Ayo sta sempre nello stesso punto del
+//   disegno (es. sulla sabbia), nella Home come nel guardaroba.
 import { COLORS } from './config.js';
 import { itemTextureKey } from './catalog.js';
 import { iconKey } from './ui/icons.js';
@@ -22,7 +24,9 @@ export function createBackground(scene, item, rect, groundY) {
 
   const key = item?.image && itemTextureKey(item.image);
   if (key && scene.textures.exists(key)) {
-    container.add(coverImage(scene, key, rect));
+    container.add(Number.isInteger(item.ground) && groundY != null
+      ? groundedImage(scene, key, rect, groundY, item.ground)
+      : coverImage(scene, key, rect));
   } else {
     const draw = BUILTIN[item?.builtin] ?? drawSky;
     draw(scene, container, rect, groundY);
@@ -39,6 +43,21 @@ function coverImage(scene, key, { x, y, w, h }) {
     .setOrigin(0.5, 1)
     .setScale(scale)
     .setCrop(Math.floor((iw - cropW) / 2), ih - cropH, cropW, cropH);
+}
+
+// Come coverImage, ma con la riga `ground` del PNG sulla riga `groundY` dello schermo: il fattore è il
+// più piccolo intero che copre la larghezza e tutta l'altezza sopra e sotto quella riga.
+function groundedImage(scene, key, { x, y, w, h }, groundY, ground) {
+  const { width: iw, height: ih } = scene.textures.get(key).getSourceImage();
+  const row = Phaser.Math.Clamp(ground, 1, ih - 1);
+  const scale = Math.max(1, Math.ceil(Math.max(w / iw, (groundY - y) / row, (y + h - groundY) / (ih - row))));
+  const cropW = Math.min(iw, Math.ceil(w / scale));
+  const cropTop = Math.max(0, row - Math.ceil((groundY - y) / scale));
+  const cropBottom = Math.min(ih, row + Math.ceil((y + h - groundY) / scale));
+  return new Phaser.GameObjects.Image(scene, Math.round(x + w / 2), groundY - row * scale, key)
+    .setOrigin(0.5, 0)
+    .setScale(scale)
+    .setCrop(Math.floor((iw - cropW) / 2), cropTop, cropW, cropBottom - cropTop);
 }
 
 // Cielo a fasce, prato con bordo a scacchiera e due nuvole che scorrono.
@@ -87,6 +106,66 @@ function drawSky(scene, container, { x, y, w, h }, groundY) {
   };
 }
 
+// Colori delle card dei minigiochi nella Home, intonati allo sfondo: { face, light } (stringhe "#rrggbb").
+// "cardColor" nel catalogo li fissa a mano; per uno sfondo PNG senza "cardColor" si calcolano dal colore
+// medio dell'immagine (più scuro per la faccia della card, più chiaro per il bordo luminoso);
+// il cielo disegnato nel codice tiene il verde acqua di sempre.
+const SKY_CARDS = { face: COLORS.teal, light: COLORS.mist };
+const cardColorCache = new Map();
+
+export function backgroundCardColors(scene, item) {
+  if (typeof item?.cardColor === 'string') return shadesOf(Phaser.Display.Color.HexStringToColor(item.cardColor));
+  const key = item?.image && itemTextureKey(item.image);
+  if (!key || !scene.textures.exists(key)) return SKY_CARDS;
+  if (!cardColorCache.has(key)) cardColorCache.set(key, shadesOf(averageColor(scene, key), true));
+  return cardColorCache.get(key);
+}
+
+function averageColor(scene, key) {
+  const img = scene.textures.get(key).getSourceImage();
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(0, 0, img.width, img.height).data;
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    r += data[i]; g += data[i + 1]; b += data[i + 2]; n++;
+  }
+  return n ? new Phaser.Display.Color(r / n, g / n, b / n) : Phaser.Display.Color.HexStringToColor(COLORS.teal);
+}
+
+// faccia scura (ci si legge il testo bianco) e bordo chiaro dello stesso colore;
+// `vivid`: un colore medio spesso è smorto, gli si dà un po' di saturazione
+function shadesOf(color, vivid = false) {
+  const { h, s, l } = rgbToHsl(color);
+  const sat = vivid ? Math.max(s, 0.4) : s;
+  const toHex = (hh, ss, ll) => {
+    const c = Phaser.Display.Color.HSLToColor(hh, ss, ll);
+    return `#${[c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  };
+  return {
+    face: toHex(h, sat, vivid ? 0.36 : l),
+    light: toHex(h, Math.min(1, sat), vivid ? 0.68 : Math.min(0.85, l + 0.3)),
+  };
+}
+
+function rgbToHsl({ r, g, b }) {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return { h: 0, s: 0, l };
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h;
+  if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+  else if (max === gn) h = (bn - rn) / d + 2;
+  else h = (rn - gn) / d + 4;
+  return { h: h / 6, s, l };
+}
+
 // Miniatura di uno sfondo per le card di negozio e guardaroba, centrata in (cx, cy).
 export function backgroundThumbnail(scene, item, cx, cy, maxWidth, maxHeight) {
   const w = Math.min(maxWidth, 48);
@@ -102,10 +181,13 @@ export function backgroundThumbnail(scene, item, cx, cy, maxWidth, maxHeight) {
   const key = item?.image && itemTextureKey(item.image);
   if (key && scene.textures.exists(key)) {
     const { width: iw, height: ih } = scene.textures.get(key).getSourceImage();
-    // un quadrato preso dal basso al centro dell'immagine, rimpicciolito fino a w × h
+    // un quadrato preso dal basso al centro dell'immagine (o intorno alla riga "ground", con 3/4 di
+    // cielo sopra), rimpicciolito fino a w × h
     const side = Math.min(iw, ih);
     const cropX = Math.floor((iw - side) / 2);
-    const cropY = ih - side;
+    const cropY = Number.isInteger(item.ground)
+      ? Phaser.Math.Clamp(item.ground - Math.round(side * 0.75), 0, ih - side)
+      : ih - side;
     const sx = w / side;
     const sy = h / side;
     // con setCrop l'immagine resta posizionata come se fosse intera

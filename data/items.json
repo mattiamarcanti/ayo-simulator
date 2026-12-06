@@ -129,5 +129,24 @@
     "price": 0,
     "default": true,
     "description": "Prato verde e nuvole"
+  },
+  {
+    "id": "background_miami_sunset",
+    "name": "GTA 6",
+    "slot": "background",
+    "image": "assets/backgrounds/tramonto_miami.png",
+    "ground": 108,
+    "price": null,
+    "description": "Palme, grattacieli e cielo rosa"
+  },
+  {
+    "id": "background_christmas",
+    "name": "Natale",
+    "slot": "background",
+    "image": "assets/backgrounds/natale.png",
+    "ground": 108,
+    "cardColor": "#b8323d",
+    "price": null,
+    "description": "Neve, albero e pupazzo di neve"
   }
 ]

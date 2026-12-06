@@ -102,13 +102,13 @@ Slot modificabili, che sono anche le categorie (schede) di Negozio e Guardaroba,
 | `pants` | SOTTO | Cargo neri, Jeans baggy, Gonnellina rosa |
 | `shoes` | SCARPE | Scarpe nere, Jordan 1 |
 | `outfit` | OUTFIT | Pallavolo (copre sopra e sotto), Babbo Natale (sopra, sotto, il cappello al posto degli accessori, niente oggetti in mano) |
-| `background` | SFONDO | sfondo della Home: Cielo azzurro |
+| `background` | SFONDO | sfondo della Home: Cielo azzurro, GTA 6, Natale |
 
 Uno solo per slot, tranne `accessory`: gli accessori si possono indossare **più di uno insieme** (nel salvataggio sono una lista di id, `MULTI_SLOTS` in `src/config.js`). Due accessori che sostituiscono lo stesso livello del corpo (Balaklava e Casco moto) si escludono a vicenda. Nel guardaroba un tocco mette o toglie l'accessorio, e la card "nessuno" li toglie tutti. `held`, `accessory` e `outfit` possono essere vuoti. Le schede compaiono sempre, anche se la categoria è vuota.
 
 **Outfit**: un oggetto con slot `outfit` e il campo `parts` (`{ "shirt": "...png", "pants": "...png" }`) disegna le sue immagini al posto dei capi di quegli slot, che restano memorizzati. Scegliendo un capo in uno slot coperto (es. una maglietta) l'outfit si toglie e tornano i capi di prima. Vale anche per `accessory`: col cappello di Babbo Natale gli accessori indossati non si vedono (restano memorizzati), e scegliendo un accessorio l'outfit si toglie. Il cappello compare anche nella faccia di Ayo. Il campo facoltativo `covers` (es. `["held"]`) elenca altri slot che l'outfit lascia vuoti senza disegnarci niente: con Babbo Natale non si tengono oggetti in mano. I pezzi di un outfit non si vendono né si indossano separatamente.
 
-**Sfondi**: oggetti con slot `background`. `"builtin": "sky"` è il cielo disegnato nel codice (`src/backgrounds.js`); per i nuovi sfondi basta un PNG in pixel art in `"image"`, ingrandito per un fattore intero fino a coprire l'area e allineato in basso al centro. Nel guardaroba, la scheda SFONDO mostra l'anteprima dietro ad Ayo.
+**Sfondi**: oggetti con slot `background`. `"builtin": "sky"` è il cielo disegnato nel codice (`src/backgrounds.js`); per i nuovi sfondi basta un PNG in pixel art in `"image"`, ingrandito per un fattore intero fino a coprire l'area e allineato in basso al centro. Con il campo facoltativo `"ground"` (riga del PNG su cui poggiano i piedi di Ayo) l'immagine si allinea invece a quella riga, così Ayo sta nello stesso punto del disegno nella Home e nel guardaroba (es. sulla sabbia). "GTA 6" (`assets/backgrounds/tramonto_miami.png`, 90×160, `"ground": 108`) è un tramonto rosa e viola con palme, grattacieli, sole, mare e spiaggia. "Natale" (`assets/backgrounds/natale.png`, 90×160, `"ground": 108`, `"cardColor": "#b8323d"`) è una notte di neve con luna, paesino, pupazzo di neve e albero coi regali. Le card dei minigiochi nella Home prendono il colore dello sfondo (`backgroundCardColors` in `src/backgrounds.js`): per uno sfondo PNG si calcola dal colore medio dell'immagine (più scuro per la card, più chiaro per il bordo luminoso), oppure lo si fissa con `"cardColor": "#rrggbb"` nel catalogo; col cielo azzurro restano verde acqua. Nel guardaroba, la scheda SFONDO mostra l'anteprima dietro ad Ayo.
 
 **Oggetti non ancora disegnati**: un PNG 50×98 completamente trasparente vale come "disegno in arrivo": nella card compare "?", nei dettagli "Disegno in arrivo", e su Ayo non viene disegnato (un casco vuoto non nasconde la testa). Per completarli basta sovrascrivere il file.
 
@@ -231,7 +231,7 @@ Contratto comune:
 - I poteri escono solo dai blocchi arcobaleno, finiscono nel riquadro in alto e si usano toccandolo. I blocchi gialli danno monete.
 - Le scritte di monete del jetpack sono in `COIN_WORDS` di `coinWords.js`.
 - I poteri attivi continuano anche quando si cambia scenario. Solo il "sottosopra" finisce, perché il nuovo scenario parte dritto.
-- I poteri dei blocchi arcobaleno (`BLOCK_POWERS` in `LevelGenerator.js`) escono tutti con la stessa probabilità, da un sacchetto mescolato: ogni 5 blocchi arcobaleno escono tutti e 5 (gigante, mini, stella, calamita, cuore), ciascuno una volta.
+- I poteri dei blocchi arcobaleno (`BLOCK_POWERS` in `LevelGenerator.js`) escono tutti con la stessa probabilità, da un sacchetto mescolato: ogni 3 blocchi arcobaleno escono tutti e 3 (gigante, calamita, cuore), ciascuno una volta. Mini Ayo e la stella sono stati tolti dal gioco (il loro codice c'è ancora: basta rimettere `tiny` e `star` in `BLOCK_POWERS`).
 - Colpi:
   - **Colpo normale:** Ayo lampeggia; un secondo colpo mentre lampeggia toglie una vita.
   - **Colpo pesante:** il muro "tocca veloce" non sfondato in tempo e il missile del jetpack tolgono subito una vita intera.

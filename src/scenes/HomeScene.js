@@ -1,6 +1,6 @@
 import { AYO, COLORS, GAME_TITLE, TEXT_SIZE } from '../config.js';
 import { AyoSprite } from '../components/AyoSprite.js';
-import { createBackground } from '../backgrounds.js';
+import { backgroundCardColors, createBackground } from '../backgrounds.js';
 import { getItem } from '../catalog.js';
 import { MINIGAMES } from '../minigames/registry.js';
 import { getEquipped, getPoints, getRecord } from '../save.js';
@@ -82,6 +82,7 @@ export class HomeScene extends Phaser.Scene {
     const item = getItem(getEquipped().background);
     const rect = { x: 0, y: L.headerBottom, w: L.W, h: L.barTop - L.headerBottom };
     this.background = this.add.existing(createBackground(this, item, rect, L.groundY));
+    this.cardColors = backgroundCardColors(this, item);
   }
 
   createAyo(L) {
@@ -152,8 +153,9 @@ export class HomeScene extends Phaser.Scene {
     const card = new PixelButton(this, x, y, {
       width: cardW,
       height: CARD_H,
-      face: COLORS.teal,
-      faceLight: COLORS.mist,
+      // intonate allo sfondo scelto (backgroundCardColors)
+      face: this.cardColors.face,
+      faceLight: this.cardColors.light,
       onClick: () => goTo(this, game.sceneKey, { minigameId: game.id }),
     });
 

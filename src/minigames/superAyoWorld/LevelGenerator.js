@@ -40,7 +40,8 @@ const SPECIALS = ['loop', 'flight', 'lanes', 'smash', 'flip', 'jetpack'];
 const FLYING_SPECIALS = ['flight', 'jetpack']; // due tratti in volo non escono uno dopo l'altro
 // Poteri dei blocchi arcobaleno, tutti con la stessa probabilità. Per aggiungerne uno: il nome qui,
 // l'icona in art.js (POWERUPS) e l'effetto in SuperAyoWorldScene.js (startPower / applyPowerup).
-export const BLOCK_POWERS = ['giant', 'tiny', 'star', 'magnet', 'heart'];
+// Mini Ayo ('tiny') e la stella ('star') sono stati tolti: il codice c'è ancora, basta rimetterli qui.
+export const BLOCK_POWERS = ['giant', 'magnet', 'heart'];
 const SPECIAL_EVERY = 1700; // circa un tratto speciale ogni tanti pixel di zona
 const SPECIAL_GAP = 500; // strada normale minima tra due tratti speciali
 const FLIP_ROOM = 1800; // zona che deve restare davanti per far uscire il "sottosopra"
