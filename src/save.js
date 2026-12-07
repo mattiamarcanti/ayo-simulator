@@ -76,6 +76,7 @@ function initialState() {
     characters: [],
     volley: defaultVolley(),
     handshakes: [],
+    updatedAt: 0,
   };
 }
 
@@ -110,6 +111,8 @@ function sanitize(data) {
     settings: { sound: data.settings?.sound !== false },
     // gli id sconosciuti si tengono: il personaggio potrebbe tornare nel catalogo
     characters: Array.isArray(data.characters) ? [...new Set(data.characters.filter((id) => typeof id === 'string'))] : [],
+    // ora (ms) dell'ultima modifica fatta dal giocatore: tra due dispositivi vince il salvataggio più recente
+    updatedAt: Number.isFinite(data.updatedAt) ? data.updatedAt : 0,
   };
   // i personaggi del livello già raggiunto (es. se il catalogo cambia): sbloccati senza avviso
   clean.characters.push(...levelUnlocks(clean.aura, clean.characters));
@@ -190,7 +193,11 @@ export function loadSave() {
   return state;
 }
 
-export function writeSave() {
+// `touch` = è una modifica del giocatore: aggiorna l'ora dell'ultima modifica (updatedAt), che decide
+// quale salvataggio vince tra due dispositivi (vedi cloud.js). false per le modifiche automatiche
+// (handshake scaduti) e per i salvataggi presi da un altro dispositivo, che tengono la loro ora.
+export function writeSave({ touch = true } = {}) {
+  if (touch) state.updatedAt = Math.max(Date.now(), (state.updatedAt ?? 0) + 1);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (error) {
@@ -214,9 +221,17 @@ export function replaceSave(data, reason = 'recover') {
   }
   state = next;
   pendingUnlocks.splice(0);
-  writeSave();
+  writeSave({ touch: false });
   notify('save_replaced', { reason });
   return true;
+}
+
+// Ora dell'ultima modifica fatta dal giocatore (ms, 0 = mai): vedi writeSave.
+export const getSaveUpdatedAt = () => state?.updatedAt ?? 0;
+
+// I progressi di questo dispositivo diventano i più recenti (es. "tieni quelli di qui" nel recupero).
+export function touchSave() {
+  if (state) writeSave();
 }
 
 // Copia del salvataggio e i numeri principali, per il database online.
@@ -503,6 +518,6 @@ export function expireHandshakes() {
   const old = state.handshakes.filter((h) => !isRecent(h) && h.day < todayKey());
   if (!old.length) return [];
   state.handshakes = state.handshakes.filter((h) => !old.includes(h));
-  writeSave();
+  writeSave({ touch: false }); // automatico: non rende questo salvataggio "più recente" di un altro dispositivo
   return old;
 }

@@ -12,9 +12,16 @@
 //   ricollegarsi da soli se la sessione anonima si perde.
 // - Le attività arrivano da save.js (onSaveEvent), dalle scene (sceneOpened in nav.js) e dai Risultati
 //   (trackGameRun). Prima di scegliere il nome restano in coda e partono dopo.
+// - Più dispositivi con lo stesso giocatore (es. telefono e computer): all'apertura del gioco (syncAtStart,
+//   chiamato dal Boot) e quando si torna al gioco dopo almeno PULL_MS, prima di mandare il proprio
+//   salvataggio si guarda quello online (pullState). Vince il più recente, secondo l'ora dell'ultima
+//   modifica fatta dal giocatore (updatedAt nel salvataggio, vedi writeSave in save.js). Se vince quello
+//   online, sostituisce quello del dispositivo e la schermata si ricostruisce (in un minigioco si torna
+//   alla Home: la partita era partita da progressi vecchi). Va bene giocando su un dispositivo alla volta:
+//   giocando su due insieme, i progressi di uno si perdono.
 import { CLOUD_ENABLED } from './config.js';
 import * as api from './supabase.js';
-import { getSaveSnapshot, onSaveEvent, replaceSave } from '../save.js';
+import { getSaveSnapshot, getSaveUpdatedAt, onSaveEvent, replaceSave, touchSave } from '../save.js';
 
 const PLAYER_KEY = 'ayo-simulator-player';
 const OUTBOX_KEY = 'ayo-simulator-outbox';
@@ -24,6 +31,9 @@ const FLUSH_MS = 30000;
 const SOON_MS = 4000; // invio poco dopo un'attività
 const STATE_MS = 4000; // il salvataggio parte qualche secondo dopo l'ultima modifica
 const MAX_ERRORS = 20; // errori JavaScript registrati al massimo per ogni apertura del gioco
+const PULL_MS = 30000; // tornando al gioco dopo almeno questo tempo si riguarda il salvataggio online
+// schermate che si possono ricostruire se arriva un salvataggio più recente da un altro dispositivo
+const SAFE_SCENES = ['Home', 'Shop', 'Wardrobe', 'Characters', 'Settings'];
 
 // Messaggi per il giocatore, dagli errori di Supabase e delle funzioni del database.
 const MESSAGES = {
@@ -82,6 +92,9 @@ let stateTimer = null;
 let lastSync = null;
 let lastError = null;
 let errorCount = 0;
+let needPull = true; // va guardato il salvataggio online prima di mandare il nostro
+let lastPull = 0;
+let currentScene = null; // l'ultima scena aperta (per ricostruirla dopo un salvataggio arrivato online)
 
 export const isCloudEnabled = () => CLOUD_ENABLED;
 // Il giocatore di questo telefono: { id, name } (il codice di recupero non esce da qui: non si mostra).
@@ -115,7 +128,13 @@ export function initCloud(list = []) {
   setInterval(() => flush(), FLUSH_MS);
   addEventListener('online', () => flush());
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flush();
+    if (document.visibilityState === 'hidden') {
+      flush();
+    } else if (Date.now() - lastPull > PULL_MS) {
+      // di ritorno al gioco: nel frattempo si potrebbe aver giocato su un altro dispositivo
+      needPull = true;
+      flush();
+    }
   });
   addEventListener('error', (event) => trackError(event.message, event.filename, event.lineno));
   addEventListener('unhandledrejection', (event) => trackError(String(event.reason?.message ?? event.reason), null, null));
@@ -193,6 +212,7 @@ function onSave(type, data) {
 // delle squadre) e finisce nei Risultati (trackGameRun) oppure uscendo prima (evento minigame_quit).
 export function sceneOpened(scene) {
   if (!CLOUD_ENABLED) return;
+  currentScene = scene;
   const key = scene.scene.key;
   if (key !== lastScene) {
     lastScene = key;
@@ -261,6 +281,7 @@ export function flush() {
 async function doFlush() {
   try {
     if (!(await ensureLinked())) return false;
+    if (needPull) await pullState();
     await sendOutbox();
     if (stateDirty) await pushState();
     await touchSession();
@@ -334,6 +355,41 @@ function removeFromOutbox(sent) {
   const done = new Set(sent);
   outbox = outbox.filter((entry) => !done.has(entry));
   write(OUTBOX_KEY, outbox);
+}
+
+// Il salvataggio online è più recente di quello del dispositivo (si è giocato altrove)? Allora lo prende.
+async function pullState() {
+  const rows = await api.selectRows('player_state', `select=save&player_id=eq.${player.id}`);
+  needPull = false;
+  lastPull = Date.now();
+  const remote = rows?.[0]?.save;
+  const remoteAt = Number(remote?.updatedAt) || 0;
+  const localAt = getSaveUpdatedAt();
+  if (!remote || remoteAt < localAt) {
+    stateDirty = true; // il nostro è più recente (o online non c'è niente): si manda
+    return false;
+  }
+  if (remoteAt === localAt || !replaceSave(remote, 'sync')) return false;
+  stateDirty = false; // è già quello online
+  refreshScene();
+  return true;
+}
+
+// Dopo un salvataggio arrivato da un altro dispositivo: la schermata aperta si ricostruisce coi dati nuovi;
+// in un minigioco (partito coi progressi vecchi) si torna alla Home. Il Boot sceglie da solo dopo.
+function refreshScene() {
+  const scene = currentScene;
+  if (!scene?.sys?.isActive()) return;
+  const key = scene.scene.key;
+  if (SAFE_SCENES.includes(key)) scene.scene.restart();
+  else if (key !== 'Boot' && key !== 'Welcome') scene.scene.start('Home');
+}
+
+// All'apertura del gioco (dal Boot): aspetta al massimo `ms` il salvataggio online più recente, così la
+// Home parte già coi progressi giusti. Se la rete è lenta si va avanti: arriverà dopo (refreshScene).
+export function syncAtStart(ms = 3000) {
+  if (!CLOUD_ENABLED || !player) return Promise.resolve(false);
+  return Promise.race([flush().catch(() => false), new Promise((resolve) => setTimeout(() => resolve(false), ms))]);
 }
 
 async function pushState() {
@@ -410,6 +466,9 @@ export async function recoverPlayer(name, code) {
 // Usa il salvataggio recuperato su questo telefono (se `save` è null si tengono i progressi di qui).
 export function applyRecoveredSave(save) {
   if (save) replaceSave(save, 'recover');
+  else touchSave(); // "tieni quelli di qui": diventano i più recenti, quelli online non li sostituiscono
+  needPull = false;
+  lastPull = Date.now();
   stateDirty = true;
   track('save_recovered', { replaced: Boolean(save) });
   flush();

@@ -11,6 +11,7 @@ const AUTH_KEY = 'ayo-admin-auth';
 const ROOT = '../'; // la pagina sta in admin/, i file del gioco un livello sopra
 const PAGE = 100; // righe dello storico per pagina
 const ONLINE_MS = 3 * 60 * 1000; // "online" = attività negli ultimi 3 minuti
+const LOGO = `${ROOT}icons/icon-192.png`; // lo stesso logo del gioco
 
 // ─── Nomi mostrati ──────────────────────────────────────────────────────────────────────────────
 
@@ -54,7 +55,7 @@ const FILTERS = [
   { id: 'purchases', label: 'Acquisti', kinds: ['purchase'] },
   { id: 'levels', label: 'Livelli', kinds: ['level_up'] },
   { id: 'handshakes', label: 'Handshake', kinds: ['handshake'] },
-  { id: 'sessions', label: 'Accessi', kinds: ['session', 'player_created', 'save_recovered', 'player_renamed'] },
+  { id: 'sessions', label: 'Accessi', kinds: ['session', 'player_created', 'save_recovered', 'save_replaced', 'player_renamed'] },
   { id: 'outfit', label: 'Vestiti', kinds: ['equip', 'unequip'] },
   { id: 'taps', label: 'Tocchi su Ayo', kinds: ['ayo_tap'] },
   { id: 'errors', label: 'Errori', kinds: ['error'] },
@@ -144,6 +145,8 @@ function levelInfo(aura) {
   }
   return { level, into: rest, need: step(level) };
 }
+
+const logo = (size) => h('img', { class: 'logo', src: LOGO, alt: '', width: size, height: size });
 
 const lvBadge = (level) => h('span', { class: 'lv', style: `background:${levelColor(level ?? 1)}` }, `LV ${level ?? 1}`);
 
@@ -507,7 +510,9 @@ function describe(row) {
     case 'save_recovered':
       return { ico: '♻️', text: 'Ha recuperato i progressi su un altro telefono', meta: [d.replaced ? 'progressi del telefono sostituiti' : 'tenuti quelli del telefono'] };
     case 'save_replaced':
-      return { ico: '♻️', text: 'Salvataggio sostituito', meta: [d.reason] };
+      return d.reason === 'sync'
+        ? { ico: '🔄', text: 'Ha preso i progressi più recenti da un altro dispositivo' }
+        : { ico: '♻️', text: 'Salvataggio sostituito', meta: [d.reason === 'recover' ? 'recupero' : d.reason] };
     case 'setting':
       return { ico: '⚙️', text: `Impostazioni: suono ${d.sound ? 'acceso' : 'spento'}` };
     default:
@@ -871,6 +876,7 @@ function viewLogin(message = '') {
   const error = h('div', { class: 'error' }, message);
   const go = h('button', { class: 'btn primary', type: 'submit' }, 'Entra');
   return h('div', { class: 'login' },
+    logo(72),
     h('h1', {}, 'Ayo Admin'),
     h('p', { class: 'muted', style: 'margin:0' }, 'Pannello dell’amministratore di Ayo Simulator.'),
     h('form', {
@@ -891,6 +897,7 @@ function viewLogin(message = '') {
 
 function viewNotAdmin() {
   return h('div', { class: 'login' },
+    logo(72),
     h('h1', {}, 'Non sei amministratore'),
     h('p', {}, `L’account ${session?.email ?? ''} è entrato, ma non è tra gli amministratori.`),
     h('p', { class: 'small muted' }, 'Nel SQL Editor di Supabase:'),
@@ -937,6 +944,7 @@ async function render() {
   app.replaceChildren(
     h('header', {},
       h('div', { class: 'topbar' },
+        logo(32),
         h('h1', {}, 'Ayo Admin'),
         h('button', { class: 'btn icon-btn', title: 'Aggiorna', onclick: render }, '↻'),
         h('button', { class: 'btn small', onclick: logout }, 'Esci')),
