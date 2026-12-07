@@ -10,7 +10,7 @@ Testi del gioco in **italiano**. I soldi del gioco si chiamano sempre **monete**
 
 ## Vincoli fondamentali
 
-- **Solo file statici**: niente backend, niente database remoto. Tutto gira nel browser.
+- **Solo file statici**: niente server nostro. Tutto gira nel browser. L'unico servizio esterno è il database online (Supabase), che il gioco chiama direttamente dal browser e che non è indispensabile: senza internet si gioca uguale (vedi "Database online").
 - **Mobile first, solo verticale (portrait)**: il gioco si usa col touch su iPhone. Il desktop è utile solo per sviluppare.
 - **Funziona offline** dopo il primo caricamento (service worker).
 - **Nessuna dipendenza da CDN a runtime**: Phaser e i font vanno inclusi nel repository, così il gioco funziona offline.
@@ -182,7 +182,25 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 
 - Lettura e scrittura sempre dentro `try/catch`. Se il salvataggio manca o è illeggibile, si riparte dallo stato iniziale.
 - Campo `version` e funzione di migrazione, per poter aggiungere campi in futuro senza rompere i salvataggi esistenti.
-- **Esporta / importa salvataggio** nelle impostazioni: un codice di testo (JSON in base64) da copiare e reincollare, utile se i dati vanno persi o si cambia telefono.
+- **Esporta / importa salvataggio** nelle impostazioni (ancora da fare): un codice di testo (JSON in base64) da copiare e reincollare, utile come copia di sicurezza offline. Per cambiare telefono c'è già il recupero online (vedi "Database online").
+- `save.js` avvisa chi ascolta (`onSaveEvent`) di ogni cambiamento: `save`, `purchase`, `level_up`, `handshake`, `equip`, `unequip`, `setting`, `save_replaced`. Il database online si aggancia lì: una funzione nuova che cambia lo stato dovrebbe chiamare `notify` allo stesso modo.
+
+---
+
+## Database online (Supabase)
+
+Progetto Supabase `ayo-simulator` (regione Europa, piano gratuito). Schema in `supabase/schema.sql`, da eseguire una volta sola nel SQL Editor di un progetto nuovo (le modifiche successive vanno fatte con script a parte in `supabase/migrations/`, non rilanciando tutto; `schema.sql` resta aggiornato con tutte). URL e chiave pubblica (`sb_publishable_...`) in `src/cloud/config.js`: la chiave pubblica può stare nel repository, la chiave segreta (`sb_secret_...` / `service_role`) **mai**.
+
+- **Account senza registrazione:** ogni telefono entra con un utente anonimo di Supabase Auth (va lasciato attivo "Allow anonymous sign-ins"). Il giocatore (`players`) è separato dall'utente: un giocatore può avere più dispositivi (`private.player_devices`), es. Safari e l'app sulla Home.
+- **Primo avvio** (`WelcomeScene.js`): se il gioco online è acceso e il telefono non ha un giocatore (`needsName`), prima della Home si sceglie solo il nome (unico, 2-16 caratteri). Il database gli associa un **codice di recupero** (es. `K7QM-2XPA-H9RD`) che il giocatore **non vede mai**: lo legge l'admin del gioco (l'autore) e lo dà a chi cambia telefono. Senza internet si può giocare senza nome: lo richiede la volta dopo. "Ho già giocato su un altro telefono" = recupero.
+- **Codici per l'admin:** nel SQL Editor `select name, recovery_code from player_overview;`. Per cambiare il codice di un giocatore: `select private.reset_recovery_code('Nome');` (da lì vale solo il codice nuovo). Il codice è nel database in chiaro (`private.player_secrets`, non raggiungibile dal gioco).
+- **Recupero** (nome + codice chiesto all'admin, `recover_player`): collega il telefono al giocatore e riporta il suo salvataggio; se sul telefono ci sono già progressi (`hasProgress`) chiede se sostituirli. Dopo 5 codici sbagliati quel nome si blocca 15 minuti. Il codice è salvato anche nel telefono (mai mostrato): se la sessione anonima si perde, il telefono si ricollega da solo (`ensureLinked`).
+- **Impostazioni** (`SettingsScene.js`): nome (si cambia), recupera progressi (con la nota "chiedi il codice all'admin"), stato dell'invio ("Salvato online alle 14:32"), suono.
+- **Cosa si registra** (`src/cloud/cloud.js`): `player_state` (il salvataggio intero più monete, aura, livello e felicità, mandato qualche secondo dopo ogni modifica), `sessions` (ogni apertura del gioco), `game_runs` (ogni partita finita, dai Risultati: punteggio di base, moltiplicatore, punteggio, monete, aura, record, durata e le `stats` del minigioco), `purchases`, `level_ups` (coi personaggi sbloccati), `handshakes` (tipo e tentativi), `events` (scene aperte, vestiti, impostazioni, tocchi su Ayo, partite lasciate a metà `minigame_quit`, errori JavaScript, nome cambiato...). Un minigioco nuovo non deve fare niente: le partite le registra `ResultsScene`, la durata `sceneOpened` (da `enterScene` in `nav.js`).
+- **Offline:** ogni attività finisce in una coda nel telefono (`ayo-simulator-outbox`, al massimo 1500 righe) e parte a gruppi quando c'è rete. Ogni riga ha un id creato nel telefono, così un invio ripetuto non crea doppioni. Il service worker non tocca le richieste a Supabase (altro sito).
+- **Sicurezza:** Row Level Security su tutte le tabelle; ognuno legge e aggiunge solo righe sue, lo storico non si modifica. Il gioco gira nel telefono, quindi chi smanetta può mandare punteggi finti: per un gioco tra amici va bene. Classifica: funzione `leaderboard(minigioco)` (nome e miglior punteggio). Per l'autore: viste `player_overview` e `daily_activity` nel SQL Editor.
+- **In locale** il gioco online è spento (niente nome, niente invii), per non sporcare i dati con la modalità prova. Per provarlo: `http://localhost:8000/?cloud=1` (resta acceso finché non si apre con `?cloud=0`). Attenzione: scrive nel database vero.
+- Il piano gratuito mette in pausa il progetto dopo 7 giorni senza richieste: si riattiva dalla dashboard di Supabase.
 
 ---
 
@@ -199,7 +217,7 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 3. **Negozio**: oggetti non posseduti, filtrabili per slot, con prezzo. Toccando un oggetto si vede l'anteprima su Ayo; si compra solo con monete sufficienti, con conferma.
 4. **Guardaroba**: oggetti posseduti divisi per slot, anteprima immediata su Ayo, il cambio si salva subito.
 5. **Personaggi**: il catalogo dei personaggi, come un negozio, con le statistiche e il prezzo per sbloccarli (vedi sotto).
-6. **Impostazioni**: suono on/off, esporta/importa salvataggio, azzera progressi (con doppia conferma), crediti.
+6. **Impostazioni** (`SettingsScene.js`): account online (nome, recupero dei progressi col codice dato dall'admin, stato del salvataggio online) e suono on/off. Ancora da fare: esporta/importa salvataggio, azzera progressi (con doppia conferma), crediti. Le parti in cui si scrive sono pannelli HTML sopra il gioco (`src/ui/htmlPanel.js`, passaggi in `src/ui/accountForms.js`), perché Phaser non ha caselle di testo.
 7. **Handshake** (`HandshakeScene.js`): si apre dal pulsante Handshake della Home. Si vedono solo due braccia disegnate dall'autore (illustrazioni, non pixel art), sullo sfondo blu scuro del gioco: quella di Ayo dall'angolo in basso a sinistra e la mia da quello in basso a destra. A ogni visita capita a caso uno dei tipi di handshake (vedi "Felicità e handshake"). Fatto l'handshake compare in basso il riquadro "+1 <statistica>" con la barra che passa dal valore di prima al nuovo (l'aumento in viola, il pezzo nuovo lampeggia, il valore diventa es. "78 (+3)") e "Felicità +1", poi si torna alla Home con `{ shook: true }`, che accende la tacca nuova e fa saltare Ayo.
 8. **Risultati**: schermata comune a fine minigioco, con punteggio, punti guadagnati, punti aura guadagnati (riga "AURA" con la barra del livello che si riempie), eventuale nuovo record, eventuale "LIVELLO N!" e pulsanti "Rigioca" e "Home".
 
@@ -419,10 +437,13 @@ Aggiungere un personaggio non richiede modifiche al codice:
 │   ├── items.json
 │   ├── characters.json
 │   └── quotes.json
+├── supabase/schema.sql    (tabelle, permessi e funzioni del database online)
+├── supabase/migrations/   (modifiche al database già creato, da eseguire in ordine)
 └── src/
     ├── main.js
     ├── config.js
     ├── save.js
+    ├── cloud/              (database online: config.js, supabase.js, cloud.js)
     ├── characters.js
     ├── pixel.js            (kit per disegnare pixel art nel codice)
     ├── handshakes/         (pagina Handshake: braccia e tipi di handshake)

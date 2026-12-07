@@ -70,6 +70,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  // Le richieste ad altri siti passano dritte, senza copie salvate: tra queste il database online
+  // (Supabase), che deve rispondere sempre coi dati veri.
   if (url.origin !== self.location.origin) return;
 
   // La pagina si salva senza ?parametri, così ?sw=1 e simili ritrovano la stessa copia.

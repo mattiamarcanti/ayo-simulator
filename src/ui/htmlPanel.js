@@ -1,0 +1,157 @@
+// Pannelli in HTML sopra il gioco, per le cose che Phaser non sa fare: scrivere testo (nome, codice di
+// recupero) con la tastiera vera del telefono, e selezionare o copiare un testo.
+// Stile come il resto del gioco: font pixel, colori della palette, pulsanti col bordo "3D".
+// Un pannello copre tutto lo schermo (i tocchi non arrivano al gioco) e il contenuto si cambia con set().
+import { COLORS, FONT } from '../config.js';
+
+const STYLE_ID = 'ayo-panel-style';
+
+const CSS = `
+.ayo-panel-layer {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; justify-content: center; align-items: flex-start;
+  padding: calc(env(safe-area-inset-top, 0px) + 72px) 16px 16px;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+.ayo-panel-layer.dim { background: rgba(26, 28, 44, 0.82); }
+.ayo-panel {
+  width: 100%; max-width: 360px;
+  background: ${COLORS.slate}; color: ${COLORS.white};
+  border: 2px solid ${COLORS.ink}; border-radius: 8px; box-shadow: 0 4px 0 ${COLORS.ink};
+  padding: 16px; text-align: center;
+  font-family: ${FONT}; font-size: 8px; line-height: 2;
+}
+.ayo-panel h2 { margin: 0 0 12px; font-size: 16px; font-weight: normal; line-height: 1.5; }
+.ayo-panel p { margin: 0 0 12px; color: ${COLORS.mist}; }
+.ayo-panel label { display: block; margin: 0 0 4px; color: ${COLORS.mist}; text-align: left; }
+.ayo-panel input {
+  display: block; width: 100%; margin: 0 0 12px; padding: 12px 8px;
+  font-family: ${FONT}; font-size: 16px; text-align: center;
+  color: ${COLORS.white}; background: ${COLORS.ink};
+  border: 2px solid ${COLORS.slateLight}; border-radius: 6px; outline: none;
+  -webkit-user-select: text; user-select: text; touch-action: manipulation;
+}
+.ayo-panel input:focus { border-color: ${COLORS.gold}; }
+.ayo-panel .error { margin: 0 0 12px; color: ${COLORS.orange}; }
+.ayo-panel .error:empty { display: none; }
+.ayo-panel button {
+  display: block; width: 100%; min-height: 48px; margin: 0 0 12px; padding: 8px;
+  font-family: ${FONT}; font-size: 8px; line-height: 2;
+  color: ${COLORS.ink}; background: ${COLORS.grass};
+  border: 2px solid ${COLORS.ink}; border-radius: 6px; box-shadow: 0 4px 0 ${COLORS.ink};
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.ayo-panel button:active { transform: translateY(4px); box-shadow: none; }
+.ayo-panel button.secondary { color: ${COLORS.white}; background: ${COLORS.slateLight}; }
+.ayo-panel button.danger { color: ${COLORS.white}; background: ${COLORS.red}; }
+.ayo-panel button.link {
+  min-height: 44px; margin: 0; background: none; border: none; box-shadow: none;
+  color: ${COLORS.mist}; text-decoration: underline;
+}
+.ayo-panel button:disabled { opacity: 0.5; transform: none; box-shadow: 0 4px 0 ${COLORS.ink}; }
+.ayo-panel > :last-child { margin-bottom: 0; }
+.ayo-panel [hidden] { display: none !important; }
+`;
+
+function ensureStyle() {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = CSS;
+  document.head.append(style);
+}
+
+// Elemento HTML con testo e attributi.
+function el(tag, { className, text, ...attrs } = {}) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value !== undefined && value !== null) node.setAttribute(key, value);
+  }
+  return node;
+}
+
+export const isPanelOpen = () => document.querySelector('.ayo-panel-layer') !== null;
+
+// Apre un pannello. `dim` oscura il gioco dietro (nelle Impostazioni); senza, il gioco resta visibile.
+export function openPanel({ dim = false } = {}) {
+  ensureStyle();
+  const layer = el('div', { className: `ayo-panel-layer${dim ? ' dim' : ''}` });
+  const box = el('div', { className: 'ayo-panel' });
+  layer.append(box);
+  document.body.append(layer);
+  return {
+    box,
+    // Sostituisce il contenuto (i null si saltano).
+    set(...nodes) {
+      box.replaceChildren(...nodes.filter(Boolean));
+      layer.scrollTop = 0;
+    },
+    close() {
+      layer.remove();
+    },
+  };
+}
+
+export const title = (text) => el('h2', { text });
+export const para = (text) => el('p', { text });
+export const errorLine = () => el('div', { className: 'error', role: 'alert' });
+
+export function button(label, onClick, variant = '') {
+  const node = el('button', { className: variant, text: label, type: 'button' });
+  node.addEventListener('click', (event) => {
+    event.preventDefault();
+    if (!node.disabled) onClick?.();
+  });
+  return node;
+}
+
+// Casella di testo con etichetta: { label, value, placeholder, maxLength, caps ('words' | 'characters') }.
+export function field({ label, value = '', placeholder = '', maxLength = 32, caps = 'none' }) {
+  const id = `ayo-field-${Math.random().toString(36).slice(2)}`;
+  const input = el('input', {
+    id,
+    type: 'text',
+    placeholder,
+    maxlength: maxLength,
+    autocomplete: 'off',
+    autocorrect: 'off',
+    autocapitalize: caps,
+    spellcheck: 'false',
+    enterkeyhint: 'done',
+  });
+  input.value = value;
+  // i tasti non arrivano a Phaser, che potrebbe bloccarne qualcuno (es. lo spazio, se un minigioco lo usa)
+  for (const type of ['keydown', 'keyup', 'keypress']) input.addEventListener(type, (event) => event.stopPropagation());
+  const wrap = document.createDocumentFragment();
+  if (label) wrap.append(el('label', { for: id, text: label }));
+  wrap.append(input);
+  return { node: wrap, input };
+}
+
+// Durante una richiesta: pulsanti spenti e il testo di quello premuto diventa "Un attimo…".
+export async function busy(panel, pressed, task) {
+  const buttons = [...panel.box.querySelectorAll('button')];
+  const label = pressed.textContent;
+  buttons.forEach((b) => { b.disabled = true; });
+  pressed.textContent = 'Un attimo…';
+  try {
+    return await task();
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+    pressed.textContent = label;
+  }
+}
+
+// Invio dalla tastiera = tocco sul pulsante.
+export function submitOnEnter(inputs, target) {
+  for (const input of inputs) {
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      input.blur();
+      target.click();
+    });
+  }
+}

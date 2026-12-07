@@ -67,6 +67,7 @@ export class HighFive {
 
   // Tentativo sbagliato: il verde si sposta, la tacca riparte da un punto a caso e si riprova.
   retry(grade) {
+    this.scene.attempts += 1;
     this.target = Phaser.Math.FloatBetween(HIGH_FIVE.target[0], HIGH_FIVE.target[1]);
     this.elapsed = Math.random() * HIGH_FIVE.sweepMs * 2;
     this.hint.setText(RETRY[grade]).setColor(COLORS.gold);

@@ -62,6 +62,7 @@ export class HandshakeScene extends Phaser.Scene {
     const type = getHandshakeType(this.typeId);
     this.committed = false;
     this.stat = undefined;
+    this.attempts = 1; // tentativi prima di riuscirci (il Ciocco fa riprovare finché non esce il verde)
     this.cameras.main.setBackgroundColor(COLORS.ink);
 
     this.arms = new HandshakeArms(this, { W, top: headerBottom, bottom: panelTop });
@@ -110,7 +111,7 @@ export class HandshakeScene extends Phaser.Scene {
     this.committed = true;
     // valori di prima, per far crescere la barra da lì
     this.before = Object.fromEntries(Object.keys(STAT_GROUPS).map((g) => [g, { values: statValues(AYO_ID, g), bonus: ayoGroupBonus(g) }]));
-    this.stat = doHandshake();
+    this.stat = doHandshake({ type: this.typeId, attempts: this.attempts });
   }
 
   // Fine dell'animazione: la statistica che è salita, poi la Home.

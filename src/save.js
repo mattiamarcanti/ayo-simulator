@@ -45,6 +45,21 @@ const defaultVolley = () => ({ home: [AYO_ID, null, null], away: [null, null, nu
 
 let state = null;
 
+// Chi vuole sapere cosa succede al salvataggio (il database online, src/cloud/cloud.js): fn(type, data).
+// type: 'save' (scritto in localStorage), 'purchase', 'level_up', 'handshake', 'equip', 'unequip',
+// 'setting', 'save_replaced'.
+const listeners = [];
+export const onSaveEvent = (fn) => { listeners.push(fn); };
+function notify(type, data = {}) {
+  for (const fn of listeners) {
+    try {
+      fn(type, data);
+    } catch (error) {
+      console.warn('Errore in un ascoltatore del salvataggio', error);
+    }
+  }
+}
+
 // le statistiche di Ayo mostrate e usate nei minigiochi comprendono i +1 degli handshake
 setAyoStatBonus(() => (state ? getStatBonus() : {}));
 
@@ -178,11 +193,50 @@ export function loadSave() {
 export function writeSave() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    return true;
   } catch (error) {
     console.warn('Impossibile salvare', error);
     return false;
   }
+  notify('save');
+  return true;
+}
+
+// Sostituisce tutto il salvataggio (es. quello recuperato dal database su un telefono nuovo).
+// Restituisce false se i dati non sono un salvataggio valido (e allora non cambia niente).
+export function replaceSave(data, reason = 'recover') {
+  let next;
+  try {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Salvataggio non valido');
+    next = sanitize(migrate(JSON.parse(JSON.stringify(data))));
+  } catch (error) {
+    console.warn('Salvataggio non sostituito', error);
+    return false;
+  }
+  state = next;
+  pendingUnlocks.splice(0);
+  writeSave();
+  notify('save_replaced', { reason });
+  return true;
+}
+
+// Copia del salvataggio e i numeri principali, per il database online.
+export function getSaveSnapshot() {
+  if (!state) return null;
+  return {
+    save: JSON.parse(JSON.stringify(state)),
+    version: SAVE_VERSION,
+    coins: state.points,
+    aura: state.aura,
+    level: levelInfo().level,
+    happiness: getHappiness(),
+  };
+}
+
+// Il salvataggio ha qualcosa da perdere (monete, livello, acquisti, record, handshake).
+export function hasProgress() {
+  if (!state) return false;
+  return state.points > 0 || state.aura > 0 || state.characters.length > 0 || state.handshakes.length > 0
+    || Object.keys(state.records).length > 0 || state.owned.length > initialState().owned.length;
 }
 
 // Chiede al browser di non cancellare i dati quando manca spazio (dove è supportato).
@@ -204,24 +258,33 @@ export const isOwned = (id) => ownsItem(state.owned, id);
 // Un capo scelto in uno slot coperto dall'outfit toglie l'outfit.
 export function equip(slot, id) {
   if (!SLOTS.includes(slot) || !canWear(slot, id, state.owned)) return false;
-  setEquipped(wearItem(state.equipped, slot, id));
+  if (setEquipped(wearItem(state.equipped, slot, id))) notify('equip', { slot, id });
   return true;
 }
 
 // Toglie un oggetto: serve soprattutto negli slot multipli (es. un solo accessorio).
 export function unequip(slot, id) {
   if (!SLOTS.includes(slot)) return false;
-  setEquipped(takeOffItem(state.equipped, slot, id));
+  if (setEquipped(takeOffItem(state.equipped, slot, id))) notify('unequip', { slot, id });
   return true;
 }
 
+// Restituisce true se è cambiato qualcosa.
 function setEquipped(next) {
-  if (JSON.stringify(next) === JSON.stringify(state.equipped)) return;
+  if (JSON.stringify(next) === JSON.stringify(state.equipped)) return false;
   state.equipped = next;
   writeSave();
+  return true;
 }
 
 export const isSoundOn = () => state?.settings?.sound !== false;
+
+export function setSound(on) {
+  if (isSoundOn() === Boolean(on)) return;
+  state.settings = { ...state.settings, sound: Boolean(on) };
+  writeSave();
+  notify('setting', { sound: Boolean(on) });
+}
 
 // Record personale di un minigioco (0 se non c'è ancora).
 export function getRecord(minigameId) {
@@ -270,13 +333,24 @@ export function levelInfo(aura = getAura()) {
 export const getLevel = () => levelInfo().level;
 
 // Aggiunge punti aura. Se si sale di livello, i personaggi di quel livello si sbloccano e restano in attesa
-// di essere annunciati (takeUnlocks).
-export function addAura(amount) {
+// di essere annunciati (takeUnlocks). `context.gameRunId`: la partita che li ha fatti (per il database).
+export function addAura(amount, context = {}) {
+  const before = levelInfo().level;
   state.aura = Math.max(0, state.aura + Math.floor(amount));
   const unlocked = levelUnlocks(state.aura, state.characters);
   state.characters.push(...unlocked);
   pendingUnlocks.push(...unlocked.filter((id) => !isFreeCharacter(getCharacter(id))));
   writeSave();
+  // un avviso per ogni livello raggiunto, coi personaggi che si sbloccano proprio a quel livello
+  const after = levelInfo().level;
+  for (let level = before + 1; level <= after; level++) {
+    notify('level_up', {
+      level,
+      auraTotal: state.aura,
+      unlocked: unlocked.filter((id) => unlockLevel(getCharacter(id)) === level),
+      gameRunId: context.gameRunId ?? null,
+    });
+  }
   return state.aura;
 }
 
@@ -302,6 +376,7 @@ export function buyItem(id) {
   state.points -= item.price;
   state.owned.push(id);
   writeSave();
+  notify('purchase', { kind: 'item', id, price: item.price, coinsAfter: state.points });
   return { ok: true };
 }
 
@@ -333,6 +408,7 @@ export function buyCharacter(id) {
   state.points -= c.price;
   state.characters.push(id);
   writeSave();
+  notify('purchase', { kind: 'character', id, price: c.price, coinsAfter: state.points });
   return { ok: true };
 }
 
@@ -410,11 +486,14 @@ function randomAyoStat() {
 
 // Registra l'handshake di oggi e dà +1 a una statistica a caso.
 // Restituisce la statistica ("volley.attack", o null se erano tutte a 100), oppure false se era già stato fatto.
-export function doHandshake() {
+// `info` (per il database): { type: tipo di handshake, attempts: tentativi prima di riuscirci }.
+export function doHandshake(info = {}) {
   if (!canHandshake()) return false;
   const stat = randomAyoStat();
-  state.handshakes = cleanHandshakes([...state.handshakes, { day: todayKey(), stat }]);
+  const day = todayKey();
+  state.handshakes = cleanHandshakes([...state.handshakes, { day, stat }]);
   writeSave();
+  notify('handshake', { day, stat, type: info.type ?? null, attempts: info.attempts ?? 1, happiness: getHappiness() });
   return stat;
 }
 

@@ -1473,6 +1473,10 @@ export class AyoVolleyScene extends Phaser.Scene {
         won: this.winner() === 'home',
         aces: this.stats.aces,
         spikes: this.stats.spikes,
+        // campo e squadre (per il database online)
+        mode: this.setup.mode,
+        home: this.setup.home,
+        away: this.setup.away,
       },
     });
   }

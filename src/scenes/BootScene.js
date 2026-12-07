@@ -1,6 +1,8 @@
 import { BODY_PARTS, COLORS, GAME_TITLE, TEXT_SIZE, bodyTextureKey } from '../config.js';
 import { imagePathsOf, initCatalog, itemTextureKey } from '../catalog.js';
 import { armsSourceKey, bodySourceKey, faceSourceKey, initCharacters } from '../characters.js';
+import { initCloud, needsName } from '../cloud/cloud.js';
+import { MINIGAMES } from '../minigames/registry.js';
 import { loadSave, requestPersistentStorage } from '../save.js';
 import { registerIcons } from '../ui/icons.js';
 import { pixelText } from '../ui/text.js';
@@ -74,11 +76,13 @@ export class BootScene extends Phaser.Scene {
     initCharacters(this.cache.json.get('characters'));
     loadSave(); // dopo il catalogo: serve per validare gli oggetti salvati
     requestPersistentStorage();
+    initCloud(MINIGAMES); // dopo il salvataggio: il database online ne riceve una copia
 
     const quotes = this.cache.json.get('quotes');
     this.registry.set('quotes', Array.isArray(quotes) && quotes.length ? quotes : ['Ciao!']);
 
     registerIcons(this);
-    this.scene.start('Home');
+    // al primo avvio col gioco online si sceglie il nome
+    this.scene.start(needsName() ? 'Welcome' : 'Home');
   }
 }

@@ -3,6 +3,7 @@ import { AyoSprite } from '../components/AyoSprite.js';
 import { backgroundCardColors, createBackground } from '../backgrounds.js';
 import { getItem } from '../catalog.js';
 import { statLabel } from '../characters.js';
+import { track } from '../cloud/cloud.js';
 import { MINIGAMES } from '../minigames/registry.js';
 import {
   HAPPINESS_DAYS, expireHandshakes, getAura, getEquipped, getHappiness, getHappinessLevel, getPoints, getRecord, canHandshake, todayKey,
@@ -138,6 +139,7 @@ export class HomeScene extends Phaser.Scene {
     const s = L.ayoScale;
     const quote = pickRandom(this.registry.get('quotes') ?? ['Ciao!'], this.lastQuote);
     this.lastQuote = quote;
+    track('ayo_tap', { quote });
     this.bubble.say(quote, {
       anchorX: L.ayoX + s,
       anchorY: L.ayoY - 96 * s - 4, // sopra la testa (riga 2)
@@ -351,7 +353,7 @@ export class HomeScene extends Phaser.Scene {
       { label: 'Negozio', icon: 'shop', onClick: () => goTo(this, 'Shop') },
       { label: 'Guardaroba', icon: 'wardrobe', onClick: () => goTo(this, 'Wardrobe') },
       { label: 'Personaggi', icon: 'team', onClick: () => goTo(this, 'Characters') },
-      { label: settingsLabel, icon: 'settings', onClick: () => this.comingSoon(`${settingsLabel}: in arrivo!`) },
+      { label: settingsLabel, icon: 'settings', onClick: () => goTo(this, 'Settings') },
     ];
     buttons.forEach(({ label, icon, onClick }, i) => {
       new PixelButton(this, startX + buttonW / 2 + i * (buttonW + gap), y, {

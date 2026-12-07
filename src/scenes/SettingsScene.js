@@ -1,0 +1,163 @@
+// Impostazioni: account online (nome, recupero dei progressi con il codice chiesto all'admin, stato del
+// salvataggio online) e suono. Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
+// cambia qualcosa la scena si ricostruisce.
+import { COLORS, TEXT_SIZE } from '../config.js';
+import { flush, getPlayer, isCloudEnabled, syncStatus } from '../cloud/cloud.js';
+import { isSoundOn, setSound } from '../save.js';
+import { nameStep, recoverStep, renameStep } from '../ui/accountForms.js';
+import { PixelButton } from '../ui/Button.js';
+import { openPanel } from '../ui/htmlPanel.js';
+import { iconKey } from '../ui/icons.js';
+import { getSafeArea } from '../ui/safeArea.js';
+import { pixelText } from '../ui/text.js';
+import { even, hex } from '../utils.js';
+import { enterScene, goTo, restartOnResize } from './nav.js';
+
+const MARGIN = 16;
+const HEADER_H = 56;
+const PAD = 14;
+const LABEL_GAP = 18; // titolo della sezione sopra il riquadro
+const SECTION_GAP = 24;
+const SIDE_BUTTON_W = 104;
+const BUTTON_H = 48;
+
+export class SettingsScene extends Phaser.Scene {
+  constructor() {
+    super('Settings');
+  }
+
+  create() {
+    const W = this.scale.width;
+    const safe = getSafeArea();
+    this.left = safe.left + MARGIN;
+    this.right = W - safe.right - MARGIN;
+    this.cameras.main.setBackgroundColor(COLORS.ink);
+
+    const headerBottom = safe.top + HEADER_H;
+    const g = this.add.graphics();
+    g.fillStyle(hex(COLORS.slate)).fillRect(0, headerBottom, W, 2);
+    const midY = safe.top + HEADER_H / 2;
+    new PixelButton(this, this.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Home') });
+    pixelText(this, Math.round(W / 2), midY, 'IMPOSTAZIONI').setOrigin(0.5);
+
+    let y = headerBottom + 20;
+    y = this.drawAccount(y);
+    this.drawGame(y + SECTION_GAP);
+
+    this.panel = null;
+    this.events.once('shutdown', () => this.panel?.close());
+    if (getPlayer()) flush();
+    restartOnResize(this);
+    enterScene(this);
+  }
+
+  // Titolo della sezione e riquadro dietro al contenuto: `fill(y)` disegna il contenuto da y e
+  // restituisce dove finisce.
+  section(label, y, fill) {
+    pixelText(this, this.left, y, label, { size: TEXT_SIZE.small, color: COLORS.gold });
+    const top = y + LABEL_GAP;
+    const bg = this.add.graphics().setDepth(-1);
+    const bottom = fill(top + PAD) + PAD;
+    bg.fillStyle(hex(COLORS.slate));
+    bg.fillRoundedRect(this.left, top, this.right - this.left, bottom - top, 8);
+    return bottom;
+  }
+
+  // Etichetta piccola, testo e un pulsante a destra; restituisce dove finisce la riga.
+  row(y, label, value, buttonLabel, onClick, { valueSize = TEXT_SIZE.normal, valueColor = COLORS.white } = {}) {
+    const x = this.left + PAD;
+    const xr = this.right - PAD;
+    pixelText(this, x, y, label, { size: TEXT_SIZE.small, color: COLORS.mist });
+    const lineY = y + 14;
+    const room = xr - SIDE_BUTTON_W - 8 - x;
+    const size = valueSize === TEXT_SIZE.normal && value.length * TEXT_SIZE.normal > room ? TEXT_SIZE.small : valueSize;
+    const text = pixelText(this, x, 0, value, { size, color: valueColor, wrapWidth: room });
+    const h = Math.max(44, Math.ceil(text.height));
+    text.setY(Math.round(lineY + (h - text.height) / 2));
+    new PixelButton(this, xr - SIDE_BUTTON_W / 2, lineY + h / 2, { width: SIDE_BUTTON_W, height: 44, label: buttonLabel, onClick });
+    return lineY + h;
+  }
+
+  wideButton(y, label, onClick, { face = COLORS.slateLight, light = COLORS.mist, textColor = COLORS.white } = {}) {
+    const w = even(this.right - this.left - PAD * 2);
+    new PixelButton(this, Math.round((this.left + this.right) / 2), y + BUTTON_H / 2, {
+      width: w, height: BUTTON_H, label, face, faceLight: light, textColor, onClick,
+    });
+    return y + BUTTON_H;
+  }
+
+  note(y, text, color = COLORS.mist) {
+    const t = pixelText(this, this.left + PAD, y, text, { size: TEXT_SIZE.small, color, wrapWidth: this.right - this.left - PAD * 2 });
+    return { text: t, bottom: y + Math.ceil(t.height) };
+  }
+
+  drawAccount(y) {
+    return this.section('ACCOUNT', y, (top) => {
+      if (!isCloudEnabled()) {
+        return this.note(top, 'Il gioco online è spento in locale. Per provarlo apri la pagina con ?cloud=1').bottom;
+      }
+      const player = getPlayer();
+      if (!player) {
+        let cy = this.note(top, 'Non hai ancora un account. Scegli un nome per salvare i progressi online.').bottom + 12;
+        cy = this.wideButton(cy, 'Scegli il nome', () => this.openForm((panel) => nameStep(panel, {
+          heading: 'Il tuo nome',
+          onCreated: () => this.closeForm(true),
+          onCancel: () => this.closeForm(false),
+        })), { face: COLORS.grass, light: COLORS.grassLight, textColor: COLORS.ink }) + 12;
+        return this.wideButton(cy, 'Ho già giocato altrove', () => this.openRecover());
+      }
+
+      let cy = this.row(top, 'NOME', player.name, 'Cambia', () => this.openForm((panel) => renameStep(panel, {
+        onDone: () => this.closeForm(true),
+        onCancel: () => this.closeForm(false),
+      })));
+      cy = this.note(cy + 14, "Hai cambiato telefono? Chiedi il codice di recupero all'admin del gioco e tocca Recupera progressi.").bottom + 12;
+      cy = this.wideButton(cy, 'Recupera progressi', () => this.openRecover()) + 12;
+      const status = this.note(cy, this.statusText());
+      // lo stato dell'invio si aggiorna da solo
+      this.time.addEvent({ delay: 1000, loop: true, callback: () => status.text.setText(this.statusText()) });
+      return status.bottom;
+    });
+  }
+
+  statusText() {
+    const { pending, lastSync, problem } = syncStatus();
+    if (problem === 'offline') return pending ? `Offline: ${pending} attività da inviare` : 'Offline';
+    if (pending) return `Invio in corso: ${pending} attività`;
+    if (lastSync) {
+      const t = lastSync;
+      return `Salvato online alle ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+    }
+    return problem === 'error' ? 'Salvataggio online non riuscito: riprovo tra poco' : 'Collegamento…';
+  }
+
+  openRecover() {
+    this.openForm((panel) => recoverStep(panel, {
+      onRecovered: () => this.closeForm(true),
+      onCancel: () => this.closeForm(false),
+    }));
+  }
+
+  openForm(fill) {
+    if (this.panel) return;
+    this.panel = openPanel({ dim: true });
+    fill(this.panel);
+  }
+
+  // `changed` = qualcosa è cambiato: la scena si ricostruisce coi valori nuovi.
+  closeForm(changed) {
+    this.panel?.close();
+    this.panel = null;
+    if (changed) this.scene.restart();
+  }
+
+  drawGame(y) {
+    return this.section('GIOCO', y, (top) => {
+      const on = isSoundOn();
+      return this.row(top, 'SUONO', on ? 'Acceso' : 'Spento', on ? 'Spegni' : 'Accendi', () => {
+        setSound(!isSoundOn());
+        this.scene.restart();
+      }, { valueColor: on ? COLORS.grassLight : COLORS.mist });
+    });
+  }
+}

@@ -5,6 +5,7 @@
 import { AYO, COLORS, TEXT_SIZE, levelColors } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import { AyoSprite } from '../components/AyoSprite.js';
+import { trackGameRun } from '../cloud/cloud.js';
 import { auraFor, getMinigame } from '../minigames/registry.js';
 import {
   addAura, addPoints, formatMultiplier, getAura, getEquipped, getHappinessLevel, getPoints, getRecord, getScoreMultiplier, levelInfo,
@@ -77,7 +78,18 @@ export class ResultsScene extends Phaser.Scene {
     if (result.earned > 0) addPoints(result.earned);
     result.aura = auraFor(game, result.score, result.stats ?? {});
     result.auraBefore = getAura();
-    if (result.aura > 0) addAura(result.aura);
+    // la partita nel database online (prima dell'aura: i livelli raggiunti si collegano a questa partita)
+    const gameRunId = trackGameRun({
+      minigameId: game.id,
+      baseScore: base,
+      multiplier: result.multiplier,
+      finalScore: result.score,
+      coins: result.earned,
+      aura: result.aura,
+      isRecord: result.newRecord,
+      stats: result.stats,
+    });
+    if (result.aura > 0) addAura(result.aura, { gameRunId });
     result.levelUp = levelInfo(getAura()).level > levelInfo(result.auraBefore).level;
     result.applied = true;
   }
