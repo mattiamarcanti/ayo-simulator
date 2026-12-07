@@ -153,7 +153,7 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 
 ```json
 {
-  "version": 4,
+  "version": 5,
   "points": 0,
   "owned": ["shirt_white", "pants_cargo_black", "shoes_black"],
   "equipped": {
@@ -168,11 +168,12 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
   "records": {},
   "settings": { "sound": true },
   "characters": [],
-  "volley": { "home": ["ayo", null, null], "away": [null, null, null], "mode": "indoor" }
+  "volley": { "home": ["ayo", null, null], "away": [null, null, null], "mode": "indoor" },
+  "handshakes": [{ "day": "2026-12-05", "stat": "traits.aura" }, { "day": "2026-12-06", "stat": "volley.attack" }]
 }
 ```
 
-`characters` sono i personaggi sbloccati. `volley` sono le squadre e il campo dell'ultima partita di Ayo Volley, riproposti la volta dopo: id dei personaggi (`null` solo nei posti ancora da riempire: li prendono i personaggi sbloccati, vedi `cleanVolley`), `mode` = `indoor` o `beach`.
+`characters` sono i personaggi sbloccati. `volley` sono le squadre e il campo dell'ultima partita di Ayo Volley, riproposti la volta dopo: id dei personaggi (`null` solo nei posti ancora da riempire: li prendono i personaggi sbloccati, vedi `cleanVolley`), `mode` = `indoor` o `beach`. `handshakes` sono gli handshake con Ayo degli ultimi 10 giorni: il giorno (data locale `AAAA-MM-GG`) e la statistica che ha preso il +1 (`gruppo.chiave`, `null` se erano tutte a 100). Vedi Felicità.
 
 - Lettura e scrittura sempre dentro `try/catch`. Se il salvataggio manca o è illeggibile, si riparte dallo stato iniziale.
 - Campo `version` e funzione di migrazione, per poter aggiungere campi in futuro senza rompere i salvataggi esistenti.
@@ -187,15 +188,36 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
    - In alto: titolo "Ayo Simulator" e saldo punti.
    - Al centro: **Ayo in grande**, la parte dominante dello schermo, con scaling intero (circa 4× su iPhone).
    - Ayo è "vivo": leggero movimento di respiro o rimbalzo via tween. Toccandolo fa un saltello e mostra un fumetto con una frase presa a caso da `data/quotes.json` (le frasi verranno scritte dall'autore, mettere 3-4 segnaposto).
-   - **Sotto Ayo: l'elenco dei minigiochi**, come pulsanti o card grandi con nome, icona e record personale.
+   - Subito sotto Ayo: l'**indicatore di felicità** e il pulsante **Handshake** (vedi sotto).
+   - **Sotto ancora: l'elenco dei minigiochi**, come pulsanti o card grandi con nome, icona e record personale.
    - Barra in basso con **Negozio**, **Guardaroba**, **Personaggi** e **Impostazioni**.
 3. **Negozio**: oggetti non posseduti, filtrabili per slot, con prezzo. Toccando un oggetto si vede l'anteprima su Ayo; si compra solo con punti sufficienti, con conferma.
 4. **Guardaroba**: oggetti posseduti divisi per slot, anteprima immediata su Ayo, il cambio si salva subito.
 5. **Personaggi**: il catalogo dei personaggi, come un negozio, con le statistiche e il prezzo per sbloccarli (vedi sotto).
 6. **Impostazioni**: suono on/off, esporta/importa salvataggio, azzera progressi (con doppia conferma), crediti.
-7. **Risultati**: schermata comune a fine minigioco, con punteggio, punti guadagnati, eventuale nuovo record e pulsanti "Rigioca" e "Home".
+7. **Handshake** (`HandshakeScene.js`): si apre dal pulsante Handshake della Home. Si vedono solo due braccia in pixel art disegnate dall'autore, sullo sfondo blu scuro del gioco: quella di Ayo dall'angolo in basso a sinistra e la mia da quello in basso a destra. A ogni visita capita a caso uno dei tipi di handshake (vedi "Felicità e handshake"). Fatto l'handshake compare in basso il riquadro "+1 <statistica>" con la barra che passa dal valore di prima al nuovo (l'aumento in viola, il pezzo nuovo lampeggia, il valore diventa es. "78 (+3)") e "Felicità +1", poi si torna alla Home con `{ shook: true }`, che accende la tacca nuova e fa saltare Ayo.
+8. **Risultati**: schermata comune a fine minigioco, con punteggio, punti guadagnati, eventuale nuovo record e pulsanti "Rigioca" e "Home".
 
 Navigazione tutta touch, pulsanti di almeno 44×44 pt, nessuna interazione che richieda tastiera o mouse.
+
+---
+
+## Felicità e handshake
+
+- Una volta al giorno (giorno solare del telefono, da mezzanotte a mezzanotte) si può fare l'handshake con Ayo. Il pulsante **Handshake** nella Home è attivo (dorato, pulsa) se oggi non è ancora stato fatto, altrimenti è spento e toccandolo dice "Handshake già fatto oggi! Torna domani".
+- **Felicità** = quanti giorni, tra gli ultimi 10 (oggi compreso), hai fatto l'handshake: da 0 a 10 (`getHappiness`, `HAPPINESS_DAYS` in `src/save.js`). Più sei costante, più Ayo è felice; saltando dei giorni scende da sola.
+- Nella Home è una barra a 10 tacche con "Felicità N/10" e l'umore. Colori e umori in `HAPPINESS_LEVELS` di `src/config.js`: 10 Felicissimo e 9 Molto felice (verde scuro), 7-8 Felice (verde chiaro), 6 Sereno e 5 Tranquillo (giallo), 3-4 Nervoso (arancione), 0-2 Arrabbiato (rosso).
+- A mezzanotte la Home si aggiorna da sola (`watchMidnight`).
+- **Statistiche:** ogni handshake dà +1 a una statistica di Ayo scelta a caso (tra tutte quelle di `STAT_GROUPS`, DOTI comprese, ma non quelle già a 100), mostrato a video nella pagina Handshake. Il +1 resta finché quel giorno è tra gli ultimi 10: quando esce, la felicità scende di 1 e quella statistica perde il suo +1. Quindi alle statistiche di Ayo si sommano tanti punti quanti handshake hai fatto negli ultimi 10 giorni (`getStatBonus` in `src/save.js`, sommati da `statValues` in `src/characters.js` tramite `setAyoStatBonus`: valgono ovunque, sezione Personaggi e Ayo Volley compresi).
+- I +1 persi si annunciano nella Home con un avviso, es. "Ayo è meno felice: -1 Aura" (`expireHandshakes`, `announceExpired`). Nella sezione Personaggi i punti in più di Ayo sono la parte viola in fondo alla barra, col valore in viola e accanto "(+n)", es. "82 (+2)". Viola = `COLORS.purple`; la barra è disegnata da `drawStatBar` in `src/ui/statBar.js` (sezione Personaggi e pagina Handshake).
+- **Per provarlo**: in locale (`localhost`, `127.0.0.1`) l'handshake si può fare più volte al giorno (`TEST_MODE.repeatHandshake` in `src/config.js`, che sul sito pubblicato vale da solo `false`). Restano comunque al massimo 10 handshake: oltre, il più vecchio esce col suo +1.
+- **Punteggio dei minigiochi:** più Ayo è felice, più punteggio fai (non più soldi). Il punteggio si moltiplica per `1 + felicità × HAPPINESS_SCORE_STEP` (0.1 in `src/config.js`: felicità 0 = ×1, 6 = ×1.6, 10 = ×2; `getScoreMultiplier`, `multiplyScore` in `src/save.js`). I minigiochi mandano ai Risultati il punteggio di base: lo moltiplica `ResultsScene` (anche il record è quello moltiplicato), mentre i soldi guadagnati (`scoreToPoints`) si calcolano dal punteggio di base e non cambiano. Nei Risultati, sotto "PUNTEGGIO", c'è "Felicità ×1.6" col colore dell'umore e il punteggio sale da quello di base a quello moltiplicato. In Super Ayo World l'HUD mostra già il punteggio moltiplicato, con "×1.6" sotto, e la schermata iniziale lo dice ("Felicità di Ayo: punti ×1.6"). Un minigioco nuovo non deve fare niente: basta che mandi il punteggio di base.
+- **La pagina dell'handshake** (`src/handshakes/`):
+  - **Fotogrammi** (`FRAMES` in `arms.js`): tre disegni dell'autore (immagini 1024×1024 con i pixel da 12,8, cioè una griglia 80×80), riportati pixel per pixel come righe di lettere (una lettera per colore, `COLORS`): `open` mani aperte lontane (riposo), `reach` mani vicine che stanno per toccarsi (il 5), `clasp` la stretta a braccio di ferro coi raggi di luce. Per cambiarli: rifare la griglia di lettere (stessa griglia 80×80). La griglia sta in basso al centro, con l'ultima riga sul bordo del pannello, ingrandita per il fattore intero `S` (sull'iPhone 5: esce di pochi pixel ai lati, dove ci sono solo le maniche). Fuori dalla griglia le maniche continuano da sole verso l'angolo (`extended`), così non si vede mai dove finiscono. Sfondo blu scuro come il resto del gioco (`COLORS.ink`).
+  - **Braccia** (`arms.js`, `HandshakeArms.js`): Ayo con la manica nera e la pelle più scura, io con la manica verde e la pelle più chiara, tutti e due col polsino bianco. Nei fotogrammi `open` e `reach` le braccia si dividono a metà (colonna 40) e ognuna è uno sprite che si muove da solo; la stretta è un'immagine unica con le due braccia (`setClasp`), che segue lo spostamento di Ayo. I raggi di luce sono a parte (`TEX.rays`) e compaiono col ciocco (`showRays`, chiamato da `impactBurst` della scena). Le braccia si muovono solo spostandole, mai ruotandole, così i pixel restano nitidi. `HandshakeArms` le mette sullo schermo (`at` per i punti della griglia, `point` per i punti di `POINTS`: dove si toccano le dita, centro della stretta), cambia posa (`setPose`: `open`, `reach`) e le sposta di qualche pixel della griglia rispetto al disegno (`move`, `moveBoth`, `goHome`; respiro quando sono ferme).
+  - **Tipi** in `HANDSHAKE_TYPES` di `types.js`; a ogni visita uno a caso (stesso tipo se la scena si ricostruisce). Un tipo è una classe con `start()`, `update()`, `destroy()` che chiama `scene.commitHandshake()` quando il giocatore fa la mossa (l'handshake si salva subito) e `scene.completeHandshake()` a fine animazione. Vale solo il perfetto (verde): solo allora si chiama `commitHandshake` e l'handshake si salva (felicità +1 e statistica +1). Col giallo o col rosso si vede l'animazione sbagliata, poi l'indicatore riparte col verde in un altro punto e si riprova ("Quasi! Vale solo il verde, riprova", `retry` in `HighFive.js`) finché non esce il verde; uscendo prima è come non aver fatto l'handshake.
+  - **Batti il 5** (`HighFive.js`): una tacca corre avanti e indietro su una barra (rosso, giallo, una striscia verde stretta in un punto a caso); toccando lo schermo si ferma. Verde: 5 perfetto, le mani si incontrano in pieno con il "ciocco" e si stringono: si vede la stretta (fotogramma `clasp`, `grab`/`release` in `HighFive.js`) con suono `clap`, raggi di luce, schegge, schermo che trema e "CIOCC!", poi le mani si lasciano. Giallo: 5 moscio, si prendono di striscio, senza ciocco (suono sordo `pat`, "No, non va bene!"). Rosso: la mia mano passa troppo in basso, a vuoto ("MANCATO!", `whoosh`). Difficoltà in `HIGH_FIVE`: `sweepMs` (tempo di una corsa della tacca), `green` e `yellow` (metà larghezza delle zone), `target` (dove può capitare il verde).
+  - **Stretta** (`Clasp.js`, estende `HighFive`): la stretta a braccio di ferro (fotogramma `clasp`), con lo stesso indicatore. Verde: le mani si stringono di colpo col "ciocco" e i raggi di luce ("CIOCC!"), poi braccio di ferro di qua e di là e due scosse. Giallo: come nel Batti il 5, le mani si prendono di striscio e non si stringono ("No, non va bene!"): la stretta si vede solo col verde. Rosso: come nel Batti il 5, la mia mano passa sotto quella di Ayo ("MANCATO!").
 
 ---
 
@@ -223,7 +245,7 @@ export const MINIGAMES = [
 Contratto comune:
 - La scena riceve in ingresso lo stato di Ayo, per poterlo mostrare vestito.
 - A fine partita passa a **Risultati** con `{ minigameId, score }`.
-- Risultati converte il punteggio in punti, aggiorna salvataggio e record.
+- Risultati moltiplica il punteggio per la felicità di Ayo, converte il punteggio di base in punti (soldi), aggiorna salvataggio e record.
 - Aggiungere un minigioco = creare la scena + aggiungere una voce al registro, senza toccare Home o Risultati.
 
 **Super Ayo World** (`src/minigames/superAyoWorld/`):
@@ -382,6 +404,7 @@ Aggiungere un personaggio non richiede modifiche al codice:
     ├── save.js
     ├── characters.js
     ├── pixel.js            (kit per disegnare pixel art nel codice)
+    ├── handshakes/         (pagina Handshake: braccia e tipi di handshake)
     ├── components/AyoSprite.js
     ├── scenes/
     └── minigames/

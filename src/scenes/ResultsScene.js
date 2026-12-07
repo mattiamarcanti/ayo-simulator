@@ -1,10 +1,13 @@
 // Schermata comune di fine minigioco: punteggio, record, punti guadagnati, "Rigioca" e "Home".
-// Riceve { minigameId, score, stats } dalla scena del minigioco.
+// Riceve { minigameId, score, stats } dalla scena del minigioco. Il punteggio si moltiplica qui per la
+// felicità di Ayo (getScoreMultiplier); i soldi guadagnati invece non cambiano.
 import { AYO, COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { getMinigame } from '../minigames/registry.js';
-import { addPoints, getEquipped, getPoints, getRecord, submitRecord } from '../save.js';
+import {
+  addPoints, formatMultiplier, getEquipped, getHappinessLevel, getPoints, getRecord, getScoreMultiplier, multiplyScore, submitRecord,
+} from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { iconKey } from '../ui/icons.js';
@@ -46,7 +49,7 @@ export class ResultsScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(COLORS.ink);
     this.drawHeader(L, result, firstTime);
     this.drawStage(L, result, firstTime);
-    this.drawPanel(L, result, game);
+    this.drawPanel(L, result, game, firstTime);
     this.drawButtons(L, game);
 
     restartOnResize(this, () => result);
@@ -55,10 +58,14 @@ export class ResultsScene extends Phaser.Scene {
 
   applyResult(result, game) {
     if (result.applied) return;
-    const score = Math.max(0, Math.floor(result.score ?? 0));
-    result.score = score;
-    result.earned = Math.max(0, Math.floor(game.scoreToPoints(score, result.stats ?? {}) || 0));
-    result.newRecord = submitRecord(game.id, score);
+    // punteggio del minigioco × felicità; i soldi si calcolano dal punteggio di base, come prima
+    const base = Math.max(0, Math.floor(result.score ?? 0));
+    result.baseScore = base;
+    result.multiplier = getScoreMultiplier();
+    result.mood = getHappinessLevel();
+    result.score = multiplyScore(base, result.multiplier);
+    result.earned = Math.max(0, Math.floor(game.scoreToPoints(base, result.stats ?? {}) || 0));
+    result.newRecord = submitRecord(game.id, result.score);
     result.pointsBefore = getPoints();
     if (result.earned > 0) addPoints(result.earned);
     result.applied = true;
@@ -129,7 +136,7 @@ export class ResultsScene extends Phaser.Scene {
     }
   }
 
-  drawPanel(L, result, game) {
+  drawPanel(L, result, game, firstTime) {
     const w = even(L.right - L.left);
     const x0 = Math.round(L.W / 2 - w / 2);
     const g = this.add.graphics();
@@ -148,12 +155,16 @@ export class ResultsScene extends Phaser.Scene {
     const left = x0 + PANEL_PAD;
     const right = x0 + w - PANEL_PAD;
     let y = L.panelTop + PANEL_PAD + ROW_H / 2;
-    for (const [label, value, color] of rows) {
-      pixelText(this, left, y, label, { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0, 0.5);
-      const valueSize = left + 96 + value.length * TEXT_SIZE.normal <= right ? TEXT_SIZE.normal : TEXT_SIZE.small;
-      pixelText(this, right, y + 1, value, { size: valueSize, color }).setOrigin(1, 0.5);
+    rows.forEach(([label, value, color], i) => {
+      const scoreRow = i === 0;
+      // sotto "PUNTEGGIO", il moltiplicatore della felicità (es. "Felicità ×1.6") col colore dell'umore
+      const labelY = scoreRow ? y - 5 : y;
+      pixelText(this, left, labelY, label, { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0, 0.5);
+      const valueSize = left + (scoreRow ? 112 : 96) + value.length * TEXT_SIZE.normal <= right ? TEXT_SIZE.normal : TEXT_SIZE.small;
+      const text = pixelText(this, right, y + 1, value, { size: valueSize, color }).setOrigin(1, 0.5);
+      if (scoreRow) this.drawMultiplier(left, y + 7, result, text, firstTime);
       y += ROW_H;
-    }
+    });
 
     // separatore e punti guadagnati
     g.fillStyle(hex(COLORS.ink));
@@ -162,6 +173,26 @@ export class ResultsScene extends Phaser.Scene {
     pixelText(this, left, y, 'GUADAGNATI', { size: TEXT_SIZE.small, color: COLORS.gold }).setOrigin(0, 0.5);
     const coin = this.add.image(right, y, iconKey('coin')).setScale(2).setOrigin(1, 0.5);
     pixelText(this, right - coin.displayWidth - 8, y + 1, `+${result.earned}`, { color: COLORS.gold }).setOrigin(1, 0.5);
+  }
+
+  // "Felicità ×1.6" sotto PUNTEGGIO. La prima volta il punteggio parte da quello di base e sale a quello
+  // moltiplicato, con un saltello del moltiplicatore.
+  drawMultiplier(x, y, result, scoreText, firstTime) {
+    const mult = result.multiplier ?? 1;
+    const color = result.mood?.color ?? COLORS.white;
+    const tag = pixelText(this, x, y, `Felicità ${formatMultiplier(mult)}`, { size: TEXT_SIZE.small, color }).setOrigin(0, 0.5);
+    if (!firstTime || result.score === result.baseScore) return;
+    scoreText.setText(String(result.baseScore));
+    this.tweens.add({ targets: tag, scale: 1.3, delay: 500, duration: 140, yoyo: true, ease: 'Quad.easeOut' });
+    this.tweens.addCounter({
+      from: result.baseScore,
+      to: result.score,
+      delay: 600,
+      duration: 700,
+      ease: 'Sine.easeOut',
+      onUpdate: (tween) => scoreText.setText(String(Math.round(tween.getValue()))),
+      onComplete: () => scoreText.setText(String(result.score)),
+    });
   }
 
   drawButtons(L, game) {

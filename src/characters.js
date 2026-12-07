@@ -64,6 +64,33 @@ const AYO_STATS = {
   volley: { serve: 81, receive: 75, set: 76, attack: 82 },
 };
 
+
+// Statistiche di Ayo come "gruppo.chiave" (es. "volley.attack"): i +1 degli handshake (vedi save.js).
+export const ayoStatIds = () => Object.entries(STAT_GROUPS).flatMap(([group, info]) => info.stats.map(([key]) => `${group}.${key}`));
+export const isAyoStat = (id) => typeof id === 'string' && ayoStatIds().includes(id);
+export function ayoBaseStat(id) {
+  const [group, key] = id.split('.');
+  const v = Number(AYO_STATS[group]?.[key]);
+  return Number.isFinite(v) ? v : DEFAULT_STAT;
+}
+// Nome mostrato di una statistica "gruppo.chiave" (es. "Schiacciata").
+export function statLabel(id) {
+  const [group, key] = String(id).split('.');
+  return STAT_GROUPS[group]?.stats.find(([k]) => k === key)?.[1] ?? id;
+}
+// I punti in più di Ayo li fornisce save.js (felicità), così questo file non dipende dal salvataggio.
+let ayoBonus = () => ({});
+export const setAyoStatBonus = (fn) => { ayoBonus = fn; };
+// I punti in più di Ayo in un gruppo: { attack: 2, ... }
+export function ayoGroupBonus(group) {
+  const out = {};
+  for (const [id, n] of Object.entries(ayoBonus())) {
+    const [g, key] = id.split('.');
+    if (g === group) out[key] = n;
+  }
+  return out;
+}
+
 const characters = [];
 const byId = new Map();
 
@@ -231,9 +258,10 @@ function composeFace(scene, key, sources) {
 // Statistiche di un personaggio per un minigioco, da 0 a 100.
 export function statValues(id, group = 'volley') {
   const raw = id === AYO_ID ? AYO_STATS[group] : getCharacter(id)?.stats?.[group];
+  const bonus = id === AYO_ID ? ayoGroupBonus(group) : {};
   const out = {};
   for (const [key] of STAT_GROUPS[group].stats) {
-    const v = Number(raw?.[key]);
+    const v = Number(raw?.[key]) + (bonus[key] ?? 0);
     out[key] = Math.round(Math.max(0, Math.min(100, Number.isFinite(v) ? v : DEFAULT_STAT)));
   }
   return out;

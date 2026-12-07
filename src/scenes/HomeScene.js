@@ -2,8 +2,11 @@ import { AYO, COLORS, GAME_TITLE, TEXT_SIZE } from '../config.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { backgroundCardColors, createBackground } from '../backgrounds.js';
 import { getItem } from '../catalog.js';
+import { statLabel } from '../characters.js';
 import { MINIGAMES } from '../minigames/registry.js';
-import { getEquipped, getPoints, getRecord } from '../save.js';
+import {
+  HAPPINESS_DAYS, expireHandshakes, getEquipped, getHappiness, getHappinessLevel, getPoints, getRecord, canHandshake, todayKey,
+} from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { SpeechBubble } from '../ui/SpeechBubble.js';
@@ -21,6 +24,13 @@ const BUTTON_H = 56;
 const CARD_H = 56;
 const CARD_GAP = 8;
 const LIST_LABEL_H = 20;
+// riga della felicità, tra Ayo e i minigiochi
+const HAPPY_H = 48;
+const HAPPY_GAP = 12;
+const HANDSHAKE_W = 112;
+const HANDSHAKE_W_NARROW = 88; // schermi stretti: "Felicità 10/10" e "Molto felice" devono starci accanto
+const NARROW_ROW = 352; // larghezza utile sotto cui si usa il pulsante stretto
+const SEGMENT_GAP = 2;
 // Le card dei minigiochi vengono dal registro; se sono meno di due si completano con card "in arrivo".
 const MIN_CARDS = 2;
 const CARD_COUNT = Math.max(MIN_CARDS, MINIGAMES.length);
@@ -30,8 +40,17 @@ export class HomeScene extends Phaser.Scene {
     super('Home');
   }
 
+  // { shook: true } quando si torna dall'handshake appena fatto
+  // (Phaser ripassa gli stessi dati a ogni riavvio senza dati nuovi: si spegne qui, così la festa è una volta sola)
+  init(data) {
+    this.justShook = Boolean(data?.shook);
+    if (data) data.shook = false;
+  }
+
   create() {
     this.lastQuote = null;
+    // handshake usciti dagli ultimi 10 giorni: la felicità è scesa e quelle statistiche perdono il +1
+    const expired = expireHandshakes();
 
     const L = this.computeLayout();
     this.L = L;
@@ -39,9 +58,13 @@ export class HomeScene extends Phaser.Scene {
     this.drawBackground(L);
     this.createAyo(L);
     this.createHeader(L);
+    this.createHappiness(L);
     this.createMinigameList(L);
     this.createBottomBar(L);
     this.bubble = new SpeechBubble(this);
+    this.watchMidnight();
+    if (this.justShook) this.celebrateHandshake();
+    if (expired.length) this.time.delayedCall(400, () => this.announceExpired(expired));
 
     restartOnResize(this);
     enterScene(this);
@@ -60,10 +83,11 @@ export class HomeScene extends Phaser.Scene {
 
     const listH = LIST_LABEL_H + CARD_COUNT * CARD_H + (CARD_COUNT - 1) * CARD_GAP;
     const listTop = barTop - 12 - listH;
+    const happyTop = listTop - HAPPY_GAP - HAPPY_H;
 
-    // Ayo occupa lo spazio rimasto tra intestazione ed elenco, con il fattore intero più grande che ci sta.
+    // Ayo occupa lo spazio rimasto tra intestazione e felicità, con il fattore intero più grande che ci sta.
     const stageTop = headerBottom + 8;
-    const stageH = listTop - 8 - stageTop;
+    const stageH = happyTop - 8 - stageTop;
     const byHeight = Math.floor(stageH / AYO.height);
     const byWidth = Math.floor((right - left) / AYO.width);
     const ayoScale = Phaser.Math.Clamp(Math.min(byHeight, byWidth), 1, AYO.maxScale);
@@ -74,7 +98,7 @@ export class HomeScene extends Phaser.Scene {
     // il prato parte qualche pixel sopra le suole, così Ayo ci sta "dentro"
     const groundY = ayoY - 8 * ayoScale;
 
-    return { W, H, safe, left, right, headerBottom, barTop, listTop, ayoScale, ayoX, ayoY, groundY };
+    return { W, H, safe, left, right, headerBottom, barTop, listTop, happyTop, ayoScale, ayoX, ayoY, groundY };
   }
 
   // Lo sfondo scelto nel guardaroba, tra intestazione e barra in basso.
@@ -133,6 +157,95 @@ export class HomeScene extends Phaser.Scene {
     const room = L.right - L.left - pill.width - 12;
     const size = room >= GAME_TITLE.length * TEXT_SIZE.normal ? TEXT_SIZE.normal : TEXT_SIZE.small;
     pixelText(this, L.left, midY, GAME_TITLE, { size }).setOrigin(0, 0.5);
+  }
+
+  // Indicatore di felicità (barra a 10 tacche) e, di fianco, il pulsante dell'handshake di oggi.
+  createHappiness(L) {
+    const happiness = getHappiness();
+    const level = getHappinessLevel(happiness);
+    const doneToday = !canHandshake();
+
+    // pannello scuro, così si legge su qualunque sfondo
+    const buttonW = L.right - L.left >= NARROW_ROW ? HANDSHAKE_W : HANDSHAKE_W_NARROW;
+    const panelW = even(L.right - L.left - buttonW - 8);
+    const x0 = L.left;
+    const y0 = L.happyTop;
+    const panelH = HAPPY_H - 4; // come la faccia dei pulsanti
+    const g = this.add.graphics();
+    g.fillStyle(hex(COLORS.ink), 0.88);
+    g.fillRoundedRect(x0, y0, panelW, panelH, 6);
+
+    const pad = 10;
+    const textY = y0 + 13;
+    pixelText(this, x0 + pad, textY, `Felicità ${happiness}/${HAPPINESS_DAYS}`, { size: TEXT_SIZE.small })
+      .setOrigin(0, 0.5);
+    pixelText(this, x0 + panelW - pad, textY, level.mood, { size: TEXT_SIZE.small, color: level.color })
+      .setOrigin(1, 0.5);
+
+    // tacche: le prime `happiness` colorate col colore del livello, le altre spente
+    const barW = panelW - pad * 2;
+    const segW = Math.floor((barW - SEGMENT_GAP * (HAPPINESS_DAYS - 1)) / HAPPINESS_DAYS);
+    const barX = x0 + pad + Math.floor((barW - (segW * HAPPINESS_DAYS + SEGMENT_GAP * (HAPPINESS_DAYS - 1))) / 2);
+    const barY = y0 + 24;
+    const segH = 10;
+    this.segments = [];
+    for (let i = 0; i < HAPPINESS_DAYS; i++) {
+      const on = i < happiness;
+      const seg = this.add.rectangle(barX + i * (segW + SEGMENT_GAP), barY, segW, segH, hex(on ? level.color : COLORS.slate))
+        .setOrigin(0);
+      if (on) this.add.rectangle(seg.x, seg.y, segW, 2, 0xffffff, 0.35).setOrigin(0); // riflesso
+      this.segments.push(seg);
+    }
+    this.happiness = happiness;
+
+    // handshake: uno al giorno; già fatto oggi = pulsante spento
+    const button = new PixelButton(this, Math.round(L.right - buttonW / 2), Math.round(y0 + HAPPY_H / 2), {
+      width: buttonW,
+      height: HAPPY_H,
+      label: 'Handshake',
+      face: COLORS.gold,
+      faceLight: COLORS.white,
+      textColor: COLORS.ink,
+      onClick: () => goTo(this, 'Handshake'),
+      onDisabledClick: () => this.comingSoon('Handshake già fatto oggi! Torna domani'),
+    });
+    if (doneToday) {
+      button.setEnabled(false);
+      button.labelText.setColor(COLORS.white);
+    } else {
+      this.tweens.add({ targets: button, scale: 1.05, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+  }
+
+  // Appena tornati dall'handshake: la tacca nuova si accende e Ayo fa un saltello.
+  celebrateHandshake() {
+    const seg = this.segments[this.happiness - 1];
+    if (seg) {
+      seg.setScale(1, 0);
+      this.tweens.add({ targets: seg, scaleY: 1, delay: 250, duration: 300, ease: 'Back.easeOut' });
+    }
+    this.time.delayedCall(300, () => this.ayo.hop());
+  }
+
+  // Avviso dei +1 persi, es. "Ayo è meno felice: -1 Aura".
+  announceExpired(expired) {
+    const lost = expired.filter((h) => h.stat).map((h) => `-1 ${statLabel(h.stat)}`);
+    const room = Math.floor((this.L.right - this.L.left - 24) / TEXT_SIZE.small);
+    let message = lost.length ? `Ayo è meno felice: ${lost.join(', ')}` : 'Ayo è meno felice';
+    if (message.length > room) message = `Ayo è meno felice: -${lost.length} statistiche`;
+    showToast(this, message, this.L.W / 2, this.L.happyTop - 20);
+  }
+
+  // A mezzanotte cambia il giorno: la Home si ricostruisce (pulsante di nuovo attivo, felicità ricalcolata).
+  watchMidnight() {
+    const day = todayKey();
+    this.time.addEvent({
+      delay: 15000,
+      loop: true,
+      callback: () => {
+        if (todayKey() !== day && !this.leaving) this.scene.restart();
+      },
+    });
   }
 
   createMinigameList(L) {

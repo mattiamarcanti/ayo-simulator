@@ -1,12 +1,15 @@
 // Salvataggio in localStorage. Il catalogo deve essere già caricato prima di loadSave().
-import { SLOTS, TEST_MODE } from './config.js';
+import { HAPPINESS_LEVELS, HAPPINESS_SCORE_STEP, SLOTS, TEST_MODE } from './config.js';
 import {
   canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, takeOffItem, wearItem, wornIds,
 } from './catalog.js';
-import { AYO_ID, getCharacter, getCharacters, isFreeCharacter } from './characters.js';
+import {
+  AYO_ID, ayoBaseStat, ayoStatIds, getCharacter, getCharacters, isAyoStat, isFreeCharacter, setAyoStatBonus,
+} from './characters.js';
+import { pickRandom } from './utils.js';
 
 const STORAGE_KEY = 'ayo-simulator-save';
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 // MIGRATIONS[n] trasforma un salvataggio dalla versione n alla n + 1.
 // Quando si aggiunge un campo: SAVE_VERSION + 1 e una voce qui, es.
@@ -28,6 +31,8 @@ const MIGRATIONS = {
     const mates = Array.isArray(team) ? team : [];
     return { ...rest, volley: { home: [AYO_ID, mates[0] ?? null, mates[1] ?? null], away: [null, null, null], mode: 'indoor' } };
   },
+  // v5: felicità di Ayo, i giorni in cui si è fatto l'handshake
+  4: (data) => ({ ...data, handshakes: [] }),
 };
 
 // Ayo Volley: 3 giocatori per squadra (id del personaggio o AYO_ID). I posti vuoti di defaultVolley
@@ -37,6 +42,9 @@ export const VOLLEY_MODES = ['indoor', 'beach'];
 const defaultVolley = () => ({ home: [AYO_ID, null, null], away: [null, null, null], mode: 'indoor' });
 
 let state = null;
+
+// le statistiche di Ayo mostrate e usate nei minigiochi comprendono i +1 degli handshake
+setAyoStatBonus(() => (state ? getStatBonus() : {}));
 
 function initialState() {
   const equipped = defaultEquipped();
@@ -49,6 +57,7 @@ function initialState() {
     settings: { sound: true },
     characters: [],
     volley: defaultVolley(),
+    handshakes: [],
   };
 }
 
@@ -84,6 +93,7 @@ function sanitize(data) {
     characters: Array.isArray(data.characters) ? [...new Set(data.characters.filter((id) => typeof id === 'string'))] : [],
   };
   clean.volley = cleanVolley(data.volley, clean.characters);
+  clean.handshakes = cleanHandshakes(data.handshakes);
   for (const slot of SLOTS) {
     if (isMultiSlot(slot)) {
       // si rimettono uno alla volta, così i doppioni e le incompatibilità si risolvono da soli
@@ -271,4 +281,96 @@ export function buyCharacter(id) {
   state.characters.push(id);
   writeSave();
   return { ok: true };
+}
+
+// ------------------------------------------------------------------ felicità e handshake
+// Un handshake al giorno (giorno solare del telefono, da mezzanotte a mezzanotte). La felicità di Ayo
+// è il numero di giorni, tra gli ultimi HAPPINESS_DAYS (oggi compreso), in cui si è fatto l'handshake.
+// Ogni handshake dà anche +1 a una statistica di Ayo scelta a caso, che resta finché quel giorno è tra
+// gli ultimi HAPPINESS_DAYS: quando esce, la felicità scende di 1 e quel +1 se ne va.
+// Nel salvataggio `handshakes` è la lista [{ day: "AAAA-MM-GG", stat: "volley.attack" }].
+
+export const HAPPINESS_DAYS = 10;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const pad = (n) => String(n).padStart(2, '0');
+const dayKey = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+// Il giorno di oggi (o di `back` giorni fa) secondo l'ora locale del telefono.
+export function todayKey(back = 0) {
+  const now = new Date();
+  return dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - back));
+}
+
+// Il giorno più vecchio che conta ancora: i giorni (come "AAAA-MM-GG") si confrontano come testo.
+const oldestDay = () => todayKey(HAPPINESS_DAYS - 1);
+const isRecent = (h) => h.day >= oldestDay() && h.day <= todayKey();
+
+// Tiene solo gli handshake validi, uno per giorno (in locale, con TEST_MODE.repeatHandshake, anche più
+// di uno), al massimo gli ultimi HAPPINESS_DAYS.
+// (Accetta anche i giorni scritti da soli, come nella prima versione: gli si dà una statistica a caso.)
+function cleanHandshakes(list) {
+  if (!Array.isArray(list)) return [];
+  const byDay = new Map();
+  list.forEach((entry, i) => {
+    const h = typeof entry === 'string' ? { day: entry, stat: randomAyoStat() } : entry;
+    if (!h || typeof h.day !== 'string' || !DAY_RE.test(h.day)) return;
+    byDay.set(TEST_MODE.repeatHandshake ? i : h.day, { day: h.day, stat: isAyoStat(h.stat) ? h.stat : null });
+  });
+  // sort è stabile: gli handshake dello stesso giorno restano nell'ordine in cui sono stati fatti
+  return [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)).slice(-HAPPINESS_DAYS);
+}
+
+const recentHandshakes = () => state.handshakes.filter(isRecent);
+
+// Felicità di Ayo, da 0 a HAPPINESS_DAYS.
+export const getHappiness = () => recentHandshakes().length;
+
+// Umore e colore della felicità di adesso (o di `happiness`), da HAPPINESS_LEVELS.
+export const getHappinessLevel = (happiness = getHappiness()) =>
+  HAPPINESS_LEVELS.find((l) => happiness >= l.min) ?? HAPPINESS_LEVELS.at(-1);
+
+// Moltiplicatore del punteggio dei minigiochi secondo la felicità (es. 1.6), e il punteggio moltiplicato.
+export const getScoreMultiplier = () => Math.round((1 + getHappiness() * HAPPINESS_SCORE_STEP) * 100) / 100;
+export const multiplyScore = (score, multiplier = getScoreMultiplier()) => Math.floor(score * multiplier + 1e-9);
+// Come si scrive: "×1.6", "×2".
+export const formatMultiplier = (multiplier) => `×${Number(multiplier.toFixed(2))}`;
+
+export const hasHandshakeToday = () => state.handshakes.some((h) => h.day === todayKey());
+
+// Si può fare l'handshake: se oggi non è ancora stato fatto, o sempre in locale (TEST_MODE.repeatHandshake).
+export const canHandshake = () => TEST_MODE.repeatHandshake || !hasHandshakeToday();
+
+// I punti in più delle statistiche di Ayo: { "volley.attack": 2, "traits.aura": 1, ... }
+export function getStatBonus() {
+  const bonus = {};
+  for (const { stat } of recentHandshakes()) if (stat) bonus[stat] = (bonus[stat] ?? 0) + 1;
+  return bonus;
+}
+
+// Una statistica di Ayo a caso, tra quelle che non sono già a 100 (null se lo sono tutte).
+function randomAyoStat() {
+  const bonus = state ? getStatBonus() : {};
+  const free = ayoStatIds().filter((id) => ayoBaseStat(id) + (bonus[id] ?? 0) < 100);
+  return free.length ? pickRandom(free) : null;
+}
+
+// Registra l'handshake di oggi e dà +1 a una statistica a caso.
+// Restituisce la statistica ("volley.attack", o null se erano tutte a 100), oppure false se era già stato fatto.
+export function doHandshake() {
+  if (!canHandshake()) return false;
+  const stat = randomAyoStat();
+  state.handshakes = cleanHandshakes([...state.handshakes, { day: todayKey(), stat }]);
+  writeSave();
+  return stat;
+}
+
+// Toglie dal salvataggio gli handshake usciti dagli ultimi HAPPINESS_DAYS e li restituisce
+// (con la statistica che perde il +1), per avvisare il giocatore. Lo chiama la Home.
+export function expireHandshakes() {
+  const old = state.handshakes.filter((h) => !isRecent(h) && h.day < todayKey());
+  if (!old.length) return [];
+  state.handshakes = state.handshakes.filter((h) => !old.includes(h));
+  writeSave();
+  return old;
 }

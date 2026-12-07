@@ -5,7 +5,7 @@ import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import {
   AYO_ID, CHARACTER_OUTFIT, STAT_GROUPS, armsLayerTexture, bodyLayerTexture, characterName, faceTexture,
-  getCharacter, getCharacters, headLayerTexture, statValues,
+  ayoGroupBonus, getCharacter, getCharacters, headLayerTexture, statValues,
 } from '../characters.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { buyCharacter, canPlayCharacter, getEquipped, getPoints } from '../save.js';
@@ -15,6 +15,7 @@ import { ScrollArea } from '../ui/ScrollArea.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { iconKey } from '../ui/icons.js';
 import { getSafeArea } from '../ui/safeArea.js';
+import { drawStatBar } from '../ui/statBar.js';
 import { pixelText } from '../ui/text.js';
 import { showToast } from '../ui/toast.js';
 import { evenDown, hex } from '../utils.js';
@@ -27,6 +28,7 @@ const CARD_H = 96;
 const MIN_CARD_W = 80;
 const GAP = 8;
 const BAR_W = 96;
+const BONUS_W = 40; // " (+n)" accanto al valore
 const LABEL_W = 96; // nome della statistica ("Schiacciata", "Effetto Wow")
 
 export class CharactersScene extends Phaser.Scene {
@@ -181,12 +183,15 @@ export class CharactersScene extends Phaser.Scene {
 
     // statistiche per minigioco
     let y = top + 56 + Math.max(14, Math.ceil(desc.height)) + 8;
+    // con i punti in più di Ayo, accanto al valore c'è "(+n)": le barre si accorciano tutte uguali
+    const bonuses = Object.fromEntries(Object.keys(STAT_GROUPS).map((group) => [group, id === AYO_ID ? ayoGroupBonus(group) : {}]));
+    const extraW = Object.values(bonuses).some((b) => Object.keys(b).length) ? BONUS_W : 0;
     for (const [group, info] of Object.entries(STAT_GROUPS)) {
       this.show.add(pixelText(this, x, y, info.label, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }));
       y += 16;
       const values = statValues(id, group);
       for (const [key, label] of info.stats) {
-        y = this.statBar(x, y, label, values[key], maxW);
+        y = this.statBar(x, y, label, values[key], maxW - extraW, bonuses[group][key] ?? 0);
       }
       y += 6;
     }
@@ -207,17 +212,18 @@ export class CharactersScene extends Phaser.Scene {
   }
 
   // Una riga di statistica: nome, barra e valore (0-100). Restituisce la y della riga dopo.
-  statBar(x, y, label, value, maxW) {
+  // `bonus` = punti in più di Ayo grazie agli handshake: in fondo alla barra in viola, e il valore
+  // in viola con accanto "(+n)" (il posto per "(+n)" è già tolto da maxW).
+  statBar(x, y, label, value, maxW, bonus = 0) {
     const barW = Math.min(BAR_W, maxW - LABEL_W - 28);
     const g = new Phaser.GameObjects.Graphics(this);
     const bx = x + LABEL_W;
-    g.fillStyle(hex(COLORS.ink)).fillRect(bx, y + 1, barW, 8);
-    const color = value >= 80 ? '#7dff6b' : value >= 65 ? '#ffd23f' : '#ff8a5a';
-    g.fillStyle(hex(color)).fillRect(bx + 1, y + 2, Math.round(((barW - 2) * value) / 100), 6);
+    drawStatBar(g, bx, y + 1, barW, value, bonus);
+    const color = bonus > 0 ? COLORS.purple : COLORS.white;
     this.show.add([
       pixelText(this, x, y, label, { size: TEXT_SIZE.small, add: false }),
       g,
-      pixelText(this, bx + barW + 6, y, String(value), { size: TEXT_SIZE.small, add: false }),
+      pixelText(this, bx + barW + 6, y, bonus > 0 ? `${value} (+${bonus})` : String(value), { size: TEXT_SIZE.small, color, add: false }),
     ]);
     return y + 15;
   }

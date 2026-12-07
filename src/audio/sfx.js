@@ -109,6 +109,15 @@ const SOUNDS = {
   floor: () => { noise(0.1, { volume: 0.4, from: 1500, to: 120 }); tone(110, 0.12, { to: 50, type: 'triangle', volume: 0.35 }); },
   crowd: () => noise(1.1, { volume: 0.18, from: 1800, to: 600 }),
   tick: () => tone(1200, 0.03, { volume: 0.08 }),
+  // handshake
+  clap: () => { // il "ciocco" del 5 perfetto: schiocco secco e brillante
+    noise(0.05, { volume: 0.9, from: 9000, to: 2500 });
+    noise(0.12, { volume: 0.35, from: 3500, to: 600, delay: 0.01 });
+    tone(1500, 0.03, { to: 700, type: 'triangle', volume: 0.12 });
+  },
+  pat: () => noise(0.1, { volume: 0.12, from: 700, to: 160 }), // 5 moscio: un tocco sordo, niente ciocco
+  whoosh: () => noise(0.22, { volume: 0.22, from: 600, to: 3500 }), // mano a vuoto
+  bumpFist: () => { tone(240, 0.07, { to: 120, type: 'triangle', volume: 0.35 }); noise(0.05, { volume: 0.2, from: 1800, to: 300 }); },
 };
 
 export function playSfx(name) {

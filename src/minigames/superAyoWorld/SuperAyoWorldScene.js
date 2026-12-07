@@ -5,7 +5,7 @@
 // I poteri escono dai blocchi arcobaleno e finiscono nel riquadro in alto: si usano toccandolo.
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
-import { getRecord } from '../../save.js';
+import { formatMultiplier, getHappinessLevel, getRecord, getScoreMultiplier, multiplyScore } from '../../save.js';
 import { enterScene, goTo } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { getSafeArea } from '../../ui/safeArea.js';
@@ -114,7 +114,8 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.state = 'ready';
     this.paused = false;
     this.finished = false;
-    this.score = 0;
+    this.score = 0; // punteggio di base: la felicità lo moltiplica nell'HUD e nei Risultati
+    this.scoreMultiplier = getScoreMultiplier();
     this.coins = 0;
     this.lives = START_LIVES;
     this.lap = 1;
@@ -1494,6 +1495,11 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.ui(this.add.image(L.left, row2, 'saw:coin', 0).setOrigin(0, 0.5).setScale(2));
     this.coinText = this.ui(pixelText(this, L.left + 36, row2 + 1, '0', { color: COLORS.gold }).setOrigin(0, 0.5));
     this.scoreText = this.ui(pixelText(this, L.right, row2 + 1, '0').setOrigin(1, 0.5));
+    // moltiplicatore della felicità, sotto il punteggio (solo se moltiplica davvero)
+    this.multiplierText = this.ui(pixelText(this, L.right, row2 + 18, formatMultiplier(this.scoreMultiplier), {
+      size: TEXT_SIZE.small,
+      color: getHappinessLevel().color,
+    }).setOrigin(1, 0.5).setShadow(1, 1, COLORS.ink, 0, false, true).setVisible(this.scoreMultiplier > 1));
     this.hudCache = {};
     this.layoutPowerHud();
     this.updateHud();
@@ -1522,7 +1528,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
       c.coins = this.coins;
       this.coinText.setText(String(this.coins));
     }
-    const score = Math.floor(this.score);
+    const score = multiplyScore(Math.floor(this.score), this.scoreMultiplier);
     if (c.score !== score) {
       c.score = score;
       this.scoreText.setText(String(score));
@@ -1688,7 +1694,16 @@ export class SuperAyoWorldScene extends Phaser.Scene {
       y += Math.ceil(text.height) + 8;
     }
     const record = getRecord(this.minigameId);
-    if (record > 0) add(pixelText(this, cx, y + 6, `Record: ${record}`, { size: TEXT_SIZE.small, color: COLORS.gold }).setOrigin(0.5, 0));
+    if (record > 0) {
+      add(pixelText(this, cx, y + 6, `Record: ${record}`, { size: TEXT_SIZE.small, color: COLORS.gold }).setOrigin(0.5, 0));
+      y += 18;
+    }
+    if (this.scoreMultiplier > 1) {
+      add(pixelText(this, cx, y + 6, `Felicità di Ayo: punti ${formatMultiplier(this.scoreMultiplier)}`, {
+        size: TEXT_SIZE.small,
+        color: getHappinessLevel().color,
+      }).setOrigin(0.5, 0));
+    }
   }
 
   pauseGame() {

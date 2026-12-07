@@ -5,6 +5,7 @@ import { ShopScene } from './scenes/ShopScene.js';
 import { WardrobeScene } from './scenes/WardrobeScene.js';
 import { CharactersScene } from './scenes/CharactersScene.js';
 import { ResultsScene } from './scenes/ResultsScene.js';
+import { HandshakeScene } from './scenes/HandshakeScene.js';
 import { MINIGAMES } from './minigames/registry.js';
 import { unlockAudio } from './audio/sfx.js';
 import { setupServiceWorker } from './pwa.js';
@@ -45,7 +46,7 @@ async function start() {
 
   const game = new Phaser.Game({
     ...PHASER_CONFIG,
-    scene: [BootScene, HomeScene, ShopScene, WardrobeScene, CharactersScene, ResultsScene, ...MINIGAMES.flatMap((minigame) => minigame.scenes ?? [minigame.scene])],
+    scene: [BootScene, HomeScene, ShopScene, WardrobeScene, CharactersScene, ResultsScene, HandshakeScene, ...MINIGAMES.flatMap((minigame) => minigame.scenes ?? [minigame.scene])],
   });
 
   document.getElementById('boot-msg')?.remove();

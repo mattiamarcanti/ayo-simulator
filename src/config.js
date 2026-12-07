@@ -28,7 +28,24 @@ export const COLORS = {
   plumDark: '#4a1f4c',
   teal: '#257179',
   tealDark: '#1e5c63',
+  purple: '#b45cff', // i punti in più delle statistiche di Ayo (handshake)
 };
+
+// Felicità di Ayo (0-10, giorni con l'handshake tra gli ultimi 10): colore e umore per livello,
+// dal più alto. Si usa il primo con `min` minore o uguale alla felicità.
+export const HAPPINESS_LEVELS = [
+  { min: 10, color: '#38b764', mood: 'Felicissimo' }, // verde scuro
+  { min: 9, color: '#38b764', mood: 'Molto felice' }, // verde scuro
+  { min: 7, color: '#a7f070', mood: 'Felice' }, // verde chiaro
+  { min: 6, color: '#ffcd75', mood: 'Sereno' }, // giallo
+  { min: 5, color: '#ffcd75', mood: 'Tranquillo' }, // giallo
+  { min: 3, color: '#ef7d57', mood: 'Nervoso' }, // arancione
+  { min: 0, color: '#e04a5f', mood: 'Arrabbiato' }, // rosso
+];
+
+// Più Ayo è felice, più punteggio fai nei minigiochi (non più soldi): ogni punto di felicità
+// aggiunge questa parte al punteggio. Con 0.1: felicità 0 = ×1, 5 = ×1.5, 10 = ×2.
+export const HAPPINESS_SCORE_STEP = 0.1;
 
 // Modalità prova: tutti gli oggetti del catalogo risultano già posseduti, così si possono
 // provare nel guardaroba senza comprarli. Questi possessi "di prova" non finiscono nel salvataggio:
@@ -37,6 +54,8 @@ export const COLORS = {
 export const TEST_MODE = {
   ownAllItems: true,
   ownAllCharacters: true, // lo stesso per i personaggi (sezione Personaggi)
+  // handshake anche più volte al giorno, per provarlo: vale solo in locale, mai sul sito pubblicato
+  repeatHandshake: ['localhost', '127.0.0.1'].includes(location.hostname),
 };
 
 // Ayo: livelli PNG 50×98, tutti allineati.
