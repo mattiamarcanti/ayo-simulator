@@ -1,4 +1,4 @@
-// Handshake "Doppio 5": si parte dalla posizione di riposo del Batti il 5 (mani aperte lontane).
+// Handshake "Barça Sign": si parte dalla posizione di riposo del Il Ciocco (mani aperte lontane).
 // - Due tocchi sullo schermo: due 5 a mano aperta (fotogramma five), "UNO!" e "DUE!". Anche toccando
 //   veloce, i due 5 si vedono uno dopo l'altro.
 // - Poi si scorre il dito verso l'alto: le braccia salgono facendo le pistole con le dita, mani

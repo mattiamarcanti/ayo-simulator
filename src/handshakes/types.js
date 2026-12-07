@@ -7,8 +7,8 @@ import { FiveGuns } from './FiveGuns.js';
 import { HighFive } from './HighFive.js';
 
 export const HANDSHAKE_TYPES = [
-  { id: 'high_five', name: 'BATTI IL 5', Game: HighFive },
-  { id: 'five_guns', name: 'DOPPIO 5', Game: FiveGuns },
+  { id: 'high_five', name: 'IL CIOCCO', Game: HighFive },
+  { id: 'five_guns', name: 'BARÇA SIGN', Game: FiveGuns },
 ];
 
 export const getHandshakeType = (id) => HANDSHAKE_TYPES.find((t) => t.id === id) ?? null;

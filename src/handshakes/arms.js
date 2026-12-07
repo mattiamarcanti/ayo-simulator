@@ -23,7 +23,7 @@ export const FRAMES = {
   touch: { file: 'assets/handshake/touch.png' }, // le mani si toccano, una sull'altra
   clasp: { file: 'assets/handshake/clasp.png' }, // la stretta a braccio di ferro
   rays: { file: 'assets/handshake/rays.png', rays: true }, // raggi di luce della stretta
-  // Doppio 5 (FiveGuns.js)
+  // Barça Sign (FiveGuns.js)
   five: { file: 'assets/handshake/five.png' }, // il 5 a mano aperta, braccia basse
   guns1: { file: 'assets/handshake/guns1.png' }, // pistole con le dita, mani incrociate, in basso
   guns2: { file: 'assets/handshake/guns2.png' }, // ... che salgono

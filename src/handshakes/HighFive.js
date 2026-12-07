@@ -1,4 +1,4 @@
-// Handshake "Batti il 5": una tacca corre avanti e indietro su una barra; toccando lo schermo si ferma.
+// Handshake "Il Ciocco": una tacca corre avanti e indietro su una barra; toccando lo schermo si ferma.
 // - Verde (stretto, non sempre nello stesso punto): 5 perfetto, le mani si battono e si stringono (la
 //   stretta coi raggi di luce) e si sente il "ciocco".
 // - Giallo (vicino al verde): 5 moscio, le mani si sfiorano e scivolano via, nessun ciocco e niente stretta.
