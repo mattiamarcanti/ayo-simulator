@@ -5,7 +5,7 @@ import { pixelText } from './text.js';
 
 const HEIGHT = 32;
 
-// Saldo punti (moneta + numero), allineato a destra in `right` e centrato in verticale su `midY`.
+// Saldo monete (icona + numero), allineato a destra in `right` e centrato in verticale su `midY`.
 // `width` contiene la larghezza attuale.
 export class PointsPill extends Phaser.GameObjects.Container {
   constructor(scene, right, midY, points) {

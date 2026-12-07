@@ -1,4 +1,4 @@
-// Schermata comune di fine minigioco: punteggio, record, punti guadagnati, "Rigioca" e "Home".
+// Schermata comune di fine minigioco: punteggio, record, monete guadagnate, "Rigioca" e "Home".
 // Riceve { minigameId, score, stats } dalla scena del minigioco. Il punteggio si moltiplica qui per la
 // felicità di Ayo (getScoreMultiplier); i soldi guadagnati invece non cambiano. I punti aura (livello di Ayo)
 // si calcolano dal punteggio moltiplicato (auraFor nel registro).

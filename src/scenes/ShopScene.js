@@ -13,7 +13,7 @@ import { DETAIL_BUTTON_W, ItemBrowserScene } from './ItemBrowserScene.js';
 const priceLabel = (item) => (Number.isFinite(item.price) ? String(item.price) : '--');
 
 // Negozio: tutti gli oggetti in vendita, nell'ordine di data/items.json.
-// Toccandone uno lo si vede addosso ad Ayo; si compra con conferma, se bastano i punti.
+// Toccandone uno lo si vede addosso ad Ayo; si compra con conferma, se bastano le monete.
 export class ShopScene extends ItemBrowserScene {
   constructor() {
     super('Shop');
@@ -105,7 +105,7 @@ export class ShopScene extends ItemBrowserScene {
       onDisabledClick: () => {
         if (owned) this.toast('Lo trovi nel guardaroba');
         else if (!hasPrice) this.toast('Prezzo non ancora deciso');
-        else this.toast(`Ti mancano ${missing} punti`);
+        else this.toast(`Ti mancano ${missing} monete`);
       },
     });
     button.setEnabled(!owned && hasPrice && missing <= 0);
@@ -113,7 +113,7 @@ export class ShopScene extends ItemBrowserScene {
 
   askToBuy(item) {
     confirmDialog(this, {
-      message: `Comprare ${item.name} per ${item.price} punti?`,
+      message: `Comprare ${item.name} per ${item.price} monete?`,
       confirmLabel: 'Compra',
       onConfirm: () => this.buy(item),
     });
@@ -125,7 +125,7 @@ export class ShopScene extends ItemBrowserScene {
       const reasons = {
         owned: 'Lo hai già',
         'no-price': 'Prezzo non ancora deciso',
-        points: 'Punti insufficienti',
+        points: 'Monete insufficienti',
       };
       this.toast(reasons[result.reason] ?? 'Acquisto non riuscito');
       return;

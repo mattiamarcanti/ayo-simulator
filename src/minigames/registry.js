@@ -4,7 +4,7 @@
 // - icon: chiave della texture mostrata nella card della Home (createIcon la disegna se serve)
 // - scene / sceneKey: la scena Phaser del minigioco (o scenes, se sono più di una: sceneKey è quella
 //   da cui si parte); a fine partita va a 'Results' con { minigameId, score, stats }
-// - scoreToPoints(score, stats): quanti punti (soldi per il negozio) vale la partita
+// - scoreToPoints(score, stats): quante monete (da spendere nel negozio) vale la partita
 // - scoreToAura(score, stats) (facoltativo): quanti punti aura (livello di Ayo) vale la partita; score è
 //   il punteggio già moltiplicato per la felicità. Se manca: score / AURA.scoreDivisor (vedi auraFor)
 // - resultRows(stats) (facoltativo): fino a due righe del resoconto sotto punteggio e record, come
@@ -24,7 +24,7 @@ export const MINIGAMES = [
     createIcon: (scene) => createCommonTextures(scene),
     scene: SuperAyoWorldScene,
     sceneKey: 'SuperAyoWorld',
-    // ogni moneta raccolta è un punto da spendere nel negozio
+    // ogni moneta raccolta si spende nel negozio
     scoreToPoints: (score, stats) => Math.max(0, Math.floor(stats?.coins ?? score / 100)),
   },
   {

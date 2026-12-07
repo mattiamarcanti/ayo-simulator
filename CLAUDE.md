@@ -2,9 +2,9 @@
 
 Gioco regalo per un amico, Ayo. È una **web app installabile (PWA)** pensata per essere giocata su **iPhone**, aggiunta alla schermata Home da Safari, e pubblicata gratuitamente su **GitHub Pages**.
 
-Struttura del gioco: una schermata principale con Ayo in grande e, sotto, l'accesso ai minigiochi. Ogni minigioco rappresenta una situazione tipica della vita di Ayo e assegna punti. Con i punti si comprano vestiti, accessori e oggetti per personalizzare Ayo.
+Struttura del gioco: una schermata principale con Ayo in grande e, sotto, l'accesso ai minigiochi. Ogni minigioco rappresenta una situazione tipica della vita di Ayo e assegna monete. Con le monete si comprano vestiti, accessori e oggetti per personalizzare Ayo.
 
-Testi del gioco in **italiano**. Codice, nomi di file e chiavi JSON in **inglese**.
+Testi del gioco in **italiano**. I soldi del gioco si chiamano sempre **monete** (mai "punti": i punti sono il punteggio delle partite, i punti aura e i punti della pallavolo). Codice, nomi di file e chiavi JSON in **inglese**.
 
 ---
 
@@ -190,13 +190,13 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 
 1. **Boot / Preload**: carica asset e dati, mostra una barra di caricamento, sblocca l'audio al primo tocco.
 2. **Home** (schermata iniziale):
-   - In alto: il **livello di Ayo** (riquadro colorato con "LV" e il numero), accanto il titolo "Ayo Simulator" e sotto la barra dei punti aura del livello (es. "70/200"); a destra il saldo punti. La barra lascia sempre posto per numeri fino a "99999/99999" (`NUMBERS_CHARS` in `LevelMeter.js`). Il livello è un pulsante: toccandolo tutto il riquadro fa un saltello e compare "Ti mancano 130 punti AURA per raggiungere il livello 4" (su due righe se non ci sta). "LV" e il numero sono al centro esatto del riquadro (36×30, posizioni misurate sui pixel in `LevelMeter.js`). Vedi "Livello e punti aura".
+   - In alto: il **livello di Ayo** (riquadro colorato con "LV" e il numero), accanto il titolo "Ayo Simulator" e sotto la barra dei punti aura del livello (es. "70/200"); a destra il saldo delle monete. La barra lascia sempre posto per numeri fino a "99999/99999" (`NUMBERS_CHARS` in `LevelMeter.js`). Il livello è un pulsante: toccandolo tutto il riquadro fa un saltello e compare "Ti mancano 130 punti AURA per raggiungere il livello 4" (su due righe se non ci sta). "LV" e il numero sono al centro esatto del riquadro (36×30, posizioni misurate sui pixel in `LevelMeter.js`). Vedi "Livello e punti aura".
    - Al centro: **Ayo in grande**, la parte dominante dello schermo, con scaling intero (circa 4× su iPhone).
    - Ayo è "vivo": leggero movimento di respiro o rimbalzo via tween. Toccandolo fa un saltello e mostra un fumetto con una frase presa a caso da `data/quotes.json` (le frasi verranno scritte dall'autore, mettere 3-4 segnaposto).
    - Subito sotto Ayo: l'**indicatore di felicità** e il pulsante **Handshake** (vedi sotto).
    - **Sotto ancora: l'elenco dei minigiochi**, come pulsanti o card grandi con nome, icona e record personale.
    - Barra in basso con **Negozio**, **Guardaroba**, **Personaggi** e **Impostazioni**.
-3. **Negozio**: oggetti non posseduti, filtrabili per slot, con prezzo. Toccando un oggetto si vede l'anteprima su Ayo; si compra solo con punti sufficienti, con conferma.
+3. **Negozio**: oggetti non posseduti, filtrabili per slot, con prezzo. Toccando un oggetto si vede l'anteprima su Ayo; si compra solo con monete sufficienti, con conferma.
 4. **Guardaroba**: oggetti posseduti divisi per slot, anteprima immediata su Ayo, il cambio si salva subito.
 5. **Personaggi**: il catalogo dei personaggi, come un negozio, con le statistiche e il prezzo per sbloccarli (vedi sotto).
 6. **Impostazioni**: suono on/off, esporta/importa salvataggio, azzera progressi (con doppia conferma), crediti.
@@ -239,7 +239,7 @@ Navigazione tutta touch, pulsanti di almeno 44×44 pt, nessuna interazione che r
 
 ## Minigiochi
 
-I minigiochi non sono ancora definiti: l'autore li progetterà dopo. Per ora servono **due minigiochi segnaposto** semplici e funzionanti (es. "tocca i bersagli in 20 secondi"), solo per verificare tutto il flusso punti → negozio.
+I minigiochi non sono ancora definiti: l'autore li progetterà dopo. Per ora servono **due minigiochi segnaposto** semplici e funzionanti (es. "tocca i bersagli in 20 secondi"), solo per verificare tutto il flusso monete → negozio.
 
 Ogni minigioco è una scena separata, registrata in `src/minigames/registry.js`:
 
@@ -360,7 +360,7 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
 
 ## Personaggi
 
-La sezione Personaggi è un catalogo, come un negozio: per ogni personaggio si vedono nome, descrizione, statistiche (divise per minigioco) e prezzo, e lo si sblocca con i punti. Ayo c'è sempre ed è già sbloccato. Le squadre non si scelgono qui ma nei minigiochi (in Ayo Volley, nella schermata iniziale).
+La sezione Personaggi è un catalogo, come un negozio: per ogni personaggio si vedono nome, descrizione, statistiche (divise per minigioco) e prezzo, e lo si sblocca con le monete. Ayo c'è sempre ed è già sbloccato. Le squadre non si scelgono qui ma nei minigiochi (in Ayo Volley, nella schermata iniziale).
 
 Catalogo in `data/characters.json`. Ci sono, in quest'ordine (l'ordine del file è quello della sezione Personaggi e della scelta delle squadre, sempre dopo Ayo): Morad (`morad`), Yamal (`yamal`), Alessia Lanza (`alessia_lanza`), Lello (`lello`), Capo Plaza (`capo_plaza`), Sydney Sweeney (`sydney_sweeney`), Tota (`tota`), Olise (`olise`), Baby Gang (`baby_gang`), Elisa True Crime (`elisa`) e Nucchio (`nucchio`), ognuno col suo modello 3D in `assets/characters/` (file `.vrm` di VIVERSE Avatar Creator, col nome dell'esportazione). Le statistiche sono quelle decise dall'autore; **i prezzi sono provvisori**, inventati: li deciderà l'autore (deciso finora: Nucchio 1.000.000). Tutti hanno la faccia PNG in `assets/characters/<Nome>.png` (50×98; se arrivano come screenshot ingranditi vanno riportati a 50×98).
 
@@ -383,7 +383,7 @@ Aggiungere un personaggio non richiede modifiche al codice:
 ```
 
 - `id` resta in inglese/minuscolo e non va cambiato: finisce nel salvataggio.
-- `price` sono i punti per sbloccarlo; `null` = non ancora in vendita. `"default": true` = sbloccato fin dall'inizio. `"unlockLevel": 3` = si sblocca da solo quando Ayo arriva a quel livello (non si compra: `price` resta `null`).
+- `price` sono le monete per sbloccarlo; `null` = non ancora in vendita. `"default": true` = sbloccato fin dall'inizio. `"unlockLevel": 3` = si sblocca da solo quando Ayo arriva a quel livello (non si compra: `price` resta `null`).
 - `stats` (facoltativo, da 0 a 100) è diviso in gruppi. `traits` (DOTI, mostrato per primo, non è un minigioco): `wow` (Effetto Wow) e `aura` (Aura). Per Ayo Volley (`volley`, VOLLEY), in quest'ordine: `serve` (battuta), `receive` (ricezione), `set` (qualità del palleggio), `attack` (forza della schiacciata). Quelle che mancano valgono 70 (`DEFAULT_STAT`).
 - I gruppi di statistiche e i loro nomi sono in `STAT_GROUPS` di `src/characters.js`, dove ci sono anche le statistiche di Ayo (`AYO_STATS`). Per un minigioco nuovo basta aggiungere un gruppo lì e i valori nel catalogo: la sezione Personaggi lo mostra da sola.
 - `face` (facoltativo finché non è pronta: intanto si vede una sagoma grigia col "?", `MISSING_FACE` in `src/characters.js`) è un PNG trasparente disegnato **come il livello della testa di Ayo**: 50×98 con la testa nello stesso punto (il modo più comodo è un livello in più nel file Piskel di Ayo). Il gioco ne ritaglia il riquadro della testa (`HEAD_CROP` in `src/characters.js`). Un PNG più piccolo si usa intero, con il collo in basso al centro.

@@ -1,5 +1,5 @@
 // Personaggi: il catalogo, come un negozio. Per ogni personaggio si vedono il nome, la descrizione,
-// le statistiche (divise per minigioco, vedi STAT_GROUPS in characters.js) e il prezzo per sbloccarlo.
+// le statistiche (divise per minigioco, vedi STAT_GROUPS in characters.js) e il prezzo in monete per sbloccarlo.
 // Ayo c'è sempre ed è già sbloccato. Le squadre si formano poi nei minigiochi (es. Ayo Volley).
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
@@ -130,7 +130,7 @@ export class CharactersScene extends Phaser.Scene {
     });
     const rows = Math.ceil(ids.length / L.cols);
     this.scroll.setContentHeight(rows * (CARD_H + GAP) - GAP);
-    this.emptyText.setText(ids.length > 1 ? '' : 'Altri personaggi in arrivo!\nSi sbloccano con i punti.');
+    this.emptyText.setText(ids.length > 1 ? '' : 'Altri personaggi in arrivo!\nSi sbloccano con le monete.');
   }
 
   // Riquadro scuro col lucchetto (e il testo, se c'è), con l'angolo in alto a destra in (right, top).
@@ -192,7 +192,7 @@ export class CharactersScene extends Phaser.Scene {
     if (!owned) {
       const level = unlockLevel(c);
       if (level) status = `Si sblocca al livello ${level}`;
-      else status = Number.isFinite(c?.price) ? `Si sblocca con ${c.price} punti` : 'Presto disponibile';
+      else status = Number.isFinite(c?.price) ? `Si sblocca con ${c.price} monete` : 'Presto disponibile';
       statusColor = COLORS.gold;
     }
     const statusText = pixelText(this, x, top + 34, status, { size: TEXT_SIZE.small, color: statusColor, add: false });
@@ -254,7 +254,7 @@ export class CharactersScene extends Phaser.Scene {
 
   buy(c) {
     confirmDialog(this, {
-      message: `Sbloccare ${c.name} per ${c.price} punti?`,
+      message: `Sbloccare ${c.name} per ${c.price} monete?`,
       confirmLabel: 'Sblocca',
       onConfirm: () => {
         const result = buyCharacter(c.id);
@@ -263,7 +263,7 @@ export class CharactersScene extends Phaser.Scene {
           this.pill.setPoints(getPoints());
           this.refresh();
         } else if (result.reason === 'points') {
-          showToast(this, 'Non hai abbastanza punti', this.L.W / 2, this.L.gridTop - 30);
+          showToast(this, 'Non hai abbastanza monete', this.L.W / 2, this.L.gridTop - 30);
         }
       },
     });

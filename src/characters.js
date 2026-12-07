@@ -1,4 +1,4 @@
-// Personaggi: il catalogo che si vede nella sezione Personaggi (si sbloccano con i punti) e che si usa
+// Personaggi: il catalogo che si vede nella sezione Personaggi (si sbloccano con le monete) e che si usa
 // nei minigiochi con le squadre (Ayo Volley). Catalogo in data/characters.json, letto durante il Boot.
 // Ayo non è nel catalogo: c'è sempre ed è già sbloccato.
 //
@@ -11,7 +11,7 @@
 //     "torso": "assets/characters/corpo donna sopra.png", (facoltativi, insieme) il corpo intero già vestito
 //     "legs": "assets/characters/corpo donna sotto.png",  (le ragazze): busto con le braccia, e gambe
 //     "model": "assets/characters/marco.vrm", (facoltativo) il personaggio 3D fatto con VRoid Studio
-//     "price": 200,                           punti per sbloccarlo; null = non ancora in vendita
+//     "price": 200,                           monete per sbloccarlo; null = non ancora in vendita
 //     "default": true,                        (facoltativo) sbloccato fin dall'inizio
 //     "description": "Alza come un professionista",
 //     "stats": {                              (facoltativo) statistiche da 0 a 100, per minigioco
