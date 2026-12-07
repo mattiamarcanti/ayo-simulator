@@ -20,11 +20,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # prepara il sito (con data/version.json) e lo carica
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,5 +45,15 @@ jobs:
         with:
           path: .
 
+  # pubblica il sito caricato. È un lavoro a parte (come nei modelli ufficiali di GitHub) perché parta solo
+  # quando il caricamento è chiuso del tutto: nello stesso lavoro deploy-pages a volte non lo trovava ancora
+  # ("No artifacts named github-pages").
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
