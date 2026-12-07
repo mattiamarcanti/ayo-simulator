@@ -19,9 +19,12 @@
 //   online, sostituisce quello del dispositivo e la schermata si ricostruisce (in un minigioco si torna
 //   alla Home: la partita era partita da progressi vecchi). Va bene giocando su un dispositivo alla volta:
 //   giocando su due insieme, i progressi di uno si perdono.
+// - Modifiche dell'admin (monete, livello, felicità dal pannello admin/): restano in attesa nel database;
+//   il telefono le guarda a ogni invio (al massimo ogni CHANGES_MS, e sempre all'apertura e al ritorno),
+//   le applica sopra i suoi progressi (applyAdminChange in save.js) e le segna come fatte (applyChanges).
 import { CLOUD_ENABLED } from './config.js';
 import * as api from './supabase.js';
-import { getSaveSnapshot, getSaveUpdatedAt, onSaveEvent, replaceSave, touchSave } from '../save.js';
+import { applyAdminChange, getSaveSnapshot, getSaveUpdatedAt, onSaveEvent, replaceSave, touchSave } from '../save.js';
 
 const PLAYER_KEY = 'ayo-simulator-player';
 const OUTBOX_KEY = 'ayo-simulator-outbox';
@@ -32,6 +35,8 @@ const SOON_MS = 4000; // invio poco dopo un'attività
 const STATE_MS = 4000; // il salvataggio parte qualche secondo dopo l'ultima modifica
 const MAX_ERRORS = 20; // errori JavaScript registrati al massimo per ogni apertura del gioco
 const PULL_MS = 30000; // tornando al gioco dopo almeno questo tempo si riguarda il salvataggio online
+const CHANGES_MS = 60000; // ogni quanto, al massimo, si chiede se l'admin ha cambiato qualcosa
+const APPLIED_KEY = 'ayo-simulator-admin-changes'; // modifiche dell'admin già applicate (per non rifarle)
 // schermate che si possono ricostruire se arriva un salvataggio più recente da un altro dispositivo
 const SAFE_SCENES = ['Home', 'Shop', 'Wardrobe', 'Characters', 'Settings'];
 
@@ -94,6 +99,7 @@ let lastError = null;
 let errorCount = 0;
 let needPull = true; // va guardato il salvataggio online prima di mandare il nostro
 let lastPull = 0;
+let lastChanges = 0; // ultima volta che si è chiesto se ci sono modifiche dell'admin
 let currentScene = null; // l'ultima scena aperta (per ricostruirla dopo un salvataggio arrivato online)
 
 export const isCloudEnabled = () => CLOUD_ENABLED;
@@ -132,7 +138,9 @@ export function initCloud(list = []) {
       flush();
     } else if (Date.now() - lastPull > PULL_MS) {
       // di ritorno al gioco: nel frattempo si potrebbe aver giocato su un altro dispositivo
+      // (o l'admin potrebbe aver cambiato qualcosa)
       needPull = true;
+      lastChanges = 0;
       flush();
     }
   });
@@ -196,6 +204,7 @@ function onSave(type, data) {
         attempts: data.attempts ?? 1, happiness_after: data.happiness ?? null, client_at: at,
       });
       break;
+    case 'admin_change':
     case 'equip':
     case 'unequip':
     case 'setting':
@@ -282,6 +291,7 @@ async function doFlush() {
   try {
     if (!(await ensureLinked())) return false;
     if (needPull) await pullState();
+    if (Date.now() - lastChanges > CHANGES_MS) await applyChanges();
     await sendOutbox();
     if (stateDirty) await pushState();
     await touchSession();
@@ -371,18 +381,45 @@ async function pullState() {
   }
   if (remoteAt === localAt || !replaceSave(remote, 'sync')) return false;
   stateDirty = false; // è già quello online
-  refreshScene();
+  refreshScene({ leaveGame: true });
   return true;
 }
 
-// Dopo un salvataggio arrivato da un altro dispositivo: la schermata aperta si ricostruisce coi dati nuovi;
-// in un minigioco (partito coi progressi vecchi) si torna alla Home. Il Boot sceglie da solo dopo.
-function refreshScene() {
+// Modifiche dell'admin in attesa: si applicano in ordine, poi si segnano come fatte nel database.
+// Quelle già applicate (APPLIED_KEY) non si rifanno, se la conferma non era arrivata al database.
+async function applyChanges() {
+  lastChanges = Date.now();
+  let rows;
+  try {
+    rows = await api.rpc('pending_changes');
+  } catch (error) {
+    if (error.offline) throw error;
+    console.warn("[cloud] modifiche dell'admin non lette", error); // es. migrazione 004 non ancora eseguita
+    return false;
+  }
+  if (!Array.isArray(rows) || !rows.length) return false;
+  const applied = read(APPLIED_KEY, []);
+  for (const change of rows) {
+    if (applied.includes(change.id)) continue;
+    applyAdminChange({ coins: change.coins, level: change.level, happiness: change.happiness });
+    applied.push(change.id);
+  }
+  write(APPLIED_KEY, applied.slice(-50));
+  stateDirty = true;
+  refreshScene({ leaveGame: false });
+  await api.rpc('ack_changes', { p_ids: rows.map((c) => c.id) });
+  return true;
+}
+
+// Dopo un salvataggio arrivato da un altro dispositivo o una modifica dell'admin: la schermata aperta si
+// ricostruisce coi dati nuovi. `leaveGame`: in un minigioco (partito coi progressi vecchi) si torna alla
+// Home; senza, la partita continua e i dati nuovi si vedono dopo. Il Boot sceglie da solo dopo.
+function refreshScene({ leaveGame = false } = {}) {
   const scene = currentScene;
   if (!scene?.sys?.isActive()) return;
   const key = scene.scene.key;
   if (SAFE_SCENES.includes(key)) scene.scene.restart();
-  else if (key !== 'Boot' && key !== 'Welcome') scene.scene.start('Home');
+  else if (leaveGame && key !== 'Boot' && key !== 'Welcome') scene.scene.start('Home');
 }
 
 // All'apertura del gioco (dal Boot): aspetta al massimo `ms` il salvataggio online più recente, così la

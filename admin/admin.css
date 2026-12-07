@@ -110,7 +110,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .chip.on { background: var(--accent); color: var(--accent-text); }
 .row { display: flex; gap: 8px; align-items: center; }
 .row > .grow { flex: 1; min-width: 0; }
-input[type=text], input[type=email], input[type=password], input[type=search], select {
+input[type=text], input[type=email], input[type=password], input[type=search], input[type=number], select {
   width: 100%; min-height: 42px; padding: 8px 12px; border-radius: 10px;
   border: 1px solid var(--line); background: var(--card);
   font-size: 16px; /* niente zoom automatico su iPhone */
@@ -175,6 +175,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 8
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px;
   max-width: calc(100% - 32px); z-index: 20; box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
 }
+
+/* modifica del giocatore */
+.fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.field span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.change { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.change:last-child { border-bottom: 0; }
 
 /* logo (lo stesso del gioco) */
 .logo { display: block; flex: none; border-radius: 22%; }

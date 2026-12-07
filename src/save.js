@@ -375,6 +375,13 @@ function levelUnlocks(aura, owned) {
   return getCharacters().filter((c) => unlockLevel(c) !== null && unlockLevel(c) <= level && !owned.includes(c.id)).map((c) => c.id);
 }
 
+// Punti aura totali con cui si comincia il livello `level` (il minimo di quel livello).
+export function auraAtLevel(level) {
+  let aura = 0;
+  for (let l = 1; l < level; l++) aura += auraToLevelUp(l);
+  return aura;
+}
+
 // Personaggi appena sbloccati salendo di livello, da annunciare (con la faccia) una volta sola:
 // li prende la prima schermata che li mostra (Risultati, o la Home se si è usciti prima).
 const pendingUnlocks = [];
@@ -510,6 +517,41 @@ export function doHandshake(info = {}) {
   writeSave();
   notify('handshake', { day, stat, type: info.type ?? null, attempts: info.attempts ?? 1, happiness: getHappiness() });
   return stat;
+}
+
+// Porta la felicità a `target` (0-HAPPINESS_DAYS): toglie gli handshake più vecchi, oppure ne aggiunge
+// nei giorni passati che non l'hanno (oggi per ultimo, così l'handshake di oggi resta da fare), ognuno
+// col suo +1 a una statistica a caso, come un handshake vero.
+function setHappiness(target) {
+  const n = Math.min(HAPPINESS_DAYS, Math.max(0, Math.round(target)));
+  const kept = recentHandshakes().sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  state.handshakes = kept.slice(Math.max(0, kept.length - n));
+  const days = [...Array.from({ length: HAPPINESS_DAYS - 1 }, (_, i) => todayKey(i + 1)), todayKey()];
+  for (const day of days) {
+    if (getHappiness() >= n) break;
+    if (state.handshakes.some((h) => h.day === day)) continue;
+    state.handshakes = cleanHandshakes([...state.handshakes, { day, stat: randomAyoStat() }]);
+  }
+}
+
+// Modifica decisa dall'admin nel pannello (arriva dal database, vedi cloud.js): monete, livello e felicità
+// (null = non cambia). Il livello porta i punti aura al minimo di quel livello e sblocca i personaggi dei
+// livelli raggiunti (annunciati come salendo di livello giocando).
+export function applyAdminChange({ coins = null, level = null, happiness = null } = {}) {
+  const before = { coins: state.points, level: getLevel(), happiness: getHappiness() };
+  let unlocked = [];
+  if (Number.isFinite(coins)) state.points = Math.max(0, Math.floor(coins));
+  if (Number.isFinite(level)) {
+    state.aura = auraAtLevel(Math.max(1, Math.floor(level)));
+    unlocked = levelUnlocks(state.aura, state.characters);
+    state.characters.push(...unlocked);
+    pendingUnlocks.push(...unlocked.filter((id) => !isFreeCharacter(getCharacter(id))));
+  }
+  if (Number.isFinite(happiness)) setHappiness(happiness);
+  writeSave();
+  const after = { coins: state.points, level: getLevel(), happiness: getHappiness() };
+  notify('admin_change', { before, after, unlocked });
+  return after;
 }
 
 // Toglie dal salvataggio gli handshake usciti dagli ultimi HAPPINESS_DAYS e li restituisce

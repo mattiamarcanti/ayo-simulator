@@ -58,6 +58,7 @@ const FILTERS = [
   { id: 'sessions', label: 'Accessi', kinds: ['session', 'player_created', 'save_recovered', 'save_replaced', 'player_renamed'] },
   { id: 'outfit', label: 'Vestiti', kinds: ['equip', 'unequip'] },
   { id: 'taps', label: 'Tocchi su Ayo', kinds: ['ayo_tap'] },
+  { id: 'admin', label: 'Modifiche admin', kinds: ['admin_change'] },
   { id: 'errors', label: 'Errori', kinds: ['error'] },
   { id: 'nav', label: 'Schermate', kinds: ['scene_open'] },
   { id: 'everything', label: 'Proprio tutto' },
@@ -134,6 +135,13 @@ function device(ua) {
 
 const mood = (n) => MOODS.find(([min]) => n >= min)?.[1] ?? '';
 const levelColor = (lv) => LEVEL_COLORS.find(([min]) => lv >= min)?.[1] ?? LEVEL_COLORS.at(-1)[1];
+
+// Punti aura con cui comincia il livello `level` (come auraAtLevel in src/save.js).
+function auraAtLevel(level) {
+  let aura = 0;
+  for (let l = 1; l < level; l++) aura += Math.round(AURA.first * AURA.factor ** (l - 1));
+  return aura;
+}
 
 function levelInfo(aura) {
   const step = (lv) => Math.round(AURA.first * AURA.factor ** (lv - 1));
@@ -513,6 +521,20 @@ function describe(row) {
       return d.reason === 'sync'
         ? { ico: '🔄', text: 'Ha preso i progressi più recenti da un altro dispositivo' }
         : { ico: '♻️', text: 'Salvataggio sostituito', meta: [d.reason === 'recover' ? 'recupero' : d.reason] };
+    case 'admin_change': {
+      const b = d.before ?? {};
+      const a = d.after ?? {};
+      const parts = [
+        b.coins !== a.coins ? `monete ${fmt(b.coins)} → ${fmt(a.coins)}` : null,
+        b.level !== a.level ? `livello ${b.level} → ${a.level}` : null,
+        b.happiness !== a.happiness ? `felicità ${b.happiness} → ${a.happiness}` : null,
+      ].filter(Boolean);
+      return {
+        ico: '🛠️',
+        text: 'Modifica dell’admin applicata',
+        meta: [parts.join(', ') || 'nessun cambiamento', d.unlocked?.length ? `sbloccati: ${d.unlocked.map(characterName).join(', ')}` : null],
+      };
+    }
     case 'setting':
       return { ico: '⚙️', text: `Impostazioni: suono ${d.sound ? 'acceso' : 'spento'}` };
     default:
@@ -730,6 +752,8 @@ async function viewPlayer(id) {
         stat(p.coins_spent, 'monete spese'),
         stat(p.handshakes, 'handshake'))),
 
+    editCard(p, save),
+
     h('div', { class: 'card' }, h('h2', {}, 'Aspetto attuale'),
       h('div', { class: 'preview' },
         later(drawScene(equipped, 2)),
@@ -816,6 +840,99 @@ async function viewPlayer(id) {
 }
 
 // ─── Gestione ───────────────────────────────────────────────────────────────────────────────────
+
+// Riquadro "Modifica": monete, livello e felicità. La modifica resta in attesa nel database finché il
+// telefono del giocatore non la prende (alla prossima apertura del gioco, o entro un minuto se sta giocando).
+function editCard(p, save) {
+  const owned = Array.isArray(save.characters) ? save.characters : [];
+  const input = (value, min, max) => h('input', {
+    type: 'number', inputmode: 'numeric', min: String(min), max: max ? String(max) : null, step: '1', value: String(value ?? ''),
+  });
+  const coins = input(p.coins ?? save.points ?? 0, 0);
+  const level = input(p.level ?? 1, 1, 100);
+  const happiness = input(p.happiness ?? 0, 0, 10);
+  const hint = h('p', { class: 'small muted', style: 'margin:8px 0 0' });
+
+  // cosa succede cambiando il livello: punti aura e personaggi sbloccati
+  const showHint = () => {
+    const lv = Math.floor(Number(level.value));
+    if (!Number.isFinite(lv) || lv === p.level || lv < 1) {
+      hint.textContent = 'Cambiando il livello, i punti aura diventano il minimo di quel livello e si sbloccano i personaggi dei livelli raggiunti.';
+      return;
+    }
+    const unlocks = [...characterById.values()].filter((c) => c.unlockLevel && c.unlockLevel <= lv && !owned.includes(c.id));
+    hint.textContent = `Livello ${lv}: ${fmt(auraAtLevel(lv))} punti aura`
+      + (unlocks.length ? `, sblocca ${unlocks.map((c) => c.name).join(', ')}.` : '.')
+      + (lv < (p.level ?? 1) ? ' Abbassando il livello, i personaggi già sbloccati restano.' : '');
+  };
+  level.addEventListener('input', showHint);
+  showHint();
+
+  // null = non cambia (campo vuoto o uguale a ora)
+  const value = (node, current, min, max) => {
+    const raw = node.value.trim();
+    if (raw === '') return null;
+    const n = Math.floor(Number(raw));
+    if (!Number.isFinite(n) || n < min || n > max) throw new Error(`Valore non valido: ${raw} (da ${fmt(min)} a ${fmt(max)})`);
+    return n === current ? null : n;
+  };
+
+  const saveButton = h('button', {
+    class: 'btn primary block',
+    style: 'margin-top:10px',
+    onclick: async () => {
+      let args;
+      try {
+        args = {
+          p_player: p.id,
+          p_coins: value(coins, p.coins, 0, 1000000000),
+          p_level: value(level, p.level, 1, 100),
+          p_happiness: value(happiness, p.happiness, 0, 10),
+        };
+      } catch (error) {
+        toast(error.message);
+        return;
+      }
+      const parts = [
+        args.p_coins !== null ? `monete ${fmt(p.coins)} → ${fmt(args.p_coins)}` : null,
+        args.p_level !== null ? `livello ${p.level} → ${args.p_level}` : null,
+        args.p_happiness !== null ? `felicità ${p.happiness} → ${args.p_happiness}` : null,
+      ].filter(Boolean);
+      if (!parts.length) {
+        toast('Niente da cambiare.');
+        return;
+      }
+      if (!confirm(`Cambiare ${p.name}?\n\n${parts.join('\n')}\n\nArriva al giocatore alla prossima apertura del gioco (o entro un minuto se sta giocando).`)) return;
+      await act('admin_set_player', args, 'Modifica salvata: in attesa del telefono del giocatore');
+    },
+  }, 'Salva modifiche');
+
+  const changes = Array.isArray(p.changes) ? p.changes : [];
+  const describeChange = (c) => [
+    c.coins !== null ? `monete ${fmt(c.coins)}` : null,
+    c.level !== null ? `livello ${c.level}` : null,
+    c.happiness !== null ? `felicità ${c.happiness}` : null,
+  ].filter(Boolean).join(', ');
+  const pending = changes.filter((c) => !c.applied_at);
+  const applied = changes.filter((c) => c.applied_at).slice(0, 3);
+
+  return h('div', { class: 'card' }, h('h2', {}, 'Modifica'),
+    h('div', { class: 'fields' },
+      h('label', { class: 'field' }, h('span', {}, 'Monete'), coins),
+      h('label', { class: 'field' }, h('span', {}, 'Livello'), level),
+      h('label', { class: 'field' }, h('span', {}, 'Felicità (0-10)'), happiness)),
+    hint,
+    saveButton,
+    pending.length ? h('div', {}, h('h3', {}, 'In attesa del telefono'),
+      pending.map((c) => h('div', { class: 'row change' },
+        h('div', { class: 'grow' }, `⏳ ${describeChange(c)}`, h('div', { class: 'small muted' }, `chiesta ${when(c.created_at)}`)),
+        h('button', { class: 'btn small', onclick: () => act('admin_cancel_change', { p_change: c.id }, 'Modifica annullata') }, 'Annulla')))) : null,
+    applied.length ? h('div', {}, h('h3', {}, 'Applicate'),
+      applied.map((c) => h('div', { class: 'change small' }, `✅ ${describeChange(c)} · ${when(c.applied_at)}`))) : null,
+    h('p', { class: 'small muted', style: 'margin:10px 0 0' },
+      'I valori qui sopra sono quelli dell’ultimo salvataggio arrivato online. La modifica resta in attesa finché il telefono '
+      + 'del giocatore non la prende: alla prossima apertura del gioco, o entro un minuto se sta giocando.'));
+}
 
 const RESULT_ERRORS = {
   invalid_name: 'Nome non valido: da 2 a 16 caratteri.',
