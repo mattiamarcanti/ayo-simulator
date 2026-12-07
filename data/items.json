@@ -4,42 +4,42 @@
     "name": "Lacca per Mullet",
     "slot": "held",
     "image": "assets/ayo/items/oggetti_ lacca mullet_ayo_1.png",
-    "price": null
+    "price": 1000
   },
   {
     "id": "held_salmon_tartare",
     "name": "Tartare Salmone",
     "slot": "held",
     "image": "assets/ayo/items/oggetti_ tartare salmone_ayo_1.png",
-    "price": null
+    "price": 1000
   },
   {
     "id": "held_iphone_duo",
     "name": "Iphone Duo",
     "slot": "held",
     "image": "assets/ayo/items/oggetti_ iphone duo_ayo_1.png",
-    "price": null
+    "price": 1500
   },
   {
     "id": "held_stick_nukk",
     "name": "Bastone Nukk",
     "slot": "held",
     "image": "assets/ayo/items/oggetti_ bastone nukk_ayo_1.png",
-    "price": null
+    "price": 10000
   },
   {
     "id": "necklace_trap",
     "name": "Collana Trap",
     "slot": "accessory",
     "image": "assets/ayo/items/accessori_ collana_ayo_1.png",
-    "price": null
+    "price": 700
   },
   {
     "id": "glasses_fast",
     "name": "Occhiali veloci",
     "slot": "accessory",
     "image": "assets/ayo/items/accessori_ occhiali veloci_ayo_1.png",
-    "price": null
+    "price": 1500
   },
   {
     "id": "balaclava",
@@ -47,7 +47,7 @@
     "slot": "accessory",
     "image": "assets/ayo/items/testa_ balaklava_ayo_1.png",
     "replaces": "head",
-    "price": null
+    "price": 2000
   },
   {
     "id": "helmet_moto",
@@ -55,7 +55,7 @@
     "slot": "accessory",
     "image": "assets/ayo/items/testa_ casco moto_ayo_1.png",
     "replaces": "head",
-    "price": null
+    "price": 5000
   },
   {
     "id": "shirt_white",
@@ -71,21 +71,21 @@
     "name": "Felpa da Maranza",
     "slot": "shirt",
     "image": "assets/ayo/items/maglia_ felpa maranza_ayo_1.png",
-    "price": null
+    "price": 10000
   },
   {
     "id": "shirt_yamal",
     "name": "Maglietta Yamal",
     "slot": "shirt",
     "image": "assets/ayo/items/maglia_ maglietta yamal_ayo_1.png",
-    "price": null
+    "price": 12500
   },
   {
     "id": "shirt_abs_gattouz",
     "name": "Addominali Gattouz",
     "slot": "shirt",
     "image": "assets/ayo/items/maglia_ addominali_ayo_1.png",
-    "price": null
+    "price": 15000
   },
   {
     "id": "pants_cargo_black",
@@ -101,14 +101,14 @@
     "name": "Jeans baggy",
     "slot": "pants",
     "image": "assets/ayo/items/pantaloni_ jeans baggy_ayo_1.png",
-    "price": null
+    "price": 7500
   },
   {
     "id": "skirt_pink",
     "name": "Gonnellina rosa",
     "slot": "pants",
     "image": "assets/ayo/items/pantaloni_ gonnellina rosa_ayo_1.png",
-    "price": null
+    "price": 10000
   },
   {
     "id": "shoes_black",
@@ -124,7 +124,7 @@
     "name": "Jordan 1",
     "slot": "shoes",
     "image": "assets/ayo/items/scarpe_ jordan 1_ayo_1.png",
-    "price": null
+    "price": 8000
   },
   {
     "id": "outfit_volleyball",
@@ -134,7 +134,7 @@
       "shirt": "assets/ayo/items/maglietta_ divisa pallavolo_ayo_1.png",
       "pants": "assets/ayo/items/pantaloni_ shorts pallavolo_ayo_1.png"
     },
-    "price": null
+    "price": 20000
   },
   {
     "id": "outfit_santa",
@@ -146,7 +146,7 @@
       "accessory": "assets/ayo/items/accessori_ cappello babbo natale_ayo_1.png"
     },
     "covers": ["held"],
-    "price": null,
+    "price": 20000,
     "description": "Ho ho ho!"
   },
   {
@@ -164,7 +164,7 @@
     "slot": "background",
     "image": "assets/backgrounds/tramonto_miami.png",
     "ground": 108,
-    "price": null,
+    "price": 8000,
     "description": "Palme, grattacieli e cielo rosa"
   },
   {
@@ -174,7 +174,7 @@
     "image": "assets/backgrounds/natale.png",
     "ground": 108,
     "cardColor": "#b8323d",
-    "price": null,
+    "price": 1000,
     "description": "Neve, albero e pupazzo di neve"
   }
 ]

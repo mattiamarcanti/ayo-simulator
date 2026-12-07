@@ -5,14 +5,17 @@ import { pixelText } from './text.js';
 const toasts = new WeakMap();
 
 // Messaggio breve centrato in (x, y) che sparisce da solo. Uno solo per scena.
-export function showToast(scene, message, x, y) {
+// Con `maxWidth` il testo va a capo per non superare quella larghezza (riquadro compreso).
+export function showToast(scene, message, x, y, { maxWidth = null } = {}) {
   const previous = toasts.get(scene);
   if (previous) {
     scene.tweens.killTweensOf(previous);
     previous.destroy();
   }
 
-  const text = pixelText(scene, 0, 0, message, { size: TEXT_SIZE.small, add: false }).setOrigin(0.5);
+  const wrapWidth = maxWidth ? maxWidth - 24 : null;
+  const text = pixelText(scene, 0, 0, message, { size: TEXT_SIZE.small, align: 'center', wrapWidth, add: false })
+    .setOrigin(0.5);
   const w = even(text.width) + 24;
   const h = even(text.height) + 16;
   const bg = new Phaser.GameObjects.Graphics(scene);

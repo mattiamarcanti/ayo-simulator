@@ -128,6 +128,9 @@ export const getCharacter = (id) => (id == null ? null : byId.get(id) ?? null);
 // Posseduto fin dall'inizio (o in modalità prova).
 export const isFreeCharacter = (c) => Boolean(c?.default) || TEST_MODE.ownAllCharacters === true;
 
+// Livello di Ayo a cui il personaggio si sblocca da solo ("unlockLevel" nel catalogo), o null se si compra.
+export const unlockLevel = (c) => (Number.isInteger(c?.unlockLevel) && c.unlockLevel > 0 ? c.unlockLevel : null);
+
 // Faccia di Ayo "pulita", senza accessori (quando non si conoscono i suoi vestiti).
 export const PLAIN_AYO_FACE = 'face:ayo-plain';
 

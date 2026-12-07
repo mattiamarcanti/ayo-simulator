@@ -4,7 +4,7 @@ import {
   canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, takeOffItem, wearItem, wornIds,
 } from './catalog.js';
 import {
-  AYO_ID, ayoBaseStat, ayoStatIds, getCharacter, getCharacters, isAyoStat, isFreeCharacter, setAyoStatBonus,
+  AYO_ID, ayoBaseStat, ayoStatIds, getCharacter, getCharacters, isAyoStat, isFreeCharacter, setAyoStatBonus, unlockLevel,
 } from './characters.js';
 import { pickRandom } from './utils.js';
 
@@ -96,6 +96,8 @@ function sanitize(data) {
     // gli id sconosciuti si tengono: il personaggio potrebbe tornare nel catalogo
     characters: Array.isArray(data.characters) ? [...new Set(data.characters.filter((id) => typeof id === 'string'))] : [],
   };
+  // i personaggi del livello già raggiunto (es. se il catalogo cambia): sbloccati senza avviso
+  clean.characters.push(...levelUnlocks(clean.aura, clean.characters));
   clean.volley = cleanVolley(data.volley, clean.characters);
   clean.handshakes = cleanHandshakes(data.handshakes);
   for (const slot of SLOTS) {
@@ -267,11 +269,27 @@ export function levelInfo(aura = getAura()) {
 
 export const getLevel = () => levelInfo().level;
 
+// Aggiunge punti aura. Se si sale di livello, i personaggi di quel livello si sbloccano e restano in attesa
+// di essere annunciati (takeUnlocks).
 export function addAura(amount) {
   state.aura = Math.max(0, state.aura + Math.floor(amount));
+  const unlocked = levelUnlocks(state.aura, state.characters);
+  state.characters.push(...unlocked);
+  pendingUnlocks.push(...unlocked.filter((id) => !isFreeCharacter(getCharacter(id))));
   writeSave();
   return state.aura;
 }
+
+// I personaggi con "unlockLevel" già raggiunto con questi punti aura e non ancora nella lista `owned`.
+function levelUnlocks(aura, owned) {
+  const { level } = levelInfo(aura);
+  return getCharacters().filter((c) => unlockLevel(c) !== null && unlockLevel(c) <= level && !owned.includes(c.id)).map((c) => c.id);
+}
+
+// Personaggi appena sbloccati salendo di livello, da annunciare (con la faccia) una volta sola:
+// li prende la prima schermata che li mostra (Risultati, o la Home se si è usciti prima).
+const pendingUnlocks = [];
+export const takeUnlocks = () => pendingUnlocks.splice(0);
 
 // Restituisce { ok: true } oppure { ok: false, reason } con reason tra
 // 'unknown', 'owned', 'no-price', 'points'.

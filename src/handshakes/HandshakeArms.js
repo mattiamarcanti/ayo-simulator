@@ -6,9 +6,9 @@
 // a pixel come il resto del gioco): sullo schermo si disegnano 1:1.
 // Ogni braccio ha una posa (setPose: 'open' mani lontane, 'reach' mani vicine) e uno spostamento rispetto
 // al disegno, in unità (move, moveBoth; 0, 0 = esattamente come nel disegno).
-// Con le mani unite (setJoined: 'touch' si toccano, 'clasp' la stretta) si vede un'immagine unica con le
-// due braccia, che segue lo spostamento di Ayo.
-import { ARM_POSES, FILE_SCALE, FRAMES, MIN_WIDTH, PAD, POINTS, SIZE, TOP_ROW, UNIT, srcKey } from './arms.js';
+// Con le mani unite (setJoined: un fotogramma senza split, es. 'touch', 'clasp', 'five') si vede
+// un'immagine unica con le due braccia, che segue lo spostamento di Ayo.
+import { FILE_SCALE, FRAMES, MIN_WIDTH, PAD, POINTS, SIZE, TOP_ROW, UNIT, srcKey } from './arms.js';
 
 const BOB = { ayo: { ms: 1300 }, me: { ms: 1700 } }; // respiro: su e giù di BOB_AMP unità
 const BOB_AMP = 0.35;
@@ -28,25 +28,15 @@ export class HandshakeArms {
     // dove scrivere gli esiti (CIOCC!, MANCATO!): nello spazio libero sopra al disegno
     this.labelY = Math.max(area.top + 18, Math.round((area.top + this.oy + TOP_ROW * s) / 2));
 
-    // texture alla misura giusta: braccia divise per le pose, immagini intere per mani unite e raggi
+    // texture alla misura giusta (fatte la prima volta che servono): braccia divise per le pose,
+    // immagini intere per mani unite e raggi
     this.left = {}; // colonna del disegno dove comincia ogni texture
-    for (const pose of ARM_POSES) {
-      const split = FRAMES[pose].split;
-      this.makeTexture(pose, 'ayo', -PAD, split);
-      this.makeTexture(pose, 'me', split, SIZE + PAD);
-    }
-    for (const name of ['touch', 'clasp', 'rays']) this.makeTexture(name, 'all', -PAD, SIZE + PAD);
-
     const add = (key, depth) => scene.add.image(0, 0, key).setOrigin(0).setDepth(depth);
     this.pose = { ayo: 'open', me: 'open' };
-    this.sprites = { ayo: add(this.key('open', 'ayo'), 10), me: add(this.key('open', 'me'), 20) };
-    this.joinedSprite = add(this.key('clasp', 'all'), 22).setVisible(false);
+    this.sprites = { ayo: add(this.texture('open', 'ayo'), 10), me: add(this.texture('open', 'me'), 20) };
+    this.joinedSprite = add(this.texture('open', 'ayo'), 22).setVisible(false);
     this.joined = null;
-    // raggi di luce: compaiono col ciocco, ingrandendosi dal loro centro
-    const R = POINTS.rays;
-    const rp = this.at(R.x, R.y);
-    this.rays = scene.add.image(rp.x, rp.y, this.key('rays', 'all'))
-      .setOrigin((PAD + R.x * UNIT) / FULL_W, (R.y * UNIT) / FULL_H).setDepth(5).setVisible(false);
+    this.raySprites = {};
     this.off = { ayo: { x: 0, y: 0 }, me: { x: 0, y: 0 } };
     this.phase = { ayo: Math.random() * Math.PI * 2, me: Math.random() * Math.PI * 2 };
     this.bobbing = true;
@@ -55,6 +45,18 @@ export class HandshakeArms {
 
   key(name, part) {
     return `hs:${name}:${part}`;
+  }
+
+  // Chiave della texture (la fa se manca): part = 'ayo', 'me' (braccia divise alla colonna split) o 'all'.
+  texture(name, part) {
+    const key = this.key(name, part);
+    if (this.left[key] === undefined) {
+      const split = FRAMES[name].split;
+      if (part === 'ayo') this.makeTexture(name, part, -PAD, split);
+      else if (part === 'me') this.makeTexture(name, part, split, SIZE + PAD);
+      else this.makeTexture(name, part, -PAD, SIZE + PAD);
+    }
+    return key;
   }
 
   // Ritaglia dal PNG le colonne del disegno da x0 a x1 e le rimpicciolisce alla misura dello schermo.
@@ -71,7 +73,7 @@ export class HandshakeArms {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, (x0 + PAD) * FILE_SCALE, 0, (x1 - x0) * FILE_SCALE, FULL_H * FILE_SCALE, 0, 0, w, h);
     tex.refresh();
-    if (name === 'rays') tex.setFilter(Phaser.Textures.FilterMode.LINEAR); // si ingrandisce quando compare
+    if (FRAMES[name].rays) tex.setFilter(Phaser.Textures.FilterMode.LINEAR); // si ingrandisce quando compare
     this.left[key] = x0;
   }
 
@@ -87,7 +89,7 @@ export class HandshakeArms {
 
   setPose(who, pose) {
     this.pose[who] = pose;
-    this.sprites[who].setTexture(this.key(pose, who));
+    this.sprites[who].setTexture(this.texture(pose, who));
     return this;
   }
 
@@ -95,10 +97,11 @@ export class HandshakeArms {
     return this.setPose('ayo', pose).setPose('me', pose);
   }
 
-  // Mani unite ('touch', 'clasp') al posto delle due braccia; null = braccia divise.
+  // Mani unite (un fotogramma senza split: 'touch', 'clasp', 'five', 'guns1'...) al posto delle due
+  // braccia; null = braccia divise.
   setJoined(name) {
     this.joined = name;
-    if (name) this.joinedSprite.setTexture(this.key(name, 'all'));
+    if (name) this.joinedSprite.setTexture(this.texture(name, 'all'));
     this.joinedSprite.setVisible(!!name);
     this.sprites.ayo.setVisible(!name);
     this.sprites.me.setVisible(!name);
@@ -109,9 +112,19 @@ export class HandshakeArms {
     return this.setJoined(on ? 'clasp' : null);
   }
 
-  // Raggi di luce: con `pop` compaiono con un rimbalzo.
-  showRays(on, pop = true) {
-    const { rays, scene } = this;
+  // Raggi di luce (un fotogramma con rays: 'rays' della stretta, 'gunsRays' del doppio 5): con `pop`
+  // compaiono con un rimbalzo, ingrandendosi dal loro centro (POINTS).
+  showRays(on, pop = true, name = 'rays') {
+    const { scene } = this;
+    let rays = this.raySprites[name];
+    if (!rays) {
+      if (!on) return;
+      const R = POINTS[name];
+      const rp = this.at(R.x, R.y);
+      rays = scene.add.image(rp.x, rp.y, this.texture(name, 'all'))
+        .setOrigin((PAD + R.x * UNIT) / FULL_W, (R.y * UNIT) / FULL_H).setDepth(5).setVisible(false);
+      this.raySprites[name] = rays;
+    }
     scene.tweens.killTweensOf(rays);
     if (!on) {
       scene.tweens.add({ targets: rays, alpha: 0, duration: 200, onComplete: () => rays.setVisible(false) });

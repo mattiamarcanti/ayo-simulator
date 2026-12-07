@@ -36,9 +36,12 @@ export class ShopScene extends ItemBrowserScene {
     return SLOTS.map((slot) => ({ id: slot, icon: SLOT_INFO[slot].icon, label: SLOT_INFO[slot].label }));
   }
 
+  // In ogni scheda dal meno caro al più caro (a pari prezzo nell'ordine del catalogo); quelli senza prezzo in fondo.
   getEntries(slot) {
+    const price = (item) => (Number.isFinite(item.price) ? item.price : Infinity);
     return this.shopItems()
       .filter((item) => item.slot === slot)
+      .sort((a, b) => price(a) - price(b))
       .map((item) => ({ key: item.id, slot: item.slot, item }));
   }
 

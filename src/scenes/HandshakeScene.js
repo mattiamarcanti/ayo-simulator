@@ -47,7 +47,7 @@ export class HandshakeScene extends Phaser.Scene {
 
   // i disegni delle braccia si caricano la prima volta che si apre la pagina
   preload() {
-    loadArmImages(this);
+    loadArmImages(this, getHandshakeType(this.typeId).Game.FRAMES);
   }
 
   create() {
@@ -136,11 +136,13 @@ export class HandshakeScene extends Phaser.Scene {
     const pop = Math.max(1, Math.min(1.8, (this.scale.width - 16) / t.width)); // senza uscire dallo schermo
     this.tweens.add({ targets: t, scale: { from: pop, to: 1 }, duration: 260, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, y: t.y - 16, alpha: 0, delay: 900, duration: 500, onComplete: () => t.destroy() });
+    return t;
   }
 
   // Colpo tra le mani. Con `strong` (il ciocco) compaiono i raggi di luce del disegno e volano via delle
-  // schegge; altrimenti solo qualche riga bianca corta. `size` allarga le righe.
-  impactBurst(x, y, strong, size = 1) {
+  // schegge (`rays`: quali raggi, vedi FRAMES in arms.js); altrimenti solo qualche riga bianca corta.
+  // `size` allarga le righe.
+  impactBurst(x, y, strong, size = 1, rays = 'rays') {
     const S = this.arms.S * size;
     if (!strong) {
       const lines = this.add.graphics({ x, y }).setDepth(25);
@@ -150,7 +152,7 @@ export class HandshakeScene extends Phaser.Scene {
       this.tweens.add({ targets: lines, alpha: 0, scale: 1.35, delay: 120, duration: 260, onComplete: () => lines.destroy() });
       return;
     }
-    this.arms.showRays(true);
+    this.arms.showRays(true, true, rays);
     // schegge: quadratini di pixel che volano via
     for (let i = 0; i < 14; i++) {
       const a = Math.random() * Math.PI * 2;

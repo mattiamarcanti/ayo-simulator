@@ -13,6 +13,7 @@ import {
 import { PixelButton } from '../ui/Button.js';
 import { LevelMeter } from '../ui/LevelMeter.js';
 import { PointsPill } from '../ui/PointsPill.js';
+import { announceUnlocks } from '../ui/unlockPopup.js';
 import { iconKey } from '../ui/icons.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { pixelText } from '../ui/text.js';
@@ -227,7 +228,11 @@ export class ResultsScene extends Phaser.Scene {
         this.ayo.hop(8);
         playSfx('powerup');
       },
-      onComplete: () => meter.setAura(after),
+      onComplete: () => {
+        meter.setAura(after);
+        // personaggi sbloccati salendo di livello
+        this.time.delayedCall(500, () => announceUnlocks(this));
+      },
     });
   }
 

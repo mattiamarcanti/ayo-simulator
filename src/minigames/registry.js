@@ -37,6 +37,8 @@ export const MINIGAMES = [
     sceneKey: 'VolleySetup',
     // 500 monete se vinci la partita, 100 se perdi
     scoreToPoints: (score, stats) => (stats?.won ? 500 : 100),
+    // punti aura: il punteggio finale (già moltiplicato per la felicità) diviso 10, arrotondato per eccesso
+    scoreToAura: (score) => Math.ceil(score / 10),
     resultRows: (stats) => [
       ['RISULTATO', `${stats.pointsWon ?? 0} - ${stats.pointsLost ?? 0}`],
       ['PARTITA', stats.won ? 'VINTA!' : 'PERSA'],

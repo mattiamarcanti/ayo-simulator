@@ -5,7 +5,7 @@ import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import {
   AYO_ID, CHARACTER_OUTFIT, STAT_GROUPS, armsLayerTexture, bodyLayerTexture, characterName, faceTexture,
-  ayoGroupBonus, getCharacter, getCharacters, headLayerTexture, statValues,
+  ayoGroupBonus, getCharacter, getCharacters, headLayerTexture, statValues, unlockLevel,
 } from '../characters.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { buyCharacter, canPlayCharacter, getEquipped, getPoints } from '../save.js';
@@ -115,8 +115,14 @@ export class CharactersScene extends Phaser.Scene {
       const name = pixelText(this, 0, 24, this.shortText(characterName(id), L.cardW - 8), { size: TEXT_SIZE.small, add: false }).setOrigin(0.5);
       const parts = [face, name];
       if (!owned) {
-        const price = Number.isFinite(c?.price) ? `${c.price}` : '--';
-        parts.push(pixelText(this, 0, 36, price, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }).setOrigin(0.5));
+        // in alto a destra il lucchetto: con "LV. X" per chi si sblocca salendo di livello,
+        // da solo per chi si compra (il prezzo è sotto al nome)
+        const level = unlockLevel(c);
+        parts.push(this.lockBadge(L.cardW / 2 - 4, -CARD_H / 2 + 4, level ? `LV. ${level}` : null));
+        if (!level) {
+          const price = Number.isFinite(c?.price) ? `${c.price}` : '--';
+          parts.push(pixelText(this, 0, 36, price, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }).setOrigin(0.5));
+        }
       }
       card.content.add(parts);
       card.setHighlighted(id === this.selectedId);
@@ -125,6 +131,20 @@ export class CharactersScene extends Phaser.Scene {
     const rows = Math.ceil(ids.length / L.cols);
     this.scroll.setContentHeight(rows * (CARD_H + GAP) - GAP);
     this.emptyText.setText(ids.length > 1 ? '' : 'Altri personaggi in arrivo!\nSi sbloccano con i punti.');
+  }
+
+  // Riquadro scuro col lucchetto (e il testo, se c'è), con l'angolo in alto a destra in (right, top).
+  lockBadge(right, top, label) {
+    const PAD = 3;
+    const lock = new Phaser.GameObjects.Image(this, 0, 0, iconKey('lock')).setOrigin(0, 0.5).setScale(2);
+    const text = label ? pixelText(this, 0, 0, label, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }).setOrigin(0, 0.5) : null;
+    const w = PAD + lock.displayWidth + (text ? 4 + text.width : 0) + PAD;
+    const h = lock.displayHeight + 4;
+    const bg = new Phaser.GameObjects.Graphics(this);
+    bg.fillStyle(hex(COLORS.ink), 0.85).fillRoundedRect(-w, 0, w, h, 4);
+    lock.setPosition(-w + PAD, Math.round(h / 2));
+    text?.setPosition(lock.x + lock.displayWidth + 4, Math.round(h / 2) + 1);
+    return new Phaser.GameObjects.Container(this, right, top, text ? [bg, lock, text] : [bg, lock]);
   }
 
   // ------------------------------------------------------------------ personaggio scelto
@@ -159,10 +179,7 @@ export class CharactersScene extends Phaser.Scene {
         arms: armsLayerTexture(this, id),
         body: bodyLayerTexture(this, id),
       });
-    if (!owned) {
-      this.player.setAlpha(0.45);
-      this.player.layers.get('head').setTint(0x333344);
-    }
+    // anche se è bloccato si vede normale (scura resta solo la faccia nella card)
     this.player.startIdle();
 
     // nome, stato, descrizione
@@ -173,7 +190,9 @@ export class CharactersScene extends Phaser.Scene {
     let status = 'Sbloccato';
     let statusColor = COLORS.grassLight;
     if (!owned) {
-      status = Number.isFinite(c?.price) ? `Si sblocca con ${c.price} punti` : 'Presto disponibile';
+      const level = unlockLevel(c);
+      if (level) status = `Si sblocca al livello ${level}`;
+      else status = Number.isFinite(c?.price) ? `Si sblocca con ${c.price} punti` : 'Presto disponibile';
       statusColor = COLORS.gold;
     }
     const statusText = pixelText(this, x, top + 34, status, { size: TEXT_SIZE.small, color: statusColor, add: false });

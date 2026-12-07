@@ -14,12 +14,12 @@
   },
   {
     "id": "yamal",
-    "default": true,
     "name": "Yamal",
     "face": "assets/characters/Yamal.png",
     "arms": "assets/characters/braccia scure.png",
     "model": "assets/characters/Yamal.vrm",
-    "price": 600,
+    "price": null,
+    "unlockLevel": 7,
     "description": "Il più giovane in campo, ma che talento",
     "stats": {
       "traits": { "wow": 71, "aura": 88 },
@@ -28,13 +28,13 @@
   },
   {
     "id": "alessia_lanza",
-    "default": true,
     "name": "Alessia Lanza",
     "face": "assets/characters/Alessia Lanza.png",
     "torso": "assets/characters/corpo donna sopra.png",
     "legs": "assets/characters/corpo donna sotto.png",
     "model": "assets/characters/Alessia Lanza.vrm",
-    "price": 350,
+    "price": null,
+    "unlockLevel": 9,
     "description": "Sempre sorridente, anche dopo un punto perso",
     "stats": {
       "traits": { "wow": 98, "aura": 71 },
@@ -43,11 +43,11 @@
   },
   {
     "id": "lello",
-    "default": true,
     "name": "Lello",
     "face": "assets/characters/Lello.png",
     "model": "assets/characters/Lello.vrm",
-    "price": 250,
+    "price": null,
+    "unlockLevel": 3,
     "description": "Sempre pronto a tuffarsi",
     "stats": {
       "traits": { "wow": 78, "aura": 93 },
@@ -74,7 +74,8 @@
     "torso": "assets/characters/corpo donna sopra.png",
     "legs": "assets/characters/corpo donna sotto.png",
     "model": "assets/characters/Sydney Sweeney.vrm",
-    "price": 450,
+    "price": null,
+    "unlockLevel": 5,
     "description": "Da Hollywood al campo di pallavolo",
     "stats": {
       "traits": { "wow": 99, "aura": 81 },
@@ -86,7 +87,8 @@
     "name": "Tota",
     "face": "assets/characters/Tota.png",
     "model": "assets/characters/tota.vrm",
-    "price": 350,
+    "price": null,
+    "unlockLevel": 8,
     "description": "Mullet perfetto anche dopo un tuffo",
     "stats": {
       "traits": { "wow": 80, "aura": 85 },
@@ -95,6 +97,7 @@
   },
   {
     "id": "olise",
+    "default": true,
     "name": "Olise",
     "face": "assets/characters/Olise.png",
     "arms": "assets/characters/braccia molto scure.png",
@@ -108,6 +111,7 @@
   },
   {
     "id": "baby_gang",
+    "default": true,
     "name": "Baby Gang",
     "face": "assets/characters/Baby Gang.png",
     "model": "assets/characters/Baby Gang.vrm",
@@ -120,6 +124,7 @@
   },
   {
     "id": "elisa",
+    "default": true,
     "name": "Elisa True Crime",
     "face": "assets/characters/Elisa True Crime.png",
     "torso": "assets/characters/corpo donna sopra.png",
@@ -137,7 +142,7 @@
     "name": "Nucchio",
     "face": "assets/characters/Nucchio.png",
     "model": "assets/characters/Nucchio.vrm",
-    "price": 250,
+    "price": 1000000,
     "description": "Il jolly della squadra: sa fare un po' di tutto",
     "stats": {
       "traits": { "wow": 99, "aura": 99 },

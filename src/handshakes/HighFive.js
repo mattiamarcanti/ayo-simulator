@@ -6,7 +6,6 @@
 // L'handshake vale solo col verde: solo allora si salva (felicità +1 e una statistica +1). Col giallo o col
 // rosso, finita l'animazione, l'indicatore riparte (con il verde in un altro punto) e si riprova; uscendo
 // prima del verde è come non aver fatto l'handshake.
-// La Stretta (Clasp.js) usa lo stesso indicatore e cambia solo le animazioni (perfect, weak, miss).
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import { pixelText } from '../ui/text.js';
@@ -27,6 +26,8 @@ const ZONES = {
 };
 
 export class HighFive {
+  static FRAMES = ['open', 'reach', 'touch', 'clasp', 'rays']; // fotogrammi da caricare (arms.js)
+
   // panel: { x, y, w } zona dei comandi (in basso); arms: HandshakeArms
   constructor(scene, arms, panel) {
     this.scene = scene;

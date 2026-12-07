@@ -11,6 +11,7 @@ import { PixelButton } from '../ui/Button.js';
 import { BADGE_W, LevelMeter } from '../ui/LevelMeter.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { SpeechBubble } from '../ui/SpeechBubble.js';
+import { announceUnlocks } from '../ui/unlockPopup.js';
 import { iconKey } from '../ui/icons.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { pixelText } from '../ui/text.js';
@@ -66,6 +67,8 @@ export class HomeScene extends Phaser.Scene {
     this.watchMidnight();
     if (this.justShook) this.celebrateHandshake();
     if (expired.length) this.time.delayedCall(400, () => this.announceExpired(expired));
+    // personaggi sbloccati non ancora annunciati (es. se si è lasciata la schermata dei Risultati prima)
+    this.time.delayedCall(300, () => announceUnlocks(this));
 
     restartOnResize(this);
     enterScene(this);
@@ -163,12 +166,14 @@ export class HomeScene extends Phaser.Scene {
     const size = room >= GAME_TITLE.length * TEXT_SIZE.normal ? TEXT_SIZE.normal : TEXT_SIZE.small;
     pixelText(this, titleX, midY - 9, GAME_TITLE, { size }).setOrigin(0, 0.5);
 
-    // toccando il livello: quanto manca al livello dopo
+    // il livello è un pulsante (riquadro, titolo e barra): toccandolo il riquadro fa un saltello e dice
+    // quanto manca al livello dopo
     this.add.zone(L.left, L.safe.top, width, HEADER_H).setOrigin(0).setInteractive({ useHandCursor: true })
       .on('pointerdown', () => {
         const { level, missing } = meter.info;
         meter.pop();
-        showToast(this, `Mancano ${missing} aura al livello ${level + 1}`, L.W / 2, L.headerBottom + 24);
+        showToast(this, `Ti mancano ${missing} punti AURA per raggiungere il livello ${level + 1}`, L.W / 2,
+          L.headerBottom + 28, { maxWidth: L.right - L.left });
       });
   }
 

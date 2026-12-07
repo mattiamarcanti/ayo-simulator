@@ -69,15 +69,19 @@ export const LEVEL_COLORS = [
 ];
 export const levelColors = (level) => LEVEL_COLORS.find((c) => level >= c.min) ?? LEVEL_COLORS.at(-1);
 
+// In locale (il computer dell'autore), mai sul sito pubblicato.
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+
 // Modalità prova: tutti gli oggetti del catalogo risultano già posseduti, così si possono
 // provare nel guardaroba senza comprarli. Questi possessi "di prova" non finiscono nel salvataggio:
 // rimettendo false si torna a quello che il giocatore ha comprato davvero.
-// Da mettere a false prima di regalare il gioco.
 export const TEST_MODE = {
-  ownAllItems: true,
-  ownAllCharacters: true, // lo stesso per i personaggi (sezione Personaggi)
+  // tutti gli oggetti nel guardaroba: solo in locale; sul sito pubblicato si comprano nel negozio
+  ownAllItems: LOCAL,
+  // lo stesso per i personaggi (sezione Personaggi): spento, così si vedono i lucchetti e gli sblocchi per livello
+  ownAllCharacters: false,
   // handshake anche più volte al giorno, per provarlo: vale solo in locale, mai sul sito pubblicato
-  repeatHandshake: ['localhost', '127.0.0.1'].includes(location.hostname),
+  repeatHandshake: LOCAL,
 };
 
 // Ayo: livelli PNG 50×98, tutti allineati.

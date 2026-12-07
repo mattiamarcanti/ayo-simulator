@@ -5,6 +5,21 @@
 import { COLORS } from '../config.js';
 
 const ICONS = {
+  // lucchetto dei personaggi non ancora sbloccati (sezione Personaggi)
+  lock: {
+    palette: { 1: COLORS.ink, 2: COLORS.gold, 3: COLORS.orange, 4: COLORS.mist },
+    data: [
+      '..444..',
+      '.4...4.',
+      '.4...4.',
+      '1111111',
+      '1222221',
+      '1221221',
+      '1221231',
+      '1233331',
+      '1111111',
+    ],
+  },
   coin: {
     palette: { 1: COLORS.ink, 2: COLORS.gold, 3: COLORS.orange, 4: COLORS.white },
     data: [
