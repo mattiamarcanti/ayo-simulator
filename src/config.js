@@ -58,6 +58,17 @@ export const AURA = {
   factor: 1.5,
 };
 
+// Colore del livello (riquadro, barra, scritte), dal più alto: si usa il primo con `min` minore o uguale
+// al livello. `dark` è l'ombra del riquadro, `text` il colore del numero sopra il riquadro,
+// `flame` = nel riquadro brucia una fiamma animata.
+export const LEVEL_COLORS = [
+  { min: 20, color: '#b5180f', dark: '#4a0804', text: '#f4f4f4', flame: true }, // rosso infuocato
+  { min: 15, color: '#ffc83d', dark: '#b7791f', text: '#1a1c2c' }, // oro
+  { min: 10, color: '#2e7bff', dark: '#1a46a8', text: '#f4f4f4' }, // blu elettrico
+  { min: 1, color: '#b45cff', dark: '#4a1f4c', text: '#f4f4f4' }, // viola
+];
+export const levelColors = (level) => LEVEL_COLORS.find((c) => level >= c.min) ?? LEVEL_COLORS.at(-1);
+
 // Modalità prova: tutti gli oggetti del catalogo risultano già posseduti, così si possono
 // provare nel guardaroba senza comprarli. Questi possessi "di prova" non finiscono nel salvataggio:
 // rimettendo false si torna a quello che il giocatore ha comprato davvero.

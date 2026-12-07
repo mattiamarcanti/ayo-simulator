@@ -35,8 +35,8 @@ export const MINIGAMES = [
     // prima si scelgono squadre e campo, poi si gioca
     scenes: [VolleySetupScene, AyoVolleyScene],
     sceneKey: 'VolleySetup',
-    // 5 punti per ogni punto fatto, 50 in più se vinci la partita
-    scoreToPoints: (score, stats) => (stats?.pointsWon ?? 0) * 5 + (stats?.won ? 50 : 0),
+    // 500 monete se vinci la partita, 100 se perdi
+    scoreToPoints: (score, stats) => (stats?.won ? 500 : 100),
     resultRows: (stats) => [
       ['RISULTATO', `${stats.pointsWon ?? 0} - ${stats.pointsLost ?? 0}`],
       ['PARTITA', stats.won ? 'VINTA!' : 'PERSA'],

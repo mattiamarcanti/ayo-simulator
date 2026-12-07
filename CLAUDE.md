@@ -186,7 +186,7 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 
 1. **Boot / Preload**: carica asset e dati, mostra una barra di caricamento, sblocca l'audio al primo tocco.
 2. **Home** (schermata iniziale):
-   - In alto: il **livello di Ayo** (riquadro viola con "LV" e il numero), accanto il titolo "Ayo Simulator" e sotto la barra dei punti aura del livello (es. "70/200"); a destra il saldo punti. La barra lascia sempre posto per numeri fino a "99999/99999" (`NUMBERS_CHARS` in `LevelMeter.js`). Toccando il livello compare quanto manca al livello dopo ("Mancano 130 aura al livello 4"). Vedi "Livello e punti aura".
+   - In alto: il **livello di Ayo** (riquadro colorato con "LV" e il numero), accanto il titolo "Ayo Simulator" e sotto la barra dei punti aura del livello (es. "70/200"); a destra il saldo punti. La barra lascia sempre posto per numeri fino a "99999/99999" (`NUMBERS_CHARS` in `LevelMeter.js`). Toccando il livello compare quanto manca al livello dopo ("Mancano 130 aura al livello 4"). Vedi "Livello e punti aura".
    - Al centro: **Ayo in grande**, la parte dominante dello schermo, con scaling intero (circa 4× su iPhone).
    - Ayo è "vivo": leggero movimento di respiro o rimbalzo via tween. Toccandolo fa un saltello e mostra un fumetto con una frase presa a caso da `data/quotes.json` (le frasi verranno scritte dall'autore, mettere 3-4 segnaposto).
    - Subito sotto Ayo: l'**indicatore di felicità** e il pulsante **Handshake** (vedi sotto).
@@ -227,7 +227,8 @@ Navigazione tutta touch, pulsanti di almeno 44×44 pt, nessuna interazione che r
 - Ayo ha un **livello**, che sale coi **punti aura** fatti nei minigiochi. Nel salvataggio c'è solo il totale (`aura`); livello e avanzamento li calcola `levelInfo(aura)` in `src/save.js` (`{ level, into, need, missing }`). Si parte dal livello 1 e non c'è un livello massimo.
 - Punti aura per salire: ogni livello chiede una volta e mezza il precedente. Dal livello n al n + 1 servono `AURA.first × AURA.factor^(n - 1)`, arrotondati (in `src/config.js`: 100, 150, 225, 338, 506...). Con circa 400 aura al giorno: livello 5 in ~2 giorni, 10 in ~19 giorni, 12 in ~1 mese e mezzo, 15 in ~5 mesi.
 - Punti aura di una partita: il punteggio **già moltiplicato per la felicità** diviso `AURA.scoreDivisor` (100), quindi più Ayo è felice più aura fa. Un minigioco può avere il suo calcolo con `scoreToAura(score, stats)` nel registro (`auraFor` in `registry.js`). Li assegna `ResultsScene`. Una vittoria a Ayo Volley 11-6 con felicità 0 vale circa 29 aura.
-- Indicatore: `LevelMeter` in `src/ui/LevelMeter.js` (barra viola, `COLORS.purple`), col badge nell'intestazione della Home, in una riga senza badge nei Risultati.
+- Colore del livello (riquadro, barra, "LIVELLO N!" e riga AURA dei Risultati): viola fino al 9, **blu elettrico** dal 10, **oro** dal 15, **rosso infuocato** dal 20 (`LEVEL_COLORS` e `levelColors` in `src/config.js`).
+- Indicatore: `LevelMeter` in `src/ui/LevelMeter.js`, col badge nell'intestazione della Home, in una riga senza badge nei Risultati.
 - **Cosa si sblocca salendo di livello: ancora da decidere** (personaggi, oggetti...). Per ora il livello si vede e basta.
 
 ---
@@ -337,6 +338,7 @@ Facoltativi: i colori della discesa a corsie in `THEMES` di `LaneRun.js` e il fo
 - **Esultanze e disperazioni:** chi fa punto corre verso i compagni (`celebrate`) e esulta; chi lo subisce si dispera. Le varianti sono tante e si scelgono a caso (`VARIANTS` in `Player3D.js`), e ogni secondo circa ognuno cambia gesto. Esultanze: saltelli coi pugni in alto, pugno "sì!", bicipiti, aeroplano, braccia a V, dito al cielo, urlo coi pugni, salto a ginocchia alte, balletto, applausi sopra la testa. Disperazioni: mani sulla testa, sui fianchi, sulle ginocchia, testa bassa che dondola, mano sulla faccia, accovacciato con le mani in faccia, braccia aperte ("ma come?"), in ginocchio, pestone a terra.
 - Il computer "preme" gli indicatori come una persona: quasi sempre giallo, a volte verde o rosso (`cpuResult`).
 - **Stili:** ogni giocatore ha uno stile (`style`, 0-2, diverso dai compagni) che sceglie la sua variante delle animazioni (`VARIANTS` in `Player3D.js`): i gesti dell'attesa preferiti e la posizione da pronti a ricevere (dondola, saltella sulle punte, più alto); in più ognuno ha il suo ritmo (`tempo`) e le animazioni che si ripetono partono da punti diversi.
+- **Monete:** 500 se vinci la partita, 100 se perdi (`scoreToPoints` nel registro).
 - Si vince a 11 punti con 2 di vantaggio, al massimo 15 (`WIN_POINTS`, `MAX_POINTS` in `AyoVolleyScene.js`).
 - **Corpo e animazioni sono uguali per tutti e sono disegnati nel codice** (`art.js`; in 3D le stesse pose diventano cilindri e sfere in `Player3D.js`):
   - il corpo ha proporzioni umane: il giocatore è alto circa 3 teste, le gambe sono circa una volta e mezza il busto, le braccia un po' più lunghe del busto. Gli arti si assottigliano (coscia più grossa del polpaccio) e sono ombreggiati con la luce dall'alto a sinistra;

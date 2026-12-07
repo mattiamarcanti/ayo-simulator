@@ -2,7 +2,7 @@
 // Riceve { minigameId, score, stats } dalla scena del minigioco. Il punteggio si moltiplica qui per la
 // felicità di Ayo (getScoreMultiplier); i soldi guadagnati invece non cambiano. I punti aura (livello di Ayo)
 // si calcolano dal punteggio moltiplicato (auraFor nel registro).
-import { AYO, COLORS, TEXT_SIZE } from '../config.js';
+import { AYO, COLORS, TEXT_SIZE, levelColors } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { auraFor, getMinigame } from '../minigames/registry.js';
@@ -147,11 +147,11 @@ export class ResultsScene extends Phaser.Scene {
     }
     this.ayo = ayo;
 
-    // salito di livello: "LIVELLO 4!" in viola (la prima volta compare quando la barra dell'aura ci arriva)
+    // salito di livello: "LIVELLO 4!" col colore del livello nuovo (la prima volta compare quando la barra dell'aura ci arriva)
     if (result.levelUp) {
       const y = L.headerBottom + RECORD_Y + (result.newRecord ? LEVEL_UP_GAP : 0);
       const level = levelInfo(result.auraBefore + result.aura).level;
-      this.levelUpLabel = pixelText(this, cx, y, `LIVELLO ${level}!`, { color: COLORS.purple }).setOrigin(0.5);
+      this.levelUpLabel = pixelText(this, cx, y, `LIVELLO ${level}!`, { color: levelColors(level).color }).setOrigin(0.5);
       this.tweens.add({ targets: this.levelUpLabel, alpha: 0.35, duration: 380, yoyo: true, repeat: -1 });
       if (firstTime) this.levelUpLabel.setVisible(false);
     }
@@ -201,11 +201,13 @@ export class ResultsScene extends Phaser.Scene {
   // Riga dei punti aura: "AURA", livello con la barra (la prima volta si riempie e, se serve, passa al
   // livello dopo) e "+25".
   drawAura(left, right, y, result, firstTime) {
-    const label = pixelText(this, left, y, 'AURA', { size: TEXT_SIZE.small, color: COLORS.purple }).setOrigin(0, 0.5);
-    const gained = pixelText(this, right, y + 1, `+${result.aura}`, { color: COLORS.purple }).setOrigin(1, 0.5);
+    // col colore del livello a cui si arriva
+    const after = result.auraBefore + result.aura;
+    const color = levelColors(levelInfo(after).level).color;
+    const label = pixelText(this, left, y, 'AURA', { size: TEXT_SIZE.small, color }).setOrigin(0, 0.5);
+    const gained = pixelText(this, right, y + 1, `+${result.aura}`, { color }).setOrigin(1, 0.5);
     const x = left + label.width + 10;
     const width = right - gained.width - 10 - x;
-    const after = result.auraBefore + result.aura;
     const meter = new LevelMeter(this, x, y, width, firstTime ? result.auraBefore : after, { badge: false });
     if (!firstTime || result.aura <= 0) return;
 
