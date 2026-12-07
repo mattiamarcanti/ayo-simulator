@@ -1,5 +1,5 @@
 // Salvataggio in localStorage. Il catalogo deve essere già caricato prima di loadSave().
-import { HAPPINESS_LEVELS, HAPPINESS_SCORE_STEP, SLOTS, TEST_MODE } from './config.js';
+import { AURA, HAPPINESS_LEVELS, HAPPINESS_SCORE_STEP, SLOTS, TEST_MODE } from './config.js';
 import {
   canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, takeOffItem, wearItem, wornIds,
 } from './catalog.js';
@@ -9,7 +9,7 @@ import {
 import { pickRandom } from './utils.js';
 
 const STORAGE_KEY = 'ayo-simulator-save';
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 // MIGRATIONS[n] trasforma un salvataggio dalla versione n alla n + 1.
 // Quando si aggiunge un campo: SAVE_VERSION + 1 e una voce qui, es.
@@ -33,6 +33,8 @@ const MIGRATIONS = {
   },
   // v5: felicità di Ayo, i giorni in cui si è fatto l'handshake
   4: (data) => ({ ...data, handshakes: [] }),
+  // v6: punti aura (livello di Ayo)
+  5: (data) => ({ ...data, aura: 0 }),
 };
 
 // Ayo Volley: 3 giocatori per squadra (id del personaggio o AYO_ID). I posti vuoti di defaultVolley
@@ -51,6 +53,7 @@ function initialState() {
   return {
     version: SAVE_VERSION,
     points: 0,
+    aura: 0,
     owned: Object.values(equipped).flat().filter(Boolean),
     equipped,
     records: {},
@@ -85,6 +88,7 @@ function sanitize(data) {
   const clean = {
     version: SAVE_VERSION,
     points: Number.isFinite(data.points) ? Math.max(0, Math.floor(data.points)) : 0,
+    aura: Number.isFinite(data.aura) ? Math.max(0, Math.floor(data.aura)) : 0,
     owned: [...owned],
     equipped: {},
     records: data.records && typeof data.records === 'object' ? data.records : {},
@@ -236,6 +240,37 @@ export function addPoints(amount) {
   state.points = Math.max(0, state.points + Math.floor(amount));
   writeSave();
   return state.points;
+}
+
+// ------------------------------------------------------------------ livello e punti aura
+// Nel salvataggio c'è solo il totale dei punti aura fatti (`aura`): il livello si ricava da lì.
+// Per passare dal livello n al n + 1 servono AURA.first × AURA.factor^(n - 1) punti aura, arrotondati
+// (con factor 1.5, ogni livello chiede una volta e mezza il precedente).
+
+export const getAura = () => state.aura;
+
+// Punti aura per passare dal livello `level` al successivo.
+export const auraToLevelUp = (level) => Math.round(AURA.first * AURA.factor ** (level - 1));
+
+// Livello e avanzamento per un totale di punti aura:
+// { level, into (punti aura fatti in questo livello), need (quanti ne servono in tutto), missing }
+export function levelInfo(aura = getAura()) {
+  let level = 1;
+  let rest = Math.max(0, Math.floor(aura));
+  while (rest >= auraToLevelUp(level)) {
+    rest -= auraToLevelUp(level);
+    level += 1;
+  }
+  const need = auraToLevelUp(level);
+  return { level, into: rest, need, missing: need - rest };
+}
+
+export const getLevel = () => levelInfo().level;
+
+export function addAura(amount) {
+  state.aura = Math.max(0, state.aura + Math.floor(amount));
+  writeSave();
+  return state.aura;
 }
 
 // Restituisce { ok: true } oppure { ok: false, reason } con reason tra

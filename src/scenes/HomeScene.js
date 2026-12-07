@@ -5,9 +5,10 @@ import { getItem } from '../catalog.js';
 import { statLabel } from '../characters.js';
 import { MINIGAMES } from '../minigames/registry.js';
 import {
-  HAPPINESS_DAYS, expireHandshakes, getEquipped, getHappiness, getHappinessLevel, getPoints, getRecord, canHandshake, todayKey,
+  HAPPINESS_DAYS, expireHandshakes, getAura, getEquipped, getHappiness, getHappinessLevel, getPoints, getRecord, canHandshake, todayKey,
 } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
+import { BADGE_W, LevelMeter } from '../ui/LevelMeter.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { SpeechBubble } from '../ui/SpeechBubble.js';
 import { iconKey } from '../ui/icons.js';
@@ -154,9 +155,21 @@ export class HomeScene extends Phaser.Scene {
     const midY = L.safe.top + HEADER_H / 2;
     const pill = new PointsPill(this, L.right, midY, getPoints());
 
-    const room = L.right - L.left - pill.width - 12;
+    // a sinistra il livello di Ayo: badge col numero e, accanto, il titolo e sotto la barra dei punti aura
+    const width = L.right - L.left - pill.width - 12;
+    const meter = new LevelMeter(this, L.left, midY, width, getAura(), { barDy: 10 });
+    const titleX = L.left + BADGE_W + 8;
+    const room = L.left + width - titleX;
     const size = room >= GAME_TITLE.length * TEXT_SIZE.normal ? TEXT_SIZE.normal : TEXT_SIZE.small;
-    pixelText(this, L.left, midY, GAME_TITLE, { size }).setOrigin(0, 0.5);
+    pixelText(this, titleX, midY - 9, GAME_TITLE, { size }).setOrigin(0, 0.5);
+
+    // toccando il livello: quanto manca al livello dopo
+    this.add.zone(L.left, L.safe.top, width, HEADER_H).setOrigin(0).setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => {
+        const { level, missing } = meter.info;
+        meter.pop();
+        showToast(this, `Mancano ${missing} aura al livello ${level + 1}`, L.W / 2, L.headerBottom + 24);
+      });
   }
 
   // Indicatore di felicità (barra a 10 tacche) e, di fianco, il pulsante dell'handshake di oggi.

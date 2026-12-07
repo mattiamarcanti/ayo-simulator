@@ -153,8 +153,9 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "points": 0,
+  "aura": 0,
   "owned": ["shirt_white", "pants_cargo_black", "shoes_black"],
   "equipped": {
     "shirt": "shirt_white",
@@ -173,7 +174,7 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 }
 ```
 
-`characters` sono i personaggi sbloccati. `volley` sono le squadre e il campo dell'ultima partita di Ayo Volley, riproposti la volta dopo: id dei personaggi (`null` solo nei posti ancora da riempire: li prendono i personaggi sbloccati, vedi `cleanVolley`), `mode` = `indoor` o `beach`. `handshakes` sono gli handshake con Ayo degli ultimi 10 giorni: il giorno (data locale `AAAA-MM-GG`) e la statistica che ha preso il +1 (`gruppo.chiave`, `null` se erano tutte a 100). Vedi Felicità.
+`aura` è il totale dei punti aura fatti (il livello si ricava da lì, vedi "Livello e punti aura"). `characters` sono i personaggi sbloccati. `volley` sono le squadre e il campo dell'ultima partita di Ayo Volley, riproposti la volta dopo: id dei personaggi (`null` solo nei posti ancora da riempire: li prendono i personaggi sbloccati, vedi `cleanVolley`), `mode` = `indoor` o `beach`. `handshakes` sono gli handshake con Ayo degli ultimi 10 giorni: il giorno (data locale `AAAA-MM-GG`) e la statistica che ha preso il +1 (`gruppo.chiave`, `null` se erano tutte a 100). Vedi Felicità.
 
 - Lettura e scrittura sempre dentro `try/catch`. Se il salvataggio manca o è illeggibile, si riparte dallo stato iniziale.
 - Campo `version` e funzione di migrazione, per poter aggiungere campi in futuro senza rompere i salvataggi esistenti.
@@ -185,7 +186,7 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 
 1. **Boot / Preload**: carica asset e dati, mostra una barra di caricamento, sblocca l'audio al primo tocco.
 2. **Home** (schermata iniziale):
-   - In alto: titolo "Ayo Simulator" e saldo punti.
+   - In alto: il **livello di Ayo** (riquadro viola con "LV" e il numero), accanto il titolo "Ayo Simulator" e sotto la barra dei punti aura del livello (es. "70/200"); a destra il saldo punti. La barra lascia sempre posto per numeri fino a "99999/99999" (`NUMBERS_CHARS` in `LevelMeter.js`). Toccando il livello compare quanto manca al livello dopo ("Mancano 130 aura al livello 4"). Vedi "Livello e punti aura".
    - Al centro: **Ayo in grande**, la parte dominante dello schermo, con scaling intero (circa 4× su iPhone).
    - Ayo è "vivo": leggero movimento di respiro o rimbalzo via tween. Toccandolo fa un saltello e mostra un fumetto con una frase presa a caso da `data/quotes.json` (le frasi verranno scritte dall'autore, mettere 3-4 segnaposto).
    - Subito sotto Ayo: l'**indicatore di felicità** e il pulsante **Handshake** (vedi sotto).
@@ -196,7 +197,7 @@ Stato salvato in `localStorage` alla chiave `ayo-simulator-save`:
 5. **Personaggi**: il catalogo dei personaggi, come un negozio, con le statistiche e il prezzo per sbloccarli (vedi sotto).
 6. **Impostazioni**: suono on/off, esporta/importa salvataggio, azzera progressi (con doppia conferma), crediti.
 7. **Handshake** (`HandshakeScene.js`): si apre dal pulsante Handshake della Home. Si vedono solo due braccia disegnate dall'autore (illustrazioni, non pixel art), sullo sfondo blu scuro del gioco: quella di Ayo dall'angolo in basso a sinistra e la mia da quello in basso a destra. A ogni visita capita a caso uno dei tipi di handshake (vedi "Felicità e handshake"). Fatto l'handshake compare in basso il riquadro "+1 <statistica>" con la barra che passa dal valore di prima al nuovo (l'aumento in viola, il pezzo nuovo lampeggia, il valore diventa es. "78 (+3)") e "Felicità +1", poi si torna alla Home con `{ shook: true }`, che accende la tacca nuova e fa saltare Ayo.
-8. **Risultati**: schermata comune a fine minigioco, con punteggio, punti guadagnati, eventuale nuovo record e pulsanti "Rigioca" e "Home".
+8. **Risultati**: schermata comune a fine minigioco, con punteggio, punti guadagnati, punti aura guadagnati (riga "AURA" con la barra del livello che si riempie), eventuale nuovo record, eventuale "LIVELLO N!" e pulsanti "Rigioca" e "Home".
 
 Navigazione tutta touch, pulsanti di almeno 44×44 pt, nessuna interazione che richieda tastiera o mouse.
 
@@ -221,6 +222,16 @@ Navigazione tutta touch, pulsanti di almeno 44×44 pt, nessuna interazione che r
 
 ---
 
+## Livello e punti aura
+
+- Ayo ha un **livello**, che sale coi **punti aura** fatti nei minigiochi. Nel salvataggio c'è solo il totale (`aura`); livello e avanzamento li calcola `levelInfo(aura)` in `src/save.js` (`{ level, into, need, missing }`). Si parte dal livello 1 e non c'è un livello massimo.
+- Punti aura per salire: ogni livello chiede una volta e mezza il precedente. Dal livello n al n + 1 servono `AURA.first × AURA.factor^(n - 1)`, arrotondati (in `src/config.js`: 100, 150, 225, 338, 506...). Con circa 400 aura al giorno: livello 5 in ~2 giorni, 10 in ~19 giorni, 12 in ~1 mese e mezzo, 15 in ~5 mesi.
+- Punti aura di una partita: il punteggio **già moltiplicato per la felicità** diviso `AURA.scoreDivisor` (100), quindi più Ayo è felice più aura fa. Un minigioco può avere il suo calcolo con `scoreToAura(score, stats)` nel registro (`auraFor` in `registry.js`). Li assegna `ResultsScene`. Una vittoria a Ayo Volley 11-6 con felicità 0 vale circa 29 aura.
+- Indicatore: `LevelMeter` in `src/ui/LevelMeter.js` (barra viola, `COLORS.purple`), col badge nell'intestazione della Home, in una riga senza badge nei Risultati.
+- **Cosa si sblocca salendo di livello: ancora da decidere** (personaggi, oggetti...). Per ora il livello si vede e basta.
+
+---
+
 ## Minigiochi
 
 I minigiochi non sono ancora definiti: l'autore li progetterà dopo. Per ora servono **due minigiochi segnaposto** semplici e funzionanti (es. "tocca i bersagli in 20 secondi"), solo per verificare tutto il flusso punti → negozio.
@@ -235,17 +246,18 @@ export const MINIGAMES = [
     icon: "assets/ui/minigame_1.png",
     sceneKey: "Placeholder1Scene",
     scoreToPoints: (score) => Math.floor(score / 10),
+    // facoltativo: scoreToAura: (score) => Math.floor(score / 100),
     resultRows: (stats) => [["MONETE", "12"], ["ARRIVATO A", "-"]]
   }
 ];
 ```
 
-`resultRows` sono le due righe del resoconto nei Risultati, sotto punteggio e record.
+`resultRows` (facoltativo) sono fino a due righe del resoconto nei Risultati, sotto punteggio e record; senza, il pannello è più basso (Super Ayo World non le ha).
 
 Contratto comune:
 - La scena riceve in ingresso lo stato di Ayo, per poterlo mostrare vestito.
 - A fine partita passa a **Risultati** con `{ minigameId, score }`.
-- Risultati moltiplica il punteggio per la felicità di Ayo, converte il punteggio di base in punti (soldi), aggiorna salvataggio e record.
+- Risultati moltiplica il punteggio per la felicità di Ayo, converte il punteggio di base in punti (soldi) e quello moltiplicato in punti aura, aggiorna salvataggio e record.
 - Aggiungere un minigioco = creare la scena + aggiungere una voce al registro, senza toccare Home o Risultati.
 
 **Super Ayo World** (`src/minigames/superAyoWorld/`):

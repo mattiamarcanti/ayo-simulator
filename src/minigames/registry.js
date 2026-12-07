@@ -5,7 +5,11 @@
 // - scene / sceneKey: la scena Phaser del minigioco (o scenes, se sono più di una: sceneKey è quella
 //   da cui si parte); a fine partita va a 'Results' con { minigameId, score, stats }
 // - scoreToPoints(score, stats): quanti punti (soldi per il negozio) vale la partita
-// - resultRows(stats): le due righe del resoconto sotto punteggio e record, come [etichetta, valore]
+// - scoreToAura(score, stats) (facoltativo): quanti punti aura (livello di Ayo) vale la partita; score è
+//   il punteggio già moltiplicato per la felicità. Se manca: score / AURA.scoreDivisor (vedi auraFor)
+// - resultRows(stats) (facoltativo): fino a due righe del resoconto sotto punteggio e record, come
+//   [etichetta, valore]; senza, il pannello dei Risultati è più basso
+import { AURA } from '../config.js';
 import { createVolleyTextures } from './ayoVolley/art.js';
 import { AyoVolleyScene, MINIGAME_ID as AYO_VOLLEY } from './ayoVolley/AyoVolleyScene.js';
 import { VolleySetupScene } from './ayoVolley/VolleySetupScene.js';
@@ -22,10 +26,6 @@ export const MINIGAMES = [
     sceneKey: 'SuperAyoWorld',
     // ogni moneta raccolta è un punto da spendere nel negozio
     scoreToPoints: (score, stats) => Math.max(0, Math.floor(stats?.coins ?? score / 100)),
-    resultRows: (stats) => [
-      ['MONETE', String(stats.coins ?? 0)],
-      ['ARRIVATO A', stats.location ? `${stats.location}${stats.lap > 1 ? ` (giro ${stats.lap})` : ''}` : '-'],
-    ],
   },
   {
     id: AYO_VOLLEY,
@@ -45,3 +45,7 @@ export const MINIGAMES = [
 ];
 
 export const getMinigame = (id) => MINIGAMES.find((game) => game.id === id) ?? null;
+
+// Punti aura di una partita (score = punteggio già moltiplicato per la felicità).
+export const auraFor = (game, score, stats = {}) =>
+  Math.max(0, Math.floor((game.scoreToAura ? game.scoreToAura(score, stats) : score / AURA.scoreDivisor) || 0));

@@ -47,6 +47,17 @@ export const HAPPINESS_LEVELS = [
 // aggiunge questa parte al punteggio. Con 0.1: felicità 0 = ×1, 5 = ×1.5, 10 = ×2.
 export const HAPPINESS_SCORE_STEP = 0.1;
 
+// Livello di Ayo: si sale coi punti aura, che si fanno nei minigiochi.
+// - scoreDivisor: punti aura di una partita = punteggio (già moltiplicato per la felicità) / scoreDivisor,
+//   se il minigioco non ha il suo scoreToAura nel registro
+// - first: punti aura per passare dal livello 1 al 2; ogni livello dopo ne chiede `factor` volte tanti
+//   (con 1.5, sempre una volta e mezza il livello prima: 1→2: 100, 2→3: 150, 3→4: 225, 4→5: 338...)
+export const AURA = {
+  scoreDivisor: 100,
+  first: 100,
+  factor: 1.5,
+};
+
 // Modalità prova: tutti gli oggetti del catalogo risultano già posseduti, così si possono
 // provare nel guardaroba senza comprarli. Questi possessi "di prova" non finiscono nel salvataggio:
 // rimettendo false si torna a quello che il giocatore ha comprato davvero.

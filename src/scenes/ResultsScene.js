@@ -1,14 +1,17 @@
 // Schermata comune di fine minigioco: punteggio, record, punti guadagnati, "Rigioca" e "Home".
 // Riceve { minigameId, score, stats } dalla scena del minigioco. Il punteggio si moltiplica qui per la
-// felicità di Ayo (getScoreMultiplier); i soldi guadagnati invece non cambiano.
+// felicità di Ayo (getScoreMultiplier); i soldi guadagnati invece non cambiano. I punti aura (livello di Ayo)
+// si calcolano dal punteggio moltiplicato (auraFor nel registro).
 import { AYO, COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import { AyoSprite } from '../components/AyoSprite.js';
-import { getMinigame } from '../minigames/registry.js';
+import { auraFor, getMinigame } from '../minigames/registry.js';
 import {
-  addPoints, formatMultiplier, getEquipped, getHappinessLevel, getPoints, getRecord, getScoreMultiplier, multiplyScore, submitRecord,
+  addAura, addPoints, formatMultiplier, getAura, getEquipped, getHappinessLevel, getPoints, getRecord, getScoreMultiplier, levelInfo,
+  multiplyScore, submitRecord,
 } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
+import { LevelMeter } from '../ui/LevelMeter.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { iconKey } from '../ui/icons.js';
 import { getSafeArea } from '../ui/safeArea.js';
@@ -23,6 +26,7 @@ const ROW_H = 32;
 const PANEL_PAD = 14;
 const TITLE_Y = 20; // nome del gioco, sotto l'intestazione
 const RECORD_Y = 46; // scritta "NUOVO RECORD!"
+const LEVEL_UP_GAP = 22; // "LIVELLO 4!" sotto "NUOVO RECORD!" (o al suo posto)
 const STAGE_GAP = 64; // da qui in giù c'è Ayo
 
 export class ResultsScene extends Phaser.Scene {
@@ -45,6 +49,8 @@ export class ResultsScene extends Phaser.Scene {
     const firstTime = !result.applied;
     this.applyResult(result, game);
 
+    // righe del resoconto del minigioco (0, 1 o 2), sotto punteggio e record
+    this.extraRows = (game.resultRows?.(result.stats ?? {}) ?? []).slice(0, 2);
     const L = this.computeLayout();
     this.cameras.main.setBackgroundColor(COLORS.ink);
     this.drawHeader(L, result, firstTime);
@@ -68,6 +74,10 @@ export class ResultsScene extends Phaser.Scene {
     result.newRecord = submitRecord(game.id, result.score);
     result.pointsBefore = getPoints();
     if (result.earned > 0) addPoints(result.earned);
+    result.aura = auraFor(game, result.score, result.stats ?? {});
+    result.auraBefore = getAura();
+    if (result.aura > 0) addAura(result.aura);
+    result.levelUp = levelInfo(getAura()).level > levelInfo(result.auraBefore).level;
     result.applied = true;
   }
 
@@ -79,7 +89,8 @@ export class ResultsScene extends Phaser.Scene {
     const right = W - safe.right - MARGIN;
     const headerBottom = safe.top + HEADER_H;
     const buttonsY = H - safe.bottom - 16 - BUTTON_H / 2;
-    const panelH = PANEL_PAD * 2 + ROW_H * 5 + 12;
+    // punteggio, record, righe del minigioco, guadagnati, aura
+    const panelH = PANEL_PAD * 2 + ROW_H * (4 + this.extraRows.length) + 12;
     const panelBottom = buttonsY - BUTTON_H / 2 - 16;
     const panelTop = panelBottom - panelH;
     const stageTop = headerBottom + STAGE_GAP;
@@ -134,6 +145,16 @@ export class ResultsScene extends Phaser.Scene {
         });
       }
     }
+    this.ayo = ayo;
+
+    // salito di livello: "LIVELLO 4!" in viola (la prima volta compare quando la barra dell'aura ci arriva)
+    if (result.levelUp) {
+      const y = L.headerBottom + RECORD_Y + (result.newRecord ? LEVEL_UP_GAP : 0);
+      const level = levelInfo(result.auraBefore + result.aura).level;
+      this.levelUpLabel = pixelText(this, cx, y, `LIVELLO ${level}!`, { color: COLORS.purple }).setOrigin(0.5);
+      this.tweens.add({ targets: this.levelUpLabel, alpha: 0.35, duration: 380, yoyo: true, repeat: -1 });
+      if (firstTime) this.levelUpLabel.setVisible(false);
+    }
   }
 
   drawPanel(L, result, game, firstTime) {
@@ -143,9 +164,8 @@ export class ResultsScene extends Phaser.Scene {
     g.fillStyle(hex(COLORS.slate));
     g.fillRoundedRect(x0, L.panelTop, w, L.panelH, 8);
 
-    const stats = result.stats ?? {};
     const record = getRecord(game.id);
-    const extra = (game.resultRows?.(stats) ?? []).slice(0, 2).map(([label, value]) => [label, String(value), COLORS.white]);
+    const extra = this.extraRows.map(([label, value]) => [label, String(value), COLORS.white]);
     const rows = [
       ['PUNTEGGIO', String(result.score), COLORS.white],
       ['RECORD', String(record), result.newRecord ? COLORS.gold : COLORS.white],
@@ -173,6 +193,40 @@ export class ResultsScene extends Phaser.Scene {
     pixelText(this, left, y, 'GUADAGNATI', { size: TEXT_SIZE.small, color: COLORS.gold }).setOrigin(0, 0.5);
     const coin = this.add.image(right, y, iconKey('coin')).setScale(2).setOrigin(1, 0.5);
     pixelText(this, right - coin.displayWidth - 8, y + 1, `+${result.earned}`, { color: COLORS.gold }).setOrigin(1, 0.5);
+
+    y += ROW_H;
+    this.drawAura(left, right, y, result, firstTime);
+  }
+
+  // Riga dei punti aura: "AURA", livello con la barra (la prima volta si riempie e, se serve, passa al
+  // livello dopo) e "+25".
+  drawAura(left, right, y, result, firstTime) {
+    const label = pixelText(this, left, y, 'AURA', { size: TEXT_SIZE.small, color: COLORS.purple }).setOrigin(0, 0.5);
+    const gained = pixelText(this, right, y + 1, `+${result.aura}`, { color: COLORS.purple }).setOrigin(1, 0.5);
+    const x = left + label.width + 10;
+    const width = right - gained.width - 10 - x;
+    const after = result.auraBefore + result.aura;
+    const meter = new LevelMeter(this, x, y, width, firstTime ? result.auraBefore : after, { badge: false });
+    if (!firstTime || result.aura <= 0) return;
+
+    let level = meter.info.level;
+    this.tweens.addCounter({
+      from: result.auraBefore,
+      to: after,
+      delay: 900,
+      duration: Phaser.Math.Clamp(result.aura * 12, 500, 1500),
+      ease: 'Sine.easeOut',
+      onUpdate: (tween) => {
+        const info = meter.setAura(Math.round(tween.getValue()));
+        if (info.level === level) return;
+        level = info.level;
+        meter.pop();
+        this.levelUpLabel?.setVisible(true);
+        this.ayo.hop(8);
+        playSfx('powerup');
+      },
+      onComplete: () => meter.setAura(after),
+    });
   }
 
   // "Felicità ×1.6" sotto PUNTEGGIO. La prima volta il punteggio parte da quello di base e sale a quello
