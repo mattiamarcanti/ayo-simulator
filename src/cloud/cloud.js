@@ -283,6 +283,12 @@ async function ensureLinked() {
   if (current !== player.id) {
     if (!player.recoveryCode) return false;
     const result = await api.rpc('recover_player', { p_name: player.name, p_code: player.recoveryCode });
+    if (result?.error === 'wrong_name_or_code') {
+      // l'admin ha scollegato i telefoni (codice nuovo) o cancellato il giocatore: alla prossima
+      // apertura il gioco richiede il nome (o il recupero col codice nuovo). I progressi restano qui.
+      storePlayer(null);
+      return false;
+    }
     if (!result?.ok || result.player_id !== player.id) return false;
   }
   const rows = await api.selectRows('players', `select=name&id=eq.${player.id}`);

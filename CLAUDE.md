@@ -200,6 +200,8 @@ Progetto Supabase `ayo-simulator` (regione Europa, piano gratuito). Schema in `s
 - **Offline:** ogni attività finisce in una coda nel telefono (`ayo-simulator-outbox`, al massimo 1500 righe) e parte a gruppi quando c'è rete. Ogni riga ha un id creato nel telefono, così un invio ripetuto non crea doppioni. Il service worker non tocca le richieste a Supabase (altro sito).
 - **Sicurezza:** Row Level Security su tutte le tabelle; ognuno legge e aggiunge solo righe sue, lo storico non si modifica. Il gioco gira nel telefono, quindi chi smanetta può mandare punteggi finti: per un gioco tra amici va bene. Classifica: funzione `leaderboard(minigioco)` (nome e miglior punteggio). Per l'autore: viste `player_overview` e `daily_activity` nel SQL Editor.
 - **In locale** il gioco online è spento (niente nome, niente invii), per non sporcare i dati con la modalità prova. Per provarlo: `http://localhost:8000/?cloud=1` (resta acceso finché non si apre con `?cloud=0`). Attenzione: scrive nel database vero.
+- **Pannello dell'admin** (`admin/index.html`, `admin/admin.js`, `admin/admin.css`): pagina semplice per il telefono dell'autore, con stile suo (non quello del gioco) e **nessun link dal gioco**. Riepilogo (giocatori, online, partite, ultimi 14 giorni, classifiche), storico di tutte le attività con filtri (partite, acquisti, livelli, handshake, accessi, vestiti, tocchi su Ayo, errori, schermate) e per giocatore, elenco dei giocatori con Ayo vestito com'è adesso, e la pagina di ogni giocatore (aspetto con lo sfondo, monete, aura, felicità, codice di recupero, telefoni, minigiochi, personaggi, oggetti, handshake, salvataggio completo). Gestione: rinomina, codice nuovo, sblocca il recupero, scollega i telefoni (codice nuovo compreso), cancella. Si entra con email e password di Supabase Auth; i dati arrivano solo dalle funzioni `admin_*` (`supabase/migrations/003_admin_panel.sql`), che rispondono solo agli utenti in `private.admins`: la pagina può trovarla chiunque, la protezione è nel database. Ayo è disegnato con le stesse regole di `AyoSprite` (copiate in `admin.js`: `BODY`, `LAYERS`, che vanno tenuti allineati a `BODY_PARTS` e `LAYER_ORDER`). I nomi di minigiochi, schermate, handshake e statistiche sono in cima ad `admin.js`: un minigioco o una schermata nuova va aggiunta lì.
+- Se l'admin scollega i telefoni o cancella un giocatore, il telefono se ne accorge al primo invio (il recupero col codice salvato fallisce, `ensureLinked` in `cloud.js`), dimentica il giocatore e alla prossima apertura richiede il nome. I progressi nel telefono restano.
 - Il piano gratuito mette in pausa il progetto dopo 7 giorni senza richieste: si riattiva dalla dashboard di Supabase.
 
 ---
@@ -439,6 +441,7 @@ Aggiungere un personaggio non richiede modifiche al codice:
 │   └── quotes.json
 ├── supabase/schema.sql    (tabelle, permessi e funzioni del database online)
 ├── supabase/migrations/   (modifiche al database già creato, da eseguire in ordine)
+├── admin/                (pannello dell'admin: nessun link dal gioco)
 └── src/
     ├── main.js
     ├── config.js
