@@ -1,7 +1,7 @@
 // Handshake "Batti il 5": una tacca corre avanti e indietro su una barra; toccando lo schermo si ferma.
 // - Verde (stretto, non sempre nello stesso punto): 5 perfetto, le mani si battono e si stringono (la
 //   stretta coi raggi di luce) e si sente il "ciocco".
-// - Giallo (vicino al verde): 5 moscio, le mani si prendono di striscio, nessun ciocco.
+// - Giallo (vicino al verde): 5 moscio, le mani si sfiorano e scivolano via, nessun ciocco e niente stretta.
 // - Rosso: le mani si mancano.
 // L'handshake vale solo col verde: solo allora si salva (felicità +1 e una statistica +1). Col giallo o col
 // rosso, finita l'animazione, l'indicatore riparte (con il verde in un altro punto) e si riprova; uscendo
@@ -18,6 +18,7 @@ export const HIGH_FIVE = { sweepMs: 620, green: 0.032, yellow: 0.14, target: [0.
 
 const BAR_H = 18;
 const HINT = 'Tocca quando la tacca è sul verde!';
+const MISS = { x: -9, y: 14 }; // Rosso: dove va la mia mano (in unità), sotto quella di Ayo
 const RETRY = { yellow: 'Quasi! Vale solo il verde, riprova', red: 'Mancato! Vale solo il verde, riprova' };
 const ZONES = {
   red: { dark: 0x5a1a24, bright: 0xff4a5a },
@@ -133,9 +134,9 @@ export class HighFive {
     }
   }
 
-  // Altezza delle scritte dell'esito ("CIOCC!"), in alto sopra le mani.
+  // Altezza delle scritte dell'esito ("CIOCC!"): nello spazio libero sopra le mani.
   labelY() {
-    return this.arms.at(0, 2).y;
+    return this.arms.labelY;
   }
 
   // Carica: le braccia si allontanano e si abbassano un po' prima di andare una contro l'altra.
@@ -146,22 +147,22 @@ export class HighFive {
     await Promise.all([arms.move('ayo', -2, 2, ms, 'Quad.easeOut'), arms.move('me', 2, 2, ms, 'Quad.easeOut')]);
   }
 
-  // Le braccia vanno una verso l'altra e le mani si stringono: al posto delle braccia il fotogramma della
-  // stretta (le braccia tornano al punto del disegno, dove la stretta combacia).
+  // Le braccia vanno una verso l'altra (fotogramma reach), le mani si toccano (touch) e si stringono
+  // (clasp): le braccia tornano al punto del disegno, dove i fotogrammi combaciano.
   async grab(ms, ease) {
-    const { arms } = this;
+    const { arms, scene } = this;
     arms.setPoses('reach');
-    await Promise.all([arms.move('ayo', 1, 0, ms, ease), arms.move('me', -1, 0, ms, ease)]);
-    Object.assign(arms.off.ayo, { x: 0, y: 0 });
-    Object.assign(arms.off.me, { x: 0, y: 0 });
-    arms.setClasp(true);
+    await Promise.all([arms.move('ayo', 0, 0, ms * 0.6, ease), arms.move('me', 0, 0, ms * 0.6, ease)]);
+    arms.setJoined('touch');
+    await scene.wait(ms * 0.4);
+    arms.setJoined('clasp');
   }
 
   // Le mani si lasciano e tornano a riposo.
   async release(ms, ease = 'Back.easeOut') {
     const { arms } = this;
     arms.showRays(false);
-    arms.setClasp(false);
+    arms.setJoined(null);
     arms.setPoses('open');
     await arms.goHome(ms, ease);
     arms.bobbing = true;
@@ -172,7 +173,7 @@ export class HighFive {
     const { arms, scene } = this;
     const C = arms.point('clasp');
     await this.windUp();
-    await this.grab(110, 'Quad.easeIn');
+    await this.grab(150, 'Quad.easeIn');
     playSfx('clap');
     scene.cameras.main.shake(140, 0.008);
     scene.impactBurst(C.x, C.y, true);
@@ -191,18 +192,24 @@ export class HighFive {
     arms.bobbing = true;
   }
 
-  // Giallo: si prendono di striscio, lento e senza schiocco.
+  // Giallo: le mani si sfiorano (si toccano appena, una sull'altra) e scivolano via, senza ciocco e senza
+  // stringersi.
   async weak() {
     const { arms, scene } = this;
-    const S = arms.S;
     const T = arms.point('touch');
     await this.windUp(220);
     arms.setPoses('reach');
-    await Promise.all([arms.move('ayo', 0, -1, 260), arms.move('me', -1, 4, 280)]);
+    await Promise.all([arms.move('ayo', 0, 0, 260), arms.move('me', 0, 0, 260)]);
+    arms.setJoined('touch');
     playSfx('pat');
-    scene.impactBurst(T.x, T.y + 2 * S, false);
+    scene.impactBurst(T.x, T.y, false, 0.75);
     scene.outcomeLabel('No, non va bene!', '#ffd23f', T.x, this.labelY());
-    await scene.wait(260);
+    await arms.move('ayo', 0, 1.5, 260); // la stretta non arriva: le mani scivolano giù
+    await scene.wait(120);
+    arms.setJoined(null);
+    arms.setPoses('reach');
+    Object.assign(arms.off.me, arms.off.ayo);
+    await scene.wait(120);
     arms.setPoses('open');
     await arms.goHome(520, 'Sine.easeInOut');
     arms.bobbing = true;
@@ -215,7 +222,7 @@ export class HighFive {
     await this.windUp();
     playSfx('whoosh');
     arms.setPoses('reach');
-    await Promise.all([arms.move('ayo', 0, -2, 160, 'Quad.easeIn'), arms.move('me', -12, 10, 170, 'Quad.easeIn')]);
+    await Promise.all([arms.move('ayo', 0, -2, 160, 'Quad.easeIn'), arms.move('me', MISS.x, MISS.y, 170, 'Quad.easeIn')]);
     scene.outcomeLabel('MANCATO!', '#ff5a6a', T.x, this.labelY());
     // un attimo di imbarazzo, poi tornano a posto
     await scene.wait(240);

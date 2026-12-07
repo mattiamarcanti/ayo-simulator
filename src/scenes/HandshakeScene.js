@@ -1,6 +1,6 @@
 // Handshake con Ayo: uno al giorno, alza la felicità di 1 e dà +1 a una statistica (vedi doHandshake in save.js).
-// Si vedono solo due braccia, come nell'immagine di riferimento (stretta a braccio di ferro su sfondo
-// azzurro): quella di Ayo dall'angolo in basso a sinistra e la mia da destra (HandshakeArms). A ogni visita
+// Si vedono solo due braccia (i disegni dell'autore in assets/handshake/, sullo sfondo blu scuro del
+// gioco): quella di Ayo dall'angolo in basso a sinistra e la mia da destra (HandshakeArms). A ogni visita
 // capita a caso uno dei tipi di handshake di HANDSHAKE_TYPES (src/handshakes/types.js).
 // Il tipo chiama commitHandshake() quando il giocatore ha fatto la sua mossa (l'handshake si salva subito)
 // e completeHandshake() a fine animazione: compare la statistica che è salita (la barra passa dal valore
@@ -9,6 +9,7 @@ import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import { AYO_ID, STAT_GROUPS, ayoGroupBonus, statLabel, statValues } from '../characters.js';
 import { HandshakeArms } from '../handshakes/HandshakeArms.js';
+import { loadArmImages } from '../handshakes/arms.js';
 import { HANDSHAKE_TYPES, getHandshakeType } from '../handshakes/types.js';
 import { canHandshake, doHandshake } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
@@ -42,6 +43,11 @@ export class HandshakeScene extends Phaser.Scene {
   // { type } tiene lo stesso handshake quando la scena si ricostruisce (rotazione); altrimenti uno a caso
   init(data) {
     this.typeId = getHandshakeType(data?.type)?.id ?? pickRandom(HANDSHAKE_TYPES).id;
+  }
+
+  // i disegni delle braccia si caricano la prima volta che si apre la pagina
+  preload() {
+    loadArmImages(this);
   }
 
   create() {
