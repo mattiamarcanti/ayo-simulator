@@ -213,7 +213,7 @@ Progetto Supabase `ayo-simulator` (regione Europa, piano gratuito). Schema in `s
 
 1. **Boot / Preload**: carica asset e dati, mostra una barra di caricamento, sblocca l'audio al primo tocco.
 2. **Home** (schermata iniziale):
-   - In alto: il **livello di Ayo** (riquadro colorato con "LV" e il numero), accanto il titolo "Ayo Simulator" e sotto la barra dei punti aura del livello (es. "70/200"); a destra il saldo delle monete. La barra lascia sempre posto per numeri fino a "99999/99999" (`NUMBERS_CHARS` in `LevelMeter.js`). Il livello è un pulsante: toccandolo tutto il riquadro fa un saltello e compare "Ti mancano 130 punti AURA per raggiungere il livello 4" (su due righe se non ci sta). "LV" e il numero sono al centro esatto del riquadro (36×30, posizioni misurate sui pixel in `LevelMeter.js`). Vedi "Livello e punti aura".
+   - In alto: il **livello di Ayo** (riquadro colorato con "LV" e il numero), accanto il titolo "Ayo Simulator" e sotto la barra dei punti aura del livello (es. "70/200"); a destra il saldo delle monete. La barra lascia sempre posto per numeri fino a "99999/99999" (`NUMBERS_CHARS` in `LevelMeter.js`). Titolo e barra non cambiano mai con le monete: il saldo ha uno spazio fisso di 5 cifre (`HEADER_COIN_DIGITS` in `HomeScene.js`, `maxWidth` di `PointsPill`) e oltre 99999 è il numero delle monete a passare al font piccolo. Il titolo è grande o piccolo solo secondo la larghezza dello schermo (piccolo su un iPhone largo 390). Il livello è un pulsante: toccandolo tutto il riquadro fa un saltello e compare "Ti mancano 130 punti AURA per raggiungere il livello 4" (su due righe se non ci sta). "LV" e il numero sono al centro esatto del riquadro (36×30, posizioni misurate sui pixel in `LevelMeter.js`). Vedi "Livello e punti aura".
    - Al centro: **Ayo in grande**, la parte dominante dello schermo, con scaling intero (circa 4× su iPhone).
    - Ayo è "vivo": leggero movimento di respiro o rimbalzo via tween. Toccandolo fa un saltello e mostra un fumetto con una frase presa a caso da `data/quotes.json` (le frasi verranno scritte dall'autore, mettere 3-4 segnaposto).
    - Subito sotto Ayo: l'**indicatore di felicità** e il pulsante **Handshake** (vedi sotto).
@@ -222,7 +222,7 @@ Progetto Supabase `ayo-simulator` (regione Europa, piano gratuito). Schema in `s
 3. **Negozio**: oggetti non posseduti, filtrabili per slot, con prezzo. Toccando un oggetto si vede l'anteprima su Ayo; si compra solo con monete sufficienti, con conferma.
 4. **Guardaroba**: oggetti posseduti divisi per slot, anteprima immediata su Ayo, il cambio si salva subito.
 5. **Personaggi**: il catalogo dei personaggi, come un negozio, con le statistiche e il prezzo per sbloccarli (vedi sotto).
-6. **Impostazioni** (`SettingsScene.js`): account online (nome, recupero dei progressi col codice dato dall'admin, stato del salvataggio online) e suono on/off. Ancora da fare: esporta/importa salvataggio, azzera progressi (con doppia conferma), crediti. Le parti in cui si scrive sono pannelli HTML sopra il gioco (`src/ui/htmlPanel.js`, passaggi in `src/ui/accountForms.js`), perché Phaser non ha caselle di testo.
+6. **Impostazioni** (`SettingsScene.js`): account online (nome, recupero dei progressi col codice dato dall'admin, stato del salvataggio online), suono on/off e in fondo **Informazioni sul gioco**: versione, data dell'ultimo aggiornamento e commit (i primi 7 caratteri dello SHA), scritti dalla GitHub Action che pubblica il gioco in `data/version.json` (`{ version, date, sha }`, letto da `src/gameInfo.js`; vedi "Sviluppo e pubblicazione"). Il file arriva e si salva col resto del gioco, quindi si vede anche offline e corrisponde sempre alla versione che il telefono sta usando. In locale il file non c'è: "sviluppo" e "—". Ancora da fare: esporta/importa salvataggio, azzera progressi (con doppia conferma), crediti. Le parti in cui si scrive sono pannelli HTML sopra il gioco (`src/ui/htmlPanel.js`, passaggi in `src/ui/accountForms.js`), perché Phaser non ha caselle di testo.
 7. **Handshake** (`HandshakeScene.js`): si apre dal pulsante Handshake della Home. Si vedono solo due braccia disegnate dall'autore (illustrazioni, non pixel art), sullo sfondo blu scuro del gioco: quella di Ayo dall'angolo in basso a sinistra e la mia da quello in basso a destra. A ogni visita capita a caso uno dei tipi di handshake (vedi "Felicità e handshake"). Fatto l'handshake compare in basso il riquadro "+1 <statistica>" con la barra che passa dal valore di prima al nuovo (l'aumento in viola, il pezzo nuovo lampeggia, il valore diventa es. "78 (+3)") e "Felicità +1", poi si torna alla Home con `{ shook: true }`, che accende la tacca nuova e fa saltare Ayo.
 8. **Risultati**: schermata comune a fine minigioco, con punteggio, punti guadagnati, punti aura guadagnati (riga "AURA" con la barra del livello che si riempie), eventuale nuovo record, eventuale "LIVELLO N!" e pulsanti "Rigioca" e "Home".
 
@@ -426,6 +426,7 @@ Aggiungere un personaggio non richiede modifiche al codice:
 ├── index.html
 ├── manifest.json
 ├── sw.js
+├── .github/workflows/pages.yml (pubblicazione su GitHub Pages)
 ├── .nojekyll
 ├── CLAUDE.md
 ├── VROID.md               (come fare i personaggi 3D con VRoid Studio)
@@ -466,7 +467,7 @@ Aggiungere un personaggio non richiede modifiche al codice:
 ## Sviluppo e pubblicazione
 
 - In locale: servire la cartella con un server statico (`npx serve .` o `python -m http.server`). Il service worker funziona su `localhost` ma non su un indirizzo IP di rete in HTTP, quindi l'installazione vera su iPhone si prova dopo il deploy.
-- Deploy: repository GitHub → Settings → Pages → deploy dal branch `main`, cartella root. Il file `.nojekyll` evita che GitHub elabori i file.
+- Deploy: GitHub Action `.github/workflows/pages.yml` (repository → Settings → Pages → Source: **GitHub Actions**). A ogni push su `main` scrive `data/version.json` (versione = l'ultimo tag, es. una release "v1.0", altrimenti "v" + il numero di commit; data della pubblicazione; SHA del commit) e pubblica tutta la cartella con le azioni ufficiali di Pages. Si può ripubblicare a mano dalla scheda Actions ("Run workflow"). `data/version.json` non va messo nel repository: lo crea l'Action. Il file `.nojekyll` resta, ma con l'Action GitHub non elabora comunque i file.
 - Installazione su iPhone: aprire il link in **Safari** → Condividi → "Aggiungi alla schermata Home".
 - Gli aggiornamenti arrivano da soli: basta il push. Su iPhone l'app aggiunta alla Home resta in memoria quando si passa ad altro, quindi la versione nuova si vede dopo averla chiusa dal multitasking e riaperta.
 

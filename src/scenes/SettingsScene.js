@@ -3,6 +3,7 @@
 // cambia qualcosa la scena si ricostruisce.
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { flush, getPlayer, isCloudEnabled, syncStatus } from '../cloud/cloud.js';
+import { fetchGameInfo, formatInfoDate } from '../gameInfo.js';
 import { isSoundOn, setSound } from '../save.js';
 import { nameStep, recoverStep, renameStep } from '../ui/accountForms.js';
 import { PixelButton } from '../ui/Button.js';
@@ -20,6 +21,8 @@ const LABEL_GAP = 18; // titolo della sezione sopra il riquadro
 const SECTION_GAP = 24;
 const SIDE_BUTTON_W = 104;
 const BUTTON_H = 48;
+const INFO_ROW_H = 20; // righe di "Informazioni sul gioco"
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 export class SettingsScene extends Phaser.Scene {
   constructor() {
@@ -42,7 +45,8 @@ export class SettingsScene extends Phaser.Scene {
 
     let y = headerBottom + 20;
     y = this.drawAccount(y);
-    this.drawGame(y + SECTION_GAP);
+    y = this.drawGame(y + SECTION_GAP);
+    this.drawInfo(y + SECTION_GAP);
 
     this.panel = null;
     this.events.once('shutdown', () => this.panel?.close());
@@ -159,5 +163,29 @@ export class SettingsScene extends Phaser.Scene {
         this.scene.restart();
       }, { valueColor: on ? COLORS.grassLight : COLORS.mist });
     });
+  }
+
+  // Versione, data dell'ultimo aggiornamento e commit pubblicato: li scrive la GitHub Action che pubblica il
+  // gioco (data/version.json, letto da gameInfo.js). In locale il file non c'è: "sviluppo".
+  drawInfo(y) {
+    const values = {};
+    const bottom = this.section('INFORMAZIONI SUL GIOCO', y, (top) => {
+      let cy = top;
+      for (const [key, label] of [['version', 'VERSIONE'], ['date', 'AGGIORNAMENTO'], ['sha', 'COMMIT']]) {
+        pixelText(this, this.left + PAD, cy, label, { size: TEXT_SIZE.small, color: COLORS.mist });
+        values[key] = pixelText(this, this.right - PAD, cy, '…', { size: TEXT_SIZE.small }).setOrigin(1, 0);
+        cy += INFO_ROW_H;
+      }
+      return cy - (INFO_ROW_H - TEXT_SIZE.small);
+    });
+
+    const show = (info) => {
+      if (!this.sys.isActive() || !values.sha.active) return;
+      values.version.setText(info?.version ?? (LOCAL ? 'sviluppo' : '—'));
+      values.date.setText(info ? formatInfoDate(info.date) : '—');
+      values.sha.setText(info?.sha ? info.sha.slice(0, 7) : '—');
+    };
+    fetchGameInfo().then(show);
+    return bottom;
   }
 }

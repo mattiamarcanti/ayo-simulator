@@ -22,6 +22,7 @@ import { enterScene, goTo, restartOnResize } from './nav.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
+const HEADER_COIN_DIGITS = 5; // monete a grandezza normale fino a 99999, oltre col font piccolo
 const BAR_H = 72;
 const BUTTON_H = 56;
 const CARD_H = 56;
@@ -158,10 +159,13 @@ export class HomeScene extends Phaser.Scene {
     g.fillRect(0, L.headerBottom, L.W, 2);
 
     const midY = L.safe.top + HEADER_H / 2;
-    const pill = new PointsPill(this, L.right, midY, getPoints());
+    // le monete hanno uno spazio fisso (HEADER_COIN_DIGITS cifre): titolo e barra del livello restano
+    // sempre uguali, e con più cifre è il numero delle monete a rimpicciolirsi
+    const pillW = PointsPill.widthFor(HEADER_COIN_DIGITS);
+    new PointsPill(this, L.right, midY, getPoints(), { maxWidth: pillW });
 
     // a sinistra il livello di Ayo: badge col numero e, accanto, il titolo e sotto la barra dei punti aura
-    const width = L.right - L.left - pill.width - 12;
+    const width = L.right - L.left - pillW - 12;
     const meter = new LevelMeter(this, L.left, midY, width, getAura(), { barDy: 10 });
     const titleX = L.left + BADGE_W + 8;
     const room = L.left + width - titleX;

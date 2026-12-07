@@ -1,0 +1,51 @@
+# Pubblica il gioco su GitHub Pages a ogni push su main.
+# Prima di pubblicare scrive data/version.json con versione, data e commit della pubblicazione, che il
+# gioco mostra in Impostazioni → Informazioni sul gioco (src/gameInfo.js).
+# Richiede, una volta sola: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+name: Pubblica su GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # per ripubblicare a mano dalla scheda Actions
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# una pubblicazione alla volta; quella in corso non si interrompe
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tutta la storia e i tag: servono per la versione
+
+      # versione = l'ultimo tag (es. una release "v1.0"), altrimenti "v" + il numero di commit (es. v39)
+      - name: Scrive data/version.json
+        run: |
+          VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "v$(git rev-list --count HEAD)")
+          jq -n \
+            --arg version "$VERSION" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg sha "$GITHUB_SHA" \
+            '{version: $version, date: $date, sha: $sha}' > data/version.json
+          cat data/version.json
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
