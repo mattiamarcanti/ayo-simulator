@@ -1,7 +1,7 @@
 // Impostazioni: account online (nome, recupero dei progressi con il codice chiesto all'admin, stato del
-// salvataggio online) e suono. Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
+// salvataggio online), guida (sito esterno, GUIDE_URL) e suono. Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
 // cambia qualcosa la scena si ricostruisce.
-import { COLORS, TEXT_SIZE } from '../config.js';
+import { COLORS, GUIDE_URL, TEXT_SIZE } from '../config.js';
 import { flush, getPlayer, isCloudEnabled, syncStatus } from '../cloud/cloud.js';
 import { fetchGameInfo, formatInfoDate } from '../gameInfo.js';
 import { isSoundOn, setSound } from '../save.js';
@@ -11,6 +11,7 @@ import { openPanel } from '../ui/htmlPanel.js';
 import { iconKey } from '../ui/icons.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { pixelText } from '../ui/text.js';
+import { showToast } from '../ui/toast.js';
 import { even, hex } from '../utils.js';
 import { enterScene, goTo, restartOnResize } from './nav.js';
 
@@ -67,12 +68,12 @@ export class SettingsScene extends Phaser.Scene {
     return bottom;
   }
 
-  // Etichetta piccola, testo e un pulsante a destra; restituisce dove finisce la riga.
+  // Etichetta piccola (facoltativa), testo e un pulsante a destra; restituisce dove finisce la riga.
   row(y, label, value, buttonLabel, onClick, { valueSize = TEXT_SIZE.normal, valueColor = COLORS.white } = {}) {
     const x = this.left + PAD;
     const xr = this.right - PAD;
-    pixelText(this, x, y, label, { size: TEXT_SIZE.small, color: COLORS.mist });
-    const lineY = y + 14;
+    if (label) pixelText(this, x, y, label, { size: TEXT_SIZE.small, color: COLORS.mist });
+    const lineY = label ? y + 14 : y;
     const room = xr - SIDE_BUTTON_W - 8 - x;
     const size = valueSize === TEXT_SIZE.normal && value.length * TEXT_SIZE.normal > room ? TEXT_SIZE.small : valueSize;
     const text = pixelText(this, x, 0, value, { size, color: valueColor, wrapWidth: room });
@@ -157,12 +158,24 @@ export class SettingsScene extends Phaser.Scene {
 
   drawGame(y) {
     return this.section('GIOCO', y, (top) => {
+      const guideBottom = this.row(top, null, 'Guida e info', 'Vai al sito', () => this.openGuide());
+      this.guideBottom = guideBottom;
       const on = isSoundOn();
-      return this.row(top, 'SUONO', on ? 'Acceso' : 'Spento', on ? 'Spegni' : 'Accendi', () => {
+      return this.row(guideBottom + 14, 'SUONO', on ? 'Acceso' : 'Spento', on ? 'Spegni' : 'Accendi', () => {
         setSound(!isSoundOn());
         this.scene.restart();
       }, { valueColor: on ? COLORS.grassLight : COLORS.mist });
     });
+  }
+
+  // Apre la guida in una pagina esterna (dall'app sulla Home di iPhone si apre in Safari).
+  openGuide() {
+    if (!GUIDE_URL) {
+      // sotto la riga, sul riquadro chiaro (il fondo del messaggio è scuro come lo sfondo della scena)
+      showToast(this, 'Guida in arrivo!', (this.left + this.right) / 2, this.guideBottom + 6, { maxWidth: this.right - this.left });
+      return;
+    }
+    window.open(GUIDE_URL, '_blank', 'noopener');
   }
 
   // Versione, data dell'ultimo aggiornamento e commit pubblicato: li scrive la GitHub Action che pubblica il

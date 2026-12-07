@@ -10,6 +10,7 @@ import {
 import { AyoSprite } from '../components/AyoSprite.js';
 import { buyCharacter, canPlayCharacter, getEquipped, getPoints } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
+import { openCoinShop } from '../ui/coinShop.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { ScrollArea } from '../ui/ScrollArea.js';
 import { confirmDialog } from '../ui/dialog.js';
@@ -278,7 +279,9 @@ export class CharactersScene extends Phaser.Scene {
     g.fillStyle(hex(COLORS.slate)).fillRect(0, L.headerBottom, L.W, 2);
     const midY = L.safe.top + HEADER_H / 2;
     new PixelButton(this, L.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Home') }).setDepth(11);
-    pixelText(this, L.left + 56, midY, 'Personaggi').setOrigin(0, 0.5).setDepth(11);
-    this.pill = new PointsPill(this, L.right, midY, getPoints()).setDepth(11);
+    const heading = pixelText(this, L.left + 56, midY, 'Personaggi').setOrigin(0, 0.5).setDepth(11);
+    // con tante monete su uno schermo stretto il numero passa al font piccolo, per non coprire il titolo
+    const maxWidth = L.right - (heading.x + heading.width + 8);
+    this.pill = new PointsPill(this, L.right, midY, getPoints(), { maxWidth, onTap: openCoinShop }).setDepth(11);
   }
 }

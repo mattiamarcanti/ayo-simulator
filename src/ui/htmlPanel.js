@@ -6,6 +6,16 @@ import { COLORS, FONT } from '../config.js';
 
 const STYLE_ID = 'ayo-panel-style';
 
+// Phaser ascolta i tocchi anche su tutta la finestra (non solo sulla tela del gioco): senza fermarli qui,
+// un tocco su un pulsante del pannello arriverebbe anche a quello che c'è sotto (es. "Chiudi" sopra la
+// card di Ayo Volley la faceva partire). Si fermano sul pannello: i pulsanti del pannello funzionano uguale.
+const BLOCKED_EVENTS = [
+  'touchstart', 'touchmove', 'touchend', 'touchcancel',
+  'mousedown', 'mousemove', 'mouseup',
+  'pointerdown', 'pointermove', 'pointerup', 'pointercancel',
+  'wheel',
+];
+
 const CSS = `
 .ayo-panel-layer {
   position: fixed; inset: 0; z-index: 20;
@@ -34,14 +44,17 @@ const CSS = `
 .ayo-panel input:focus { border-color: ${COLORS.gold}; }
 .ayo-panel .error { margin: 0 0 12px; color: ${COLORS.orange}; }
 .ayo-panel .error:empty { display: none; }
-.ayo-panel button {
+.ayo-panel button, .ayo-panel a.btn {
   display: block; width: 100%; min-height: 48px; margin: 0 0 12px; padding: 8px;
   font-family: ${FONT}; font-size: 8px; line-height: 2;
   color: ${COLORS.ink}; background: ${COLORS.grass};
   border: 2px solid ${COLORS.ink}; border-radius: 6px; box-shadow: 0 4px 0 ${COLORS.ink};
   cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  text-decoration: none;
 }
-.ayo-panel button:active { transform: translateY(4px); box-shadow: none; }
+.ayo-panel button:active, .ayo-panel a.btn:active { transform: translateY(4px); box-shadow: none; }
+.ayo-panel button.gold, .ayo-panel a.btn.gold { color: ${COLORS.ink}; background: ${COLORS.gold}; }
+.ayo-panel .highlight { color: ${COLORS.gold}; }
 .ayo-panel button.secondary { color: ${COLORS.white}; background: ${COLORS.slateLight}; }
 .ayo-panel button.danger { color: ${COLORS.white}; background: ${COLORS.red}; }
 .ayo-panel button.link {
@@ -80,6 +93,7 @@ export function openPanel({ dim = false } = {}) {
   const layer = el('div', { className: `ayo-panel-layer${dim ? ' dim' : ''}` });
   const box = el('div', { className: 'ayo-panel' });
   layer.append(box);
+  for (const type of BLOCKED_EVENTS) layer.addEventListener(type, (event) => event.stopPropagation());
   document.body.append(layer);
   return {
     box,
@@ -104,6 +118,14 @@ export function button(label, onClick, variant = '') {
     event.preventDefault();
     if (!node.disabled) onClick?.();
   });
+  return node;
+}
+
+// Pulsante che apre un sito esterno (es. PayPal): un link vero, così anche dall'app sulla Home di
+// iPhone si apre in Safari. onClick facoltativo, chiamato prima di aprire il link.
+export function linkButton(label, href, onClick, variant = '') {
+  const node = el('a', { className: `btn ${variant}`.trim(), text: label, href, target: '_blank', rel: 'noopener noreferrer' });
+  node.addEventListener('click', () => onClick?.());
   return node;
 }
 

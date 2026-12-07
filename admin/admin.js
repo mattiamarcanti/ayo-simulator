@@ -52,7 +52,7 @@ const GRASS = '#38b764';
 const FILTERS = [
   { id: 'all', label: 'Tutto', exclude: ['scene_open'] },
   { id: 'games', label: 'Partite', kinds: ['game', 'minigame_quit'] },
-  { id: 'purchases', label: 'Acquisti', kinds: ['purchase'] },
+  { id: 'purchases', label: 'Acquisti', kinds: ['purchase', 'coin_request'] },
   { id: 'levels', label: 'Livelli', kinds: ['level_up'] },
   { id: 'handshakes', label: 'Handshake', kinds: ['handshake'] },
   { id: 'sessions', label: 'Accessi', kinds: ['session', 'player_created', 'save_recovered', 'save_replaced', 'player_renamed'] },
@@ -489,6 +489,15 @@ function describe(row) {
       return d.kind === 'character'
         ? { ico: '🧑', text: `Ha sbloccato il personaggio ${characterName(d.target_id)}`, meta: [`${fmt(d.price)} monete`, d.coins_after != null ? `restano ${fmt(d.coins_after)}` : null] }
         : { ico: '🛒', text: `Ha comprato ${itemName(d.target_id)}`, meta: [`${fmt(d.price)} monete`, d.coins_after != null ? `restano ${fmt(d.coins_after)}` : null] };
+    case 'coin_request':
+      return {
+        ico: '💶',
+        text: `Vuole comprare ${fmt(d.coins)} monete con PayPal`,
+        meta: [`${String(d.price).replace('.', ',')} ${d.currency === 'EUR' ? '€' : d.currency ?? ''}`, 'controlla PayPal e aggiungi le monete da Modifica'],
+        cls: 'warn',
+      };
+    case 'coin_shop_open':
+      return { ico: '🪙', text: 'Ha aperto Compra monete' };
     case 'level_up':
       return {
         ico: '⭐',

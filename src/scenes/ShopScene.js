@@ -1,6 +1,7 @@
 import { COLORS, SLOTS, SLOT_INFO, TEXT_SIZE } from '../config.js';
 import { getItems, wearItem } from '../catalog.js';
 import { buyItem, equip, getEquipped, getPoints, isOwned } from '../save.js';
+import { openCoinShop } from '../ui/coinShop.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { iconKey } from '../ui/icons.js';
@@ -23,7 +24,9 @@ export class ShopScene extends ItemBrowserScene {
 
   createHeader() {
     super.createHeader();
-    this.pill = new PointsPill(this, this.L.right, this.headerMidY, getPoints());
+    // il saldo non deve coprire il titolo (accanto alla freccia, come in ItemBrowserScene)
+    const maxWidth = this.L.right - (this.L.left + 56 + this.title.length * TEXT_SIZE.normal + 8);
+    this.pill = new PointsPill(this, this.L.right, this.headerMidY, getPoints(), { maxWidth, onTap: openCoinShop });
   }
 
   // In vendita: tutto tranne i capi iniziali e gli oggetti nascosti.

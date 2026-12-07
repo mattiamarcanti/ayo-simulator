@@ -84,6 +84,26 @@ export const TEST_MODE = {
   repeatHandshake: LOCAL,
 };
 
+// Sito esterno con la guida e le informazioni sul gioco (Impostazioni → "Guida e info" → "Vai al sito").
+// null = la pagina non c'è ancora: il pulsante dice "Guida in arrivo!".
+export const GUIDE_URL = null;
+
+// Monete con soldi veri (scheda "Compra monete", toccando il saldo): si paga col PayPal.me di Ayo,
+// il prezzo del pacchetto è già scritto nel link. Le monete non arrivano da sole: l'admin vede il
+// pagamento su PayPal (col nome del giocatore nella nota) e le aggiunge dal pannello.
+// Pacchetti PROVVISORI: li decide l'autore.
+export const COIN_SHOP = {
+  paypal: 'https://www.paypal.com/paypalme/Ayook99',
+  currency: 'EUR',
+  packs: [
+    { coins: 2000, price: 1 },
+    { coins: 12000, price: 5 },
+    { coins: 30000, price: 10 },
+    { coins: 70000, price: 20 },
+    { coins: 1000000, price: 250 },
+  ],
+};
+
 // Ayo: livelli PNG 50×98, tutti allineati.
 export const AYO = {
   width: 50,

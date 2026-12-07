@@ -10,6 +10,7 @@ import {
 } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { BADGE_W, LevelMeter } from '../ui/LevelMeter.js';
+import { openCoinShop } from '../ui/coinShop.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { SpeechBubble } from '../ui/SpeechBubble.js';
 import { announceUnlocks } from '../ui/unlockPopup.js';
@@ -160,9 +161,9 @@ export class HomeScene extends Phaser.Scene {
 
     const midY = L.safe.top + HEADER_H / 2;
     // le monete hanno uno spazio fisso (HEADER_COIN_DIGITS cifre): titolo e barra del livello restano
-    // sempre uguali, e con più cifre è il numero delle monete a rimpicciolirsi
+    // sempre uguali, e con più cifre è il numero delle monete a rimpicciolirsi. Toccandolo: "Compra monete".
     const pillW = PointsPill.widthFor(HEADER_COIN_DIGITS);
-    new PointsPill(this, L.right, midY, getPoints(), { maxWidth: pillW });
+    new PointsPill(this, L.right, midY, getPoints(), { maxWidth: pillW, onTap: openCoinShop });
 
     // a sinistra il livello di Ayo: badge col numero e, accanto, il titolo e sotto la barra dei punti aura
     const width = L.right - L.left - pillW - 12;
