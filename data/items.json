@@ -133,7 +133,8 @@
     "slot": "outfit",
     "parts": {
       "shirt": "assets/ayo/items/maglietta_ divisa pallavolo_ayo_1.png",
-      "pants": "assets/ayo/items/pantaloni_ shorts pallavolo_ayo_1.png"
+      "pants": "assets/ayo/items/pantaloni_ shorts pallavolo_ayo_1.png",
+      "shoes": "assets/ayo/items/scarpe_ scarpe nere_ayo_1.png"
     },
     "price": 20000
   },
@@ -146,7 +147,6 @@
       "pants": "assets/ayo/items/pantaloni_ babbo natale_ayo_1.png",
       "accessory": "assets/ayo/items/accessori_ cappello babbo natale_ayo_1.png"
     },
-    "covers": ["held"],
     "price": 20000,
     "description": "Ho ho ho!"
   },

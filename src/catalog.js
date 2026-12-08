@@ -1,5 +1,5 @@
 // Catalogo degli oggetti, letto da data/items.json durante il Boot.
-import { MULTI_SLOTS, SLOTS } from './config.js';
+import { MULTI_SLOTS, OUTFIT_COVERS, OUTFIT_LOCKS, SLOTS } from './config.js';
 
 const items = [];
 const byId = new Map();
@@ -91,11 +91,13 @@ export const copyEquipped = (equipped) => Object.fromEntries(
   Object.entries(equipped).map(([slot, value]) => [slot, Array.isArray(value) ? [...value] : value]),
 );
 
-// L'outfit indossato, se copre `slot`: gli slot dei suoi `parts` (es. la divisa da pallavolo copre shirt
-// e pants) e quelli in `covers`, che restano vuoti (es. Babbo Natale: niente oggetti in mano).
+// L'outfit indossato, se copre `slot`: sempre accessori, maglia, pantaloni e scarpe (OUTFIT_COVERS),
+// più gli slot dei suoi `parts` e quelli in `covers` (facoltativo, es. ["held"] per niente in mano).
 export function outfitCovering(equipped, slot) {
   const outfit = getItem(equipped?.outfit);
-  const covers = outfit?.parts?.[slot] || (Array.isArray(outfit?.covers) && outfit.covers.includes(slot));
+  if (!outfit) return null;
+  const covers = OUTFIT_COVERS.includes(slot) || outfit.parts?.[slot]
+    || (Array.isArray(outfit.covers) && outfit.covers.includes(slot));
   return covers ? outfit : null;
 }
 
@@ -113,6 +115,11 @@ export function blockedBy(equipped, slot, id) {
   const item = getItem(id);
   if (!item || !isMultiSlot(slot)) return null;
   return wornItems(equipped, slot).find((other) => other.excludes?.includes(item.id)) ?? null;
+}
+
+// L'outfit indossato, se impedisce di scegliere qualcosa in `slot` (accessori e scarpe, OUTFIT_LOCKS).
+export function outfitLocking(equipped, slot) {
+  return OUTFIT_LOCKS.includes(slot) ? outfitCovering(equipped, slot) : null;
 }
 
 // Nuovo stato "indossati" dopo aver messo `id` nello slot (null = svuota lo slot).

@@ -354,9 +354,14 @@ function wornIds(equipped, slot) {
   return typeof value === 'string' ? [value] : [];
 }
 
+// Come OUTFIT_COVERS in src/config.js: con un outfit niente accessori, maglia, pantaloni né scarpe.
+const OUTFIT_COVERS = ['accessory', 'shirt', 'pants', 'shoes'];
+
 function outfitCovering(equipped, slot) {
   const outfit = itemById.get(equipped?.outfit);
-  const covers = outfit?.parts?.[slot] || (Array.isArray(outfit?.covers) && outfit.covers.includes(slot));
+  if (!outfit) return null;
+  const covers = OUTFIT_COVERS.includes(slot) || outfit.parts?.[slot]
+    || (Array.isArray(outfit.covers) && outfit.covers.includes(slot));
   return covers ? outfit : null;
 }
 

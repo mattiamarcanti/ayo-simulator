@@ -1,7 +1,8 @@
 // Salvataggio in localStorage. Il catalogo deve essere già caricato prima di loadSave().
 import { AURA, HAPPINESS_LEVELS, HAPPINESS_SCORE_STEP, SLOTS, TEST_MODE } from './config.js';
 import {
-  blockedBy, canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, outfitCovering, takeOffItem, wearItem, wornIds,
+  blockedBy, canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, outfitCovering, outfitLocking, takeOffItem,
+  wearItem, wornIds,
 } from './catalog.js';
 import {
   AYO_ID, ayoBaseStat, ayoStatIds, getCharacter, getCharacters, isAyoStat, isFreeCharacter, setAyoStatBonus, unlockLevel,
@@ -276,6 +277,8 @@ export const isOwned = (id) => ownsItem(state.owned, id);
 export function equip(slot, id) {
   if (!SLOTS.includes(slot) || !canWear(slot, id, state.owned)) return false;
   if (!outfitCovering(state.equipped, slot) && blockedBy(state.equipped, slot, id)) return false;
+  // con un outfit non si scelgono accessori né scarpe (OUTFIT_LOCKS)
+  if (id !== null && outfitLocking(state.equipped, slot)) return false;
   if (setEquipped(wearItem(state.equipped, slot, id))) notify('equip', { slot, id });
   return true;
 }

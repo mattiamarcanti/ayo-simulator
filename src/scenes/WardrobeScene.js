@@ -1,5 +1,5 @@
 import { COLORS, SLOTS, SLOT_INFO } from '../config.js';
-import { blockedBy, canBeEmpty, getItems, isMultiSlot, isWorn, outfitCovering, wornIds } from '../catalog.js';
+import { blockedBy, canBeEmpty, getItems, isMultiSlot, isWorn, outfitCovering, outfitLocking, wornIds } from '../catalog.js';
 import { equip, getEquipped, isOwned, unequip } from '../save.js';
 import { itemHasArt } from '../textures.js';
 import { iconKey } from '../ui/icons.js';
@@ -60,8 +60,14 @@ export class WardrobeScene extends ItemBrowserScene {
     if (!entry || !byUser) return;
     const { slot, item } = entry;
     const id = item?.id ?? null;
-    // un accessorio indossato si toglie; se però l'outfit copre gli accessori, toccarlo toglie l'outfit
+    // un accessorio indossato si toglie; un capo in uno slot coperto dall'outfit (maglia, pantaloni) lo toglie
     const covered = outfitCovering(getEquipped(), slot);
+    // con un outfit niente accessori né scarpe
+    const outfit = id !== null && outfitLocking(getEquipped(), slot);
+    if (outfit) {
+      this.toast(`Non è possibile indossare ${item.name} con l'outfit ${outfit.name}`);
+      return;
+    }
     // vietato da un accessorio indossato (col casco niente occhiali)
     const blocker = !covered && !isWorn(getEquipped(), slot, id) && blockedBy(getEquipped(), slot, id);
     if (blocker) {
@@ -84,7 +90,9 @@ export class WardrobeScene extends ItemBrowserScene {
   fillDetail(entry) {
     if (!entry) {
       const outfit = outfitCovering(getEquipped(), this.tab);
-      if (outfit) this.detailText(`Outfit ${outfit.name}`, ['Tocca un capo qui sotto', 'per toglierlo']);
+      if (outfit && outfitLocking(getEquipped(), this.tab)) {
+        this.detailText(`Outfit ${outfit.name}`, ["Prima togli l'outfit", 'nella scheda OUTFIT']);
+      } else if (outfit) this.detailText(`Outfit ${outfit.name}`, ['Tocca un capo qui sotto', 'per toglierlo']);
       else this.detailText('Niente qui', ['Compra qualcosa nel negozio!']);
       return;
     }
@@ -94,7 +102,9 @@ export class WardrobeScene extends ItemBrowserScene {
     const description = item?.description ?? (item && !itemHasArt(this, item) ? 'Disegno in arrivo' : null);
 
     let status = { icon: 'check', text: slot === 'background' ? 'Nella Home' : 'Indossato', color: COLORS.grassLight };
-    if (multi && !item) status = 'Tolti tutti';
+    const lockedBy = item && outfitLocking(getEquipped(), slot);
+    if (lockedBy) status = { icon: 'lock', text: `Non va con l'outfit ${lockedBy.name}`, color: COLORS.slateLight };
+    else if (multi && !item) status = 'Tolti tutti';
     else if (multi && !worn && blockedBy(getEquipped(), slot, item.id) && !outfitCovering(getEquipped(), slot)) {
       status = { icon: 'lock', text: `Non va con ${blockedBy(getEquipped(), slot, item.id).name}`, color: COLORS.slateLight };
     } else if (multi && !worn) status = 'Tolto: toccalo per rimetterlo';

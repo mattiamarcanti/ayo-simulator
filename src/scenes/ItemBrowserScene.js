@@ -296,7 +296,8 @@ export class ItemBrowserScene extends Phaser.Scene {
 
   // Testo nel riquadro dei dettagli: una riga principale (16 px, ridotta a 8 se non ci sta)
   // e fino a due righe piccole. `reserve` lascia spazio a destra per un pulsante.
-  detailText(title, lines = [], { reserve = 0, titleColor = COLORS.white } = {}) {
+  // Una riga può andare a capo con `wrap: true`; `compact` stringe le righe per farne stare tre sotto il titolo.
+  detailText(title, lines = [], { reserve = 0, titleColor = COLORS.white, compact = false } = {}) {
     const { L } = this;
     const x = L.left + 12;
     const maxW = L.right - L.left - 24 - reserve;
@@ -304,7 +305,7 @@ export class ItemBrowserScene extends Phaser.Scene {
     if (titleText.width > maxW) titleText.setFontSize(TEXT_SIZE.small);
     this.detail.add(titleText);
 
-    let y = L.detailTop + 36;
+    let y = L.detailTop + (compact ? 28 : 36);
     for (const line of lines.filter(Boolean)) {
       const parts = typeof line === 'string' ? { text: line } : line;
       let lineX = x;
@@ -316,10 +317,12 @@ export class ItemBrowserScene extends Phaser.Scene {
       const text = pixelText(this, lineX, y, parts.text, {
         size: TEXT_SIZE.small,
         color: parts.color ?? COLORS.mist,
+        wrapWidth: parts.wrap ? maxW - (lineX - x) : null,
+        lineSpacing: compact ? 4 : TEXT_SIZE.small / 2,
         add: false,
       });
       this.detail.add(text);
-      y += 14;
+      y += compact ? text.height + 4 : 14;
     }
   }
 
@@ -341,7 +344,8 @@ export class ItemBrowserScene extends Phaser.Scene {
   }
 
   toast(message) {
-    showToast(this, message, this.L.W / 2, this.L.detailTop - 24);
+    // va a capo se non ci sta (es. "Non è possibile indossare Occhiali veloci con l'outfit Pallavolo")
+    showToast(this, message, this.L.W / 2, this.L.detailTop - 24, { maxWidth: this.L.right - this.L.left });
   }
 
   // Spunta verde nell'angolo in alto a destra della card.

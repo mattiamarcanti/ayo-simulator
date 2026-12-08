@@ -11,6 +11,9 @@ import { itemThumbnail } from '../ui/thumbnail.js';
 import { DETAIL_BUTTON_W, ItemBrowserScene } from './ItemBrowserScene.js';
 
 // Prezzo come testo: "--" finché nel catalogo non c'è un numero.
+// Nei dettagli di ogni outfit (con un outfit si tiene solo l'oggetto in mano, vedi OUTFIT_COVERS).
+const OUTFIT_NOTE = 'Con gli outfit non è possibile indossare accessori e vestiti';
+
 const priceLabel = (item) => (Number.isFinite(item.price) ? String(item.price) : '--');
 
 // Negozio: tutti gli oggetti in vendita, nell'ordine di data/items.json.
@@ -91,10 +94,14 @@ export class ShopScene extends ItemBrowserScene {
     }
 
     const { item } = entry;
-    const description = item.description ?? (itemHasArt(this, item) ? null : 'Disegno in arrivo');
-    this.detailText(item.name, [{ icon: 'coin', text: priceLabel(item), color: COLORS.gold }, description], {
-      reserve: DETAIL_BUTTON_W,
-    });
+    const price = { icon: 'coin', text: priceLabel(item), color: COLORS.gold };
+    if (item.slot === 'outfit') {
+      // al posto della descrizione, cosa comporta un outfit (la descrizione si legge nel guardaroba)
+      this.detailText(item.name, [price, { text: OUTFIT_NOTE, wrap: true }], { reserve: DETAIL_BUTTON_W, compact: true });
+    } else {
+      const description = item.description ?? (itemHasArt(this, item) ? null : 'Disegno in arrivo');
+      this.detailText(item.name, [price, description], { reserve: DETAIL_BUTTON_W });
+    }
 
     const owned = isOwned(item.id);
     const hasPrice = Number.isFinite(item.price);

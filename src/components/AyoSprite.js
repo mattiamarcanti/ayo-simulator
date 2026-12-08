@@ -28,9 +28,10 @@ const drawOrder = (items) => [...items].sort((a, b) => Boolean(b.replaces) - Boo
 // - un oggetto con `"replaces": "head"` (passamontagna, casco) toglie la testa e si disegna nel livello
 //   del suo slot, quindi sopra la maglietta (il casco copre il colletto), ma sotto gli altri accessori
 //   (gli occhiali stanno sopra il casco);
-// - un outfit con `parts` disegna le sue immagini negli slot che copre (es. shirt e pants),
-//   al posto dei capi scelti lì, che restano memorizzati e tornano quando si toglie l'outfit;
-//   anche negli accessori (col cappello di Babbo Natale niente occhiali); gli slot in `covers` restano vuoti;
+// - un outfit copre sempre accessori, maglia, pantaloni e scarpe (OUTFIT_COVERS): i capi scelti lì
+//   non si vedono, restano memorizzati e tornano quando si toglie l'outfit; negli slot dei suoi `parts`
+//   si vedono le sue immagini (es. il cappello di Babbo Natale), gli altri restano vuoti.
+//   Resta solo l'oggetto in mano (a meno che sia in `covers`);
 // - le immagini ancora vuote (oggetto non disegnato) vengono ignorate: la testa non sparisce.
 export class AyoSprite extends Phaser.GameObjects.Container {
   // head, arms: (facoltativi) texture 50×98 da usare al posto della testa e delle braccia di Ayo

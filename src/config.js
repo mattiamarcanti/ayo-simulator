@@ -120,6 +120,15 @@ export const SLOTS = ['held', 'accessory', 'shirt', 'pants', 'shoes', 'outfit', 
 // Due oggetti che sostituiscono lo stesso livello del corpo (es. balaklava e casco) si escludono.
 export const MULTI_SLOTS = ['accessory'];
 
+// Slot che un outfit copre sempre: con un outfit non si indossano accessori, maglia, pantaloni
+// né scarpe (restano memorizzati), solo un oggetto in mano. Dove l'outfit ha un'immagine in `parts`
+// si vede quella, altrimenti lo slot resta vuoto.
+export const OUTFIT_COVERS = ['accessory', 'shirt', 'pants', 'shoes'];
+
+// Slot in cui, con un outfit addosso, non si può scegliere niente: compare "Non è possibile indossare
+// Jordan 1 con l'outfit Pallavolo". Negli altri slot coperti (maglia, pantaloni) scegliere un capo toglie l'outfit.
+export const OUTFIT_LOCKS = ['accessory', 'shoes'];
+
 // Nome e icona di ogni slot nelle schede di negozio e guardaroba.
 export const SLOT_INFO = {
   held: { label: 'OGGETTI', icon: 'phone', empty: 'Niente in mano' },
