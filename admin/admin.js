@@ -40,8 +40,8 @@ const AURA = { first: 100, factor: 1.5 };
 
 // Disegno di Ayo: come BODY_PARTS e LAYER_ORDER in src/config.js (che qui non si può importare: usa Phaser).
 const BODY = { head: 'assets/ayo/body/testa_ayo_1.png', arms: 'assets/ayo/body/braccia_ayo_1.png' };
-const LAYERS = ['head', 'shoes', 'pants', 'arms', 'shirt', 'accessory', 'held'];
-const DRAWN_SLOTS = ['shoes', 'pants', 'shirt', 'accessory', 'held'];
+const LAYERS = ['head', 'pants', 'shoes', 'arms', 'shirt', 'accessory', 'held'];
+const DRAWN_SLOTS = ['pants', 'shoes', 'shirt', 'accessory', 'held'];
 const AYO_W = 50;
 const AYO_H = 98;
 const HEAD_CROP = { x: 13, y: 0, w: 26, h: 30 }; // come in src/characters.js
@@ -364,6 +364,7 @@ function outfitCovering(equipped, slot) {
 async function drawAyo(equipped) {
   const shown = new Map(); // livello -> [immagini]
   const show = (name, img) => shown.set(name, [...(shown.get(name) ?? []), img]);
+  const hidden = new Set(); // livelli del corpo tolti da un oggetto (`replaces`: casco, balaklava)
   for (const slot of DRAWN_SLOTS) {
     const outfit = outfitCovering(equipped, slot);
     if (outfit) {
@@ -372,10 +373,14 @@ async function drawAyo(equipped) {
       continue;
     }
     const ids = wornIds(equipped, slot);
-    for (const item of items.filter((it) => it.slot === slot && ids.includes(it.id))) {
+    // prima casco e balaklava (`replaces`), così occhiali e collana restano sopra (come in AyoSprite)
+    const worn = items.filter((it) => it.slot === slot && ids.includes(it.id))
+      .sort((x, y) => Boolean(y.replaces) - Boolean(x.replaces));
+    for (const item of worn) {
       const img = await loadImage(item.image);
       if (!img || isBlank(img)) continue;
-      show(BODY[item.replaces] ? item.replaces : slot, item.tint ? tinted(img, item.tint) : img);
+      if (BODY[item.replaces]) hidden.add(item.replaces);
+      show(slot, item.tint ? tinted(img, item.tint) : img);
     }
   }
   const canvas = h('canvas', { width: AYO_W, height: AYO_H });
@@ -384,7 +389,7 @@ async function drawAyo(equipped) {
   for (const layer of LAYERS) {
     let list = shown.get(layer) ?? [];
     if (layer !== 'accessory') list = list.slice(0, 1);
-    if (!list.length && BODY[layer]) {
+    if (!list.length && BODY[layer] && !hidden.has(layer)) {
       const body = await loadImage(BODY[layer]);
       if (body) list = [body];
     }

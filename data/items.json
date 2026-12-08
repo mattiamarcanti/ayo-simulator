@@ -55,6 +55,7 @@
     "slot": "accessory",
     "image": "assets/ayo/items/testa_ casco moto_ayo_1.png",
     "replaces": "head",
+    "excludes": ["glasses_fast"],
     "price": 5000
   },
   {

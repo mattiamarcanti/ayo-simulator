@@ -139,8 +139,8 @@ export const BODY_PARTS = {
 // Ordine di disegno, dal basso verso l'alto.
 export const LAYER_ORDER = [
   { body: 'head' },
-  { slot: 'shoes' },
   { slot: 'pants' },
+  { slot: 'shoes' }, // sopra i pantaloni
   { body: 'arms' },
   { slot: 'shirt' },
   { slot: 'accessory' },

@@ -99,9 +99,27 @@ export function outfitCovering(equipped, slot) {
   return covers ? outfit : null;
 }
 
+// Due oggetti che non si possono indossare insieme: sostituiscono lo stesso livello del corpo
+// (balaklava e casco) oppure uno dei due ha l'altro in `excludes` (col casco niente occhiali).
+function clash(a, b) {
+  if (!a || !b || a.id === b.id) return false;
+  if (a.replaces && a.replaces === b.replaces) return true;
+  return Boolean(a.excludes?.includes(b.id) || b.excludes?.includes(a.id));
+}
+
+// L'oggetto indossato che vieta di mettere `id` (es. il casco per gli occhiali), oppure null.
+// Uno che sostituisce lo stesso livello del corpo non vieta niente: viene semplicemente tolto.
+export function blockedBy(equipped, slot, id) {
+  const item = getItem(id);
+  if (!item || !isMultiSlot(slot)) return null;
+  return wornItems(equipped, slot).find((other) => other.excludes?.includes(item.id)) ?? null;
+}
+
 // Nuovo stato "indossati" dopo aver messo `id` nello slot (null = svuota lo slot).
-// - Negli slot multipli l'oggetto si aggiunge agli altri, togliendo solo quelli che
-//   sostituiscono lo stesso livello del corpo (balaklava e casco non stanno insieme).
+// - Negli slot multipli l'oggetto si aggiunge agli altri, togliendo quelli con cui non sta
+//   insieme (`clash`: mettendo il casco si tolgono balaklava e occhiali). Che un oggetto sia
+//   vietato (`blockedBy`) lo controlla prima chi lo indossa; l'anteprima del negozio lo mostra
+//   comunque, togliendo ciò che lo vieta.
 // - Scegliere un capo in uno slot coperto dall'outfit toglie l'outfit:
 //   gli altri slot tornano a mostrare i capi scelti prima.
 export function wearItem(equipped, slot, id) {
@@ -109,8 +127,7 @@ export function wearItem(equipped, slot, id) {
   if (isMultiSlot(slot)) {
     const item = getItem(id);
     next[slot] = id === null ? [] : [
-      ...wornIds(equipped, slot).filter((other) => other !== id
-        && !(item?.replaces && getItem(other)?.replaces === item.replaces)),
+      ...wornIds(equipped, slot).filter((other) => other !== id && !clash(item, getItem(other))),
       id,
     ];
   } else {

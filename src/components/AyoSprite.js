@@ -14,6 +14,10 @@ function applyTexture(image, imagePath, tint) {
   return image;
 }
 
+// Nello stesso livello, prima gli oggetti che sostituiscono un pezzo del corpo (casco, balaklava),
+// così gli altri (occhiali, collana) restano sopra di loro.
+const drawOrder = (items) => [...items].sort((a, b) => Boolean(b.replaces) - Boolean(a.replaces));
+
 // Ayo composto dai livelli PNG, nell'ordine di LAYER_ORDER.
 // L'origine del Container è in basso al centro del riquadro 50×98 (sotto i piedi).
 // `scale` deve essere un intero, così i pixel restano nitidi.
@@ -21,7 +25,9 @@ function applyTexture(image, imagePath, tint) {
 // Regole di disegno:
 // - un oggetto si disegna sopra il corpo, nel livello del suo slot;
 // - negli slot multipli (accessori) gli oggetti si impilano nell'ordine del catalogo;
-// - un oggetto con `"replaces": "head"` (passamontagna, casco) prende invece il posto della testa;
+// - un oggetto con `"replaces": "head"` (passamontagna, casco) toglie la testa e si disegna nel livello
+//   del suo slot, quindi sopra la maglietta (il casco copre il colletto), ma sotto gli altri accessori
+//   (gli occhiali stanno sopra il casco);
 // - un outfit con `parts` disegna le sue immagini negli slot che copre (es. shirt e pants),
 //   al posto dei capi scelti lì, che restano memorizzati e tornano quando si toglie l'outfit;
 //   anche negli accessori (col cappello di Babbo Natale niente occhiali); gli slot in `covers` restano vuoti;
@@ -99,6 +105,7 @@ export class AyoSprite extends Phaser.GameObjects.Container {
     const outfit = getItem(this.equipped.outfit);
     const shown = new Map(); // nome del livello -> [{ image, tint }]
     const show = (name, art) => shown.set(name, [...(shown.get(name) ?? []), art]);
+    const hidden = new Set(); // livelli del corpo tolti da un oggetto (`replaces`)
 
     for (const slot of DRAWN_SLOTS) {
       if (outfitCovering(this.equipped, slot)) {
@@ -106,9 +113,10 @@ export class AyoSprite extends Phaser.GameObjects.Container {
         if (outfitPart && hasArt(this.scene, outfitPart)) show(slot, { image: outfitPart, tint: outfit.tint });
         continue;
       }
-      for (const item of wornItems(this.equipped, slot)) {
+      for (const item of drawOrder(wornItems(this.equipped, slot))) {
         if (!item.image || !hasArt(this.scene, item.image)) continue;
-        show(BODY_PARTS[item.replaces] ? item.replaces : slot, item);
+        if (BODY_PARTS[item.replaces]) hidden.add(item.replaces);
+        show(slot, item);
       }
     }
 
@@ -128,7 +136,7 @@ export class AyoSprite extends Phaser.GameObjects.Container {
         }
       } else if (arts.length) {
         applyTexture(object, arts[0].image, arts[0].tint);
-      } else if (layer.body) {
+      } else if (layer.body && !hidden.has(layer.body)) {
         const key = this.bodyKeys[layer.body] ?? bodyTextureKey(layer.body);
         object.setVisible(true).setTexture(key).clearTint();
       } else {

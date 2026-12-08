@@ -79,8 +79,8 @@ Gli id degli oggetti in `data/items.json` restano in inglese (`shirt_white`, `pa
 **Ordine di disegno, dal basso verso l'alto:**
 
 1. `head` (base del corpo)
-2. slot `shoes`
-3. slot `pants`
+2. slot `pants`
+3. slot `shoes` (sopra i pantaloni)
 4. `arms`
 5. slot `shirt`
 6. slot `accessory`
@@ -104,7 +104,7 @@ Slot modificabili, che sono anche le categorie (schede) di Negozio e Guardaroba,
 | `outfit` | OUTFIT | Pallavolo (copre sopra e sotto), Babbo Natale (sopra, sotto, il cappello al posto degli accessori, niente oggetti in mano) |
 | `background` | SFONDO | sfondo della Home: Cielo azzurro, GTA 6, Natale |
 
-Uno solo per slot, tranne `accessory`: gli accessori si possono indossare **più di uno insieme** (nel salvataggio sono una lista di id, `MULTI_SLOTS` in `src/config.js`). Due accessori che sostituiscono lo stesso livello del corpo (Balaklava e Casco moto) si escludono a vicenda. Nel guardaroba un tocco mette o toglie l'accessorio, e la card "nessuno" li toglie tutti. `held`, `accessory` e `outfit` possono essere vuoti. Le schede compaiono sempre, anche se la categoria è vuota.
+Uno solo per slot, tranne `accessory`: gli accessori si possono indossare **più di uno insieme** (nel salvataggio sono una lista di id, `MULTI_SLOTS` in `src/config.js`). Due accessori che sostituiscono lo stesso livello del corpo (Balaklava e Casco moto) si escludono a vicenda: scegliendone uno si toglie l'altro. Col campo `excludes` (lista di id) un oggetto vieta altri accessori: il Casco moto ha `"excludes": ["glasses_fast"]`, quindi mettendo il casco si tolgono gli occhiali, e col casco addosso gli occhiali non si possono mettere (nel guardaroba compare "Non puoi mettere Occhiali veloci con Casco moto" e nei dettagli "Non va con Casco moto"; `blockedBy` in `src/catalog.js`). Nell'anteprima del negozio l'oggetto si vede comunque, senza quello che lo vieta. Nel guardaroba un tocco mette o toglie l'accessorio, e la card "nessuno" li toglie tutti. `held`, `accessory` e `outfit` possono essere vuoti. Le schede compaiono sempre, anche se la categoria è vuota.
 
 **Outfit**: un oggetto con slot `outfit` e il campo `parts` (`{ "shirt": "...png", "pants": "...png" }`) disegna le sue immagini al posto dei capi di quegli slot, che restano memorizzati. Scegliendo un capo in uno slot coperto (es. una maglietta) l'outfit si toglie e tornano i capi di prima. Vale anche per `accessory`: col cappello di Babbo Natale gli accessori indossati non si vedono (restano memorizzati), e scegliendo un accessorio l'outfit si toglie. Il cappello compare anche nella faccia di Ayo. Il campo facoltativo `covers` (es. `["held"]`) elenca altri slot che l'outfit lascia vuoti senza disegnarci niente: con Babbo Natale non si tengono oggetti in mano. I pezzi di un outfit non si vendono né si indossano separatamente.
 
@@ -137,7 +137,7 @@ Catalogo in `data/items.json`. Aggiungere un oggetto non deve richiedere modific
 ]
 ```
 
-Campi opzionali previsti: `tint` (colorazione via `setTint()`, funziona bene sui capi chiari come la maglietta bianca, non sui capi neri), `unlock` (condizione speciale, es. `{ "minigame": "...", "minScore": 500 }`), `hidden` (non visibile nel negozio finché non si sblocca), `replaces` (nome di un livello del corpo, es. `"head"`: l'oggetto viene disegnato al posto di quel livello invece che sopra, come la balaklava che sostituisce la testa). `"price": null` = prezzo non ancora deciso: nel negozio compare "--" e non si può comprare.
+Campi opzionali previsti: `tint` (colorazione via `setTint()`, funziona bene sui capi chiari come la maglietta bianca, non sui capi neri), `unlock` (condizione speciale, es. `{ "minigame": "...", "minScore": 500 }`), `hidden` (non visibile nel negozio finché non si sblocca), `replaces` (nome di un livello del corpo, es. `"head"`: quel livello del corpo non si disegna e l'oggetto resta nel livello del suo slot, come la balaklava e il casco che tolgono la testa e stanno sopra la maglietta, nel livello degli accessori; gli altri accessori, come occhiali e collana, si disegnano sopra di loro). `"price": null` = prezzo non ancora deciso: nel negozio compare "--" e non si può comprare.
 
 **Modalità prova**: in locale (`localhost`, `127.0.0.1`) tutti gli oggetti risultano posseduti (`TEST_MODE.ownAllItems` in `src/config.js`, senza finire nel salvataggio), così si provano nel guardaroba; per lo stesso motivo in locale il negozio è vuoto. Sul sito pubblicato vale da sola `false`: gli oggetti si comprano.
 

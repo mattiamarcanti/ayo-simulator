@@ -1,5 +1,5 @@
 import { COLORS, SLOTS, SLOT_INFO } from '../config.js';
-import { canBeEmpty, getItems, isMultiSlot, isWorn, outfitCovering, wornIds } from '../catalog.js';
+import { blockedBy, canBeEmpty, getItems, isMultiSlot, isWorn, outfitCovering, wornIds } from '../catalog.js';
 import { equip, getEquipped, isOwned, unequip } from '../save.js';
 import { itemHasArt } from '../textures.js';
 import { iconKey } from '../ui/icons.js';
@@ -62,6 +62,12 @@ export class WardrobeScene extends ItemBrowserScene {
     const id = item?.id ?? null;
     // un accessorio indossato si toglie; se però l'outfit copre gli accessori, toccarlo toglie l'outfit
     const covered = outfitCovering(getEquipped(), slot);
+    // vietato da un accessorio indossato (col casco niente occhiali)
+    const blocker = !covered && !isWorn(getEquipped(), slot, id) && blockedBy(getEquipped(), slot, id);
+    if (blocker) {
+      this.toast(`Non puoi mettere ${item.name} con ${blocker.name}`);
+      return;
+    }
     const changed = isMultiSlot(slot) && id !== null && !covered && isWorn(getEquipped(), slot, id)
       ? unequip(slot, id)
       : equip(slot, id);
@@ -89,7 +95,9 @@ export class WardrobeScene extends ItemBrowserScene {
 
     let status = { icon: 'check', text: slot === 'background' ? 'Nella Home' : 'Indossato', color: COLORS.grassLight };
     if (multi && !item) status = 'Tolti tutti';
-    else if (multi && !worn) status = 'Tolto: toccalo per rimetterlo';
+    else if (multi && !worn && blockedBy(getEquipped(), slot, item.id) && !outfitCovering(getEquipped(), slot)) {
+      status = { icon: 'lock', text: `Non va con ${blockedBy(getEquipped(), slot, item.id).name}`, color: COLORS.slateLight };
+    } else if (multi && !worn) status = 'Tolto: toccalo per rimetterlo';
     else if (multi) status.text = 'Indossato: tocca per toglierlo';
 
     this.detailText(item?.name ?? SLOT_INFO[slot].empty, [
