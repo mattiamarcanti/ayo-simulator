@@ -558,6 +558,7 @@ export class AyoVolleyScene extends Phaser.Scene {
       const sideOut = result.winner !== this.serving;
       this.serving = result.winner;
       if (sideOut) this.rotate(result.winner);
+      this.announceMatchPoint();
       await this.resetForServe();
     }
     this.endMatch();
@@ -568,6 +569,25 @@ export class AyoVolleyScene extends Phaser.Scene {
     if (home >= MAX_POINTS || (home >= WIN_POINTS && home - away >= 2)) return 'home';
     if (away >= MAX_POINTS || (away >= WIN_POINTS && away - home >= 2)) return 'away';
     return null;
+  }
+
+  // Squadre a cui basta il prossimo punto per vincere (es. 10-8, 12-11, 14-14 tutte e due).
+  matchPointTeams() {
+    return ['home', 'away'].filter((team) => {
+      const mine = this.score[team] + 1;
+      const theirs = this.score[other(team)];
+      return mine >= MAX_POINTS || (mine >= WIN_POINTS && mine - theirs >= 2);
+    });
+  }
+
+  // "MATCH POINT" prima di ogni battuta in cui una squadra può vincere col prossimo punto.
+  announceMatchPoint() {
+    const teams = this.matchPointTeams();
+    if (!teams.length) return;
+    if (teams.length === 2) this.banner('MATCH POINT', 'Chi fa il prossimo punto vince!', COLORS.white);
+    else if (teams[0] === 'home') this.banner('MATCH POINT', 'Ti basta un punto per vincere!', COLORS.gold);
+    else this.banner('MATCH POINT', 'Agli avversari basta un punto!', '#ff8fa3');
+    playSfx('crowd');
   }
 
   // Uno scambio: restituisce { winner, reason }.

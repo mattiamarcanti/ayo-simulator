@@ -94,6 +94,8 @@ export class CharactersScene extends Phaser.Scene {
 
   buildGrid() {
     const { L } = this;
+    // la griglia si ricostruisce a ogni tocco: si torna allo stesso punto, non in cima
+    const scrollY = this.scroll.scrollY;
     this.scroll.clear();
     const ids = this.ids();
     ids.forEach((id, i) => {
@@ -131,6 +133,7 @@ export class CharactersScene extends Phaser.Scene {
     });
     const rows = Math.ceil(ids.length / L.cols);
     this.scroll.setContentHeight(rows * (CARD_H + GAP) - GAP);
+    this.scroll.setScroll(scrollY);
     this.emptyText.setText(ids.length > 1 ? '' : 'Altri personaggi in arrivo!\nSi sbloccano con le monete.');
   }
 
@@ -188,15 +191,22 @@ export class CharactersScene extends Phaser.Scene {
     const maxW = L.right - x - 10;
     const name = pixelText(this, x, top + 12, characterName(id), { size: TEXT_SIZE.normal, add: false });
     if (name.width > maxW) name.setFontSize(TEXT_SIZE.small);
-    let status = 'Sbloccato';
+    // dalla scritta più lunga alla più corta: la prima che sta nel riquadro (con un prezzo alto,
+    // es. 1000000, "Si sblocca con 1000000 monete" esce dalla card sugli schermi stretti)
+    let status = ['Sbloccato'];
     let statusColor = COLORS.grassLight;
     if (!owned) {
       const level = unlockLevel(c);
-      if (level) status = `Si sblocca al livello ${level}`;
-      else status = Number.isFinite(c?.price) ? `Si sblocca con ${c.price} monete` : 'Presto disponibile';
+      if (level) status = [`Si sblocca al livello ${level}`, `Sblocco al livello ${level}`, `Livello ${level}`];
+      else if (Number.isFinite(c?.price)) status = [`Si sblocca con ${c.price} monete`, `Sblocca con ${c.price} monete`, `${c.price} monete`];
+      else status = ['Presto disponibile'];
       statusColor = COLORS.gold;
     }
-    const statusText = pixelText(this, x, top + 34, status, { size: TEXT_SIZE.small, color: statusColor, add: false });
+    const statusText = pixelText(this, x, top + 34, status[0], { size: TEXT_SIZE.small, color: statusColor, add: false });
+    for (const text of status.slice(1)) {
+      if (statusText.width <= maxW) break;
+      statusText.setText(text);
+    }
     const description = id === AYO_ID ? 'Il protagonista. Vestilo nel Guardaroba!' : c?.description ?? '';
     const desc = pixelText(this, x, top + 50, description, { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: maxW, add: false });
     this.show.add([name, statusText, desc]);
