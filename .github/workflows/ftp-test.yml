@@ -1,0 +1,61 @@
+# Pubblica il gioco sul sito di test (hosting Aruba, via FTP) a ogni push sul branch test.
+# Il sito vero resta quello di GitHub Pages, pubblicato da pages.yml a ogni push su main.
+# Come pages.yml, prima di caricare scrive data/version.json (Impostazioni → Informazioni sul gioco).
+# Segreti del repository: FTP_SERVER, FTP_USER, FTP_PASSWORD.
+name: Pubblica sul sito di test (FTP)
+
+on:
+  push:
+    branches: [test]
+  workflow_dispatch: # per ripubblicare a mano dalla scheda Actions (scegliendo il branch test)
+
+permissions:
+  contents: read
+
+# un caricamento alla volta; quello in corso non si interrompe
+concurrency:
+  group: ftp-test
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tutta la storia e i tag: servono per la versione
+
+      # stessa versione di pages.yml, con il nome del branch (es. "v39-test")
+      - name: Scrive data/version.json
+        run: |
+          VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "v$(git rev-list --count HEAD)")
+          jq -n \
+            --arg version "$VERSION-$GITHUB_REF_NAME" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg sha "$GITHUB_SHA" \
+            '{version: $version, date: $date, sha: $sha}' > data/version.json
+          cat data/version.json
+
+      # carica solo i file cambiati dall'ultima volta (lo stato è in .ftp-deploy-sync-state.json sul server)
+      - name: Carica su Aruba via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.4
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USER }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          local-dir: ./
+          server-dir: /ayo-simulator/ # cartella del sito di test sul server
+          dangerous-clean-slate: false
+          # file che servono solo allo sviluppo (exclude sostituisce l'elenco predefinito: .git e node_modules vanno ripetuti)
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            .github/**
+            .claude/**
+            piskels/**
+            supabase/**
+            .nojekyll
+            *.md
