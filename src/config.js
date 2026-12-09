@@ -167,6 +167,8 @@ export const PHASER_CONFIG = {
   parent: 'game',
   backgroundColor: COLORS.ink,
   pixelArt: true,
+  // trasparente: in Ayo Kart sotto Phaser c'è la tela del 3D (three.js); lo sfondo della pagina è lo stesso blu scuro
+  transparent: true,
   render: {
     pixelArt: true,
     antialias: false,

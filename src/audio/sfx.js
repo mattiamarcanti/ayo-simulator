@@ -118,7 +118,25 @@ const SOUNDS = {
   pat: () => noise(0.1, { volume: 0.12, from: 700, to: 160 }), // 5 moscio: un tocco sordo, niente ciocco
   whoosh: () => noise(0.22, { volume: 0.22, from: 600, to: 3500 }), // mano a vuoto
   bumpFist: () => { tone(240, 0.07, { to: 120, type: 'triangle', volume: 0.35 }); noise(0.05, { volume: 0.2, from: 1800, to: 300 }); },
+  // Ayo Kart
+  kartBeep: () => tone(587, 0.22, { type: 'square', volume: 0.18 }),
+  kartGo: () => { tone(1175, 0.6, { type: 'square', volume: 0.18 }); tone(587, 0.6, { type: 'triangle', volume: 0.2 }); },
+  boost: () => { noise(0.4, { volume: 0.32, from: 500, to: 5000 }); tone(160, 0.35, { to: 520, type: 'sawtooth', volume: 0.12 }); },
+  hop: () => tone(260, 0.07, { to: 420, type: 'triangle', volume: 0.14 }),
+  charge: () => tone(1400, 0.05, { type: 'triangle', volume: 0.1 }),
+  lap: () => notes([784, 1047], 0.09, { volume: 0.18 }),
+  finalLap: () => notes([523, 659, 784, 1047, 784, 1047, 1319], 0.09, { volume: 0.18 }),
+  flash: () => { noise(0.12, { volume: 0.4, from: 9000, to: 3000 }); tone(2400, 0.3, { to: 600, type: 'sine', volume: 0.15 }); },
+  splash: () => { noise(0.6, { volume: 0.45, from: 2400, to: 150 }); tone(300, 0.3, { to: 80, type: 'sine', volume: 0.2 }); },
+  glide: () => tone(330, 0.5, { to: 990, type: 'sine', volume: 0.2 }),
+  trick: () => notes([660, 990], 0.06, { volume: 0.16 }),
 };
+
+// Contesto audio e volume generale, per chi fa suoni continui (es. il motore di Ayo Kart).
+// null se l'audio non è ancora sbloccato o è spento nelle impostazioni.
+export function getAudio() {
+  return ready() ? { ctx, master } : null;
+}
 
 export function playSfx(name) {
   if (!ready()) return;
