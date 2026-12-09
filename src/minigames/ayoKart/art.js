@@ -34,19 +34,53 @@ function drawIcon(scene) {
 // Gli oggetti, nell'ordine di ITEMS (items.js).
 function drawItems(scene) {
   const S = ITEM_FRAME;
-  makeSheet(scene, 'kart:items', S, S, 8, (p, i) => {
+  // un disegno per oggetto, nell'ordine dei `frame` di ITEMS in items.js
+  makeSheet(scene, 'kart:items', S, S, 9, (p, i) => {
     switch (i) {
-      case 0: can(p, 8, 3); break;
-      case 1: can(p, 2, 6, 0.8); can(p, 14, 6, 0.8); can(p, 8, 2, 0.8); break;
+      case 0: turbo(p); break;
+      case 1: flame(p, 0, 7, 0.75); flame(p, 15, 7, 0.75); flame(p, 7, 2, 0.8); break;
       case 2: ball(p, false); break;
       case 3: tartare(p); break;
       case 4: ball(p, true); break;
       case 5: aura(p); break;
-      case 6: phone(p); break;
+      case 6: sprayFace(p); break;
       case 7: coins(p); break;
+      case 8: bomb(p); break;
       default: break;
     }
   }, { outline: OUT });
+}
+
+// fiamma del turbo (12×18 a grandezza 1), con l'angolo in alto a sinistra in x, y
+function flame(p, x, y, s = 1) {
+  const pts = (list) => list.map(([a, b]) => [x + Math.round(a * s), y + Math.round(b * s)]);
+  p.poly(pts([[6, 0], [9, 4], [12, 9], [11, 15], [8, 18], [4, 18], [1, 15], [0, 9], [3, 5], [5, 7]]), '#ff7a1a');
+  p.poly(pts([[6, 6], [9, 10], [9, 15], [7, 17], [5, 17], [3, 15], [3, 11]]), '#ffd23f');
+  p.poly(pts([[6, 11], [7, 14], [6, 16], [5, 14]]), '#ffffff');
+}
+
+// Turbo: una fiamma con le linee della velocità
+function turbo(p) {
+  flame(p, 9, 3);
+  p.rect(1, 9, 5, 2, '#d0f0ff').rect(3, 14, 4, 2, '#d0f0ff').rect(0, 19, 6, 2, '#d0f0ff');
+}
+
+// Lacca per mullet in faccia: la bomboletta e la nuvola colorata della spruzzata
+function sprayFace(p) {
+  can(p, 2, 3);
+  // nuvola di lacca colorata (rosa, azzurra, gialla, verde)
+  const cloud = [[17, 8, 4, '#ff5fa8', '#ff9ccb'], [20, 13, 3, '#3fc8ff', '#a8e8ff'], [16, 15, 3, '#ffd23f', '#fff3a8'], [21, 5, 2, '#4fdf6a', '#a8f0b4']];
+  for (const [x, y, r, c] of cloud) p.circle(x, y, r, c);
+  for (const [x, y, r, , light] of cloud) p.circle(x - 1, y - 1, Math.max(1, r - 2), light);
+  p.px(13, 19, '#ff5fa8').px(22, 18, '#3fc8ff').px(19, 20, '#ffd23f');
+}
+
+// Bomba: palla nera con la miccia accesa
+function bomb(p) {
+  p.circle(11, 14, 8, '#2b2f3d').circle(9, 12, 5, '#3c4256').circle(8, 10, 2, '#7a849c');
+  p.rect(13, 4, 5, 4, '#94b0c2').rect(14, 5, 3, 2, '#c8d4e0');
+  p.px(17, 3, '#c8a060').px(18, 2, '#c8a060').px(19, 2, '#c8a060');
+  p.px(20, 1, '#ffd23f').px(21, 0, '#ffffff').px(22, 2, '#ff7a1a').px(20, 0, '#ff7a1a').px(21, 3, '#ffd23f');
 }
 
 // bomboletta della lacca
@@ -81,14 +115,6 @@ function aura(p) {
   p.poly([[12, 4], [17, 19], [14, 19], [13, 16], [11, 16], [10, 19], [7, 19]], '#ffffff');
   p.rect(11, 12, 2, 2, '#b45cff');
   p.px(3, 3, '#ffd23f').px(20, 4, '#ffd23f').px(21, 19, '#ffd23f');
-}
-
-function phone(p) {
-  p.rect(7, 2, 11, 20, '#2b2f3d').rect(8, 4, 9, 15, '#3fc8ff').rect(9, 5, 4, 3, '#a8e8ff');
-  p.rect(11, 20, 3, 1, '#94b0c2');
-  // flash
-  p.poly([[1, 6], [5, 8], [1, 10]], '#fff6a0').rect(3, 7, 4, 2, '#ffffff');
-  p.px(19, 3, '#fff6a0').px(21, 2, '#ffffff').px(20, 6, '#fff6a0');
 }
 
 function coins(p) {

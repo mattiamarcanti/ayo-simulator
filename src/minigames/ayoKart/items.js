@@ -1,39 +1,47 @@
 // Oggetti di Ayo Kart, presi dai cubi arcobaleno. Sono tutti del mondo di Ayo:
-// - Lacca turbo (la Lacca per Mullet): una spruzzata e si parte a razzo. Tripla lacca: tre spruzzate.
-// - Pallone: un tiro di pallavolo dritto davanti, che rimbalza sui muretti. Chi lo prende fa un testacoda.
+// - Turbo: una spruzzata di lacca e si parte a razzo. Triplo turbo: tre spruzzate.
+// - Pallonata: un tiro di pallavolo dritto davanti, che rimbalza sui muretti. Chi lo prende fa un testacoda.
 // - Tartare: un piatto di tartare di salmone lasciato dietro. Chi ci passa sopra scivola e gira.
-// - Schiacciata: un pallone infuocato che insegue chi ti sta subito davanti e lo ribalta.
-// - Aura: per qualche secondo sei invincibile, più veloce, l'erba non ti rallenta e chi tocchi gira.
-// - Flash (l'Iphone Duo): un selfie col flash che abbaglia tutti quelli davanti a te.
+// - Schiacciata infuocata: un pallone infuocato che insegue chi ti sta subito davanti e lo ribalta.
+// - Aura suprema: per qualche secondo sei invincibile, più veloce, l'erba non ti rallenta e chi tocchi gira.
+// - Lacca per mullet in faccia: una spruzzata a tutti quelli davanti a te, che per qualche secondo
+//   vedono lo schermo coperto di chiazze bianche (il computer sbanda).
 // - Monete: un sacchetto con 3 monete.
+// - Bomba: esplode intorno a te; chi è vicino resta stordito come colpito dalla schiacciata (BOMB).
 // Chi è indietro trova oggetti più forti (ROLL): così la gara resta aperta.
 import { getThree } from '../ayoVolley/three.js';
 import { angleDiff } from './track.js';
 import { volleyballTexture } from './textures.js';
 import { C } from './particles.js';
 
+// Colori della spruzzata della lacca in faccia (come le chiazze sullo schermo, LACCA_COLORS)
+const SPRAY_COLORS = [[1.6, 0.45, 0.9], [1.1, 0.45, 1.7], [0.35, 1.1, 1.7], [0.45, 1.5, 0.55], [1.6, 1.25, 0.3], [1.6, 0.7, 0.3]];
+
 export const ITEMS = {
-  lacca: { name: 'Lacca turbo', frame: 0 },
-  lacca3: { name: 'Tripla lacca', frame: 1, uses: 3 },
-  pallone: { name: 'Pallone', frame: 2 },
+  lacca: { name: 'Turbo', frame: 0 },
+  lacca3: { name: 'Triplo turbo', frame: 1, uses: 3 },
+  pallone: { name: 'Pallonata', frame: 2 },
   tartare: { name: 'Tartare', frame: 3 },
-  schiacciata: { name: 'Schiacciata', frame: 4 },
-  aura: { name: 'Aura', frame: 5 },
-  flash: { name: 'Flash', frame: 6 },
+  schiacciata: { name: 'Schiacciata infuocata', frame: 4 },
+  aura: { name: 'Aura suprema', frame: 5 },
+  flash: { name: 'Lacca per mullet in faccia', frame: 6 },
   monete: { name: 'Monete', frame: 7 },
+  bomba: { name: 'Bomba', frame: 8 },
 };
 export const ITEM_ORDER = Object.keys(ITEMS);
 
 // Probabilità (pesi) secondo la posizione: davanti, a metà, dietro.
 const ROLL = {
   front: { pallone: 30, tartare: 34, monete: 26, lacca: 10 },
-  middle: { pallone: 20, tartare: 14, schiacciata: 22, lacca: 26, lacca3: 6, monete: 12 },
-  back: { schiacciata: 22, lacca: 18, lacca3: 22, aura: 16, flash: 14, pallone: 8 },
+  middle: { pallone: 20, tartare: 14, schiacciata: 22, lacca: 26, lacca3: 6, monete: 12, bomba: 10 },
+  back: { schiacciata: 22, lacca: 18, lacca3: 22, aura: 16, flash: 14, pallone: 8, bomba: 14 },
 };
 
 const BALL = { speed: 40, life: 6, radius: 0.45, up: 0.5 };
 const HOMING = { speed: 44, life: 12, up: 0.9 };
 const MAX_TRAPS = 14;
+// Bomba: raggio dell'esplosione in metri e quanto dura l'onda che si allarga
+const BOMB = { radius: 9, wave: 0.45 };
 
 function pick(weights) {
   const total = Object.values(weights).reduce((a, b) => a + b, 0);
@@ -52,6 +60,7 @@ export class ItemManager {
     this.race = race;
     this.balls = [];
     this.traps = [];
+    this.blasts = [];
     this.flashCooldown = 0;
     this.ballGeo = new THREE.SphereGeometry(BALL.radius, 20, 14);
     this.ballMat = new THREE.MeshStandardMaterial({ map: volleyballTexture(false), roughness: 0.45 });
@@ -107,10 +116,14 @@ export class ItemManager {
         race.sfx('powerup', kart);
         break;
       case 'flash':
+        this.spray(kart, true);
         race.flash(kart);
         break;
       case 'monete':
         race.addCoins(kart, 3);
+        break;
+      case 'bomba':
+        this.explode(kart);
         break;
       default:
         break;
@@ -118,15 +131,18 @@ export class ItemManager {
     race.onItemUsed(kart, id);
   }
 
-  spray(kart) {
+  // nuvola di lacca: dietro per il turbo, davanti per la lacca in faccia
+  spray(kart, forward = false) {
     const P = this.race.world.particles;
-    const s = Math.sin(kart.heading);
-    const c = Math.cos(kart.heading);
+    const dir = forward ? 1 : -1;
+    const s = Math.sin(kart.heading) * dir;
+    const c = Math.cos(kart.heading) * dir;
     for (let i = 0; i < 16; i++) {
       P.puff({
-        x: kart.pos.x - s * 1.2, y: kart.pos.y + 1, z: kart.pos.z - c * 1.2,
-        vx: -s * 4 + (Math.random() - 0.5) * 3, vy: Math.random() * 2, vz: -c * 4 + (Math.random() - 0.5) * 3,
-        life: 0.7, size: 0.5, grow: 1.5, color: [0.85, 0.95, 1.0], alpha: 0.6,
+        x: kart.pos.x + s * 1.2, y: kart.pos.y + 1, z: kart.pos.z + c * 1.2,
+        vx: s * (forward ? 9 : 4) + (Math.random() - 0.5) * 3, vy: Math.random() * 2, vz: c * (forward ? 9 : 4) + (Math.random() - 0.5) * 3,
+        life: 0.7, size: 0.5, grow: 1.5, alpha: 0.6,
+        color: forward ? SPRAY_COLORS[i % SPRAY_COLORS.length] : [0.85, 0.95, 1.0],
       });
     }
   }
@@ -188,6 +204,33 @@ export class ItemManager {
     P.burst(b.pos.x, b.pos.y, b.pos.z, b.homing ? [C.fire, C.orange] : [C.gold, C.white], 10, 5, 0.4, 0.3);
   }
 
+  // Bomba: esplode intorno a chi la usa. Chi è entro BOMB.radius (non chi ha l'Aura suprema) resta
+  // stordito e fermo come colpito dalla schiacciata infuocata ('tumble').
+  explode(kart) {
+    const THREE = this.THREE;
+    const race = this.race;
+    const P = race.world.particles;
+    const { x, y, z } = kart.pos;
+    P.burst(x, y + 1, z, [C.fire, C.orange, C.gold, C.white], 46, 16, 0.7, 0.7);
+    P.burst(x, y + 0.6, z, [C.smoke], 26, 6, 1.2, 1);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 1, 48),
+      new THREE.MeshBasicMaterial({ color: '#ffb040', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, y + 0.3, z);
+    race.world.scene.add(ring);
+    this.blasts.push({ mesh: ring, age: 0 });
+    let hit = 0;
+    for (const k of race.karts) {
+      if (k === kart || k.pos.distanceToSquared(kart.pos) > BOMB.radius * BOMB.radius) continue;
+      if (k.hit('tumble')) hit += 1;
+    }
+    race.sfx('explosion', kart);
+    if (race.near(kart, 25)) race.shake = Math.max(race.shake, kart.isPlayer ? 0.5 : 0.35);
+    if (kart.isPlayer) race.message('BOMBA!', '#ff9a3a', 1.1, hit ? `Piloti storditi: ${hit}` : 'Nessuno vicino');
+  }
+
   // Il computer usa l'oggetto adesso?
   aiWantsToUse(k) {
     const race = this.race;
@@ -217,6 +260,10 @@ export class ItemManager {
       }
       case 'flash':
         return k.place > 2;
+      case 'bomba':
+        // qualcuno abbastanza vicino da stordirlo
+        return race.karts.some((o) => o !== k && !o.finished && o.pos.distanceToSquared(k.pos) < (BOMB.radius * 0.8) ** 2)
+          || Math.random() < 0.004;
       default:
         return true;
     }
@@ -226,6 +273,19 @@ export class ItemManager {
     const race = this.race;
     const T = race.track;
     this.flashCooldown = Math.max(0, this.flashCooldown - dt);
+    // onde delle bombe: si allargano fino al raggio dell'esplosione e spariscono
+    for (const b of [...this.blasts]) {
+      b.age += dt;
+      const t = Math.min(1, b.age / BOMB.wave);
+      b.mesh.scale.setScalar(1 + t * (BOMB.radius - 1));
+      b.mesh.material.opacity = 0.85 * (1 - t);
+      if (t >= 1) {
+        b.mesh.removeFromParent();
+        b.mesh.geometry.dispose();
+        b.mesh.material.dispose();
+        this.blasts.splice(this.blasts.indexOf(b), 1);
+      }
+    }
     for (const b of [...this.balls]) {
       b.life -= dt;
       b.age += dt;
@@ -350,6 +410,11 @@ export class ItemManager {
   dispose() {
     for (const b of this.balls) b.mesh.removeFromParent();
     for (const t of this.traps) t.mesh.removeFromParent();
+    for (const b of this.blasts) {
+      b.mesh.removeFromParent();
+      b.mesh.geometry.dispose();
+      b.mesh.material.dispose();
+    }
     for (const d of [this.ballGeo, this.ballMat, this.fireMat, this.plateGeo, this.plateMat, this.fishGeo, this.fishMat, this.leafMat, this.leafGeo]) d.dispose();
     this.ballMat.map?.dispose();
     this.fireMat.map?.dispose();

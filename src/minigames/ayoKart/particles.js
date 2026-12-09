@@ -4,7 +4,7 @@
 import { getThree } from '../ayoVolley/three.js';
 import { dotTexture } from './textures.js';
 
-const MAX = 700;
+const MAX = 1200;
 
 class Pool {
   constructor(scene, world, additive) {

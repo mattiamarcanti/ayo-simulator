@@ -5,7 +5,8 @@ import {
   wearItem, wornIds,
 } from './catalog.js';
 import {
-  AYO_ID, ayoBaseStat, ayoStatIds, getCharacter, getCharacters, isAyoStat, isFreeCharacter, setAyoStatBonus, unlockLevel,
+  AYO_ID, DRIVING_STYLES, ayoBaseStat, ayoStatIds, getCharacter, getCharacters, isAyoStat, isFreeCharacter, setAyoStatBonus,
+  unlockLevel,
 } from './characters.js';
 import { pickRandom } from './utils.js';
 
@@ -73,6 +74,8 @@ function initialState() {
     owned: Object.values(equipped).flat().filter(Boolean),
     equipped,
     records: {},
+    kartTimes: {},
+    drivingStyle: DRIVING_STYLES[0],
     settings: { sound: true },
     characters: [],
     volley: defaultVolley(),
@@ -109,6 +112,10 @@ function sanitize(data) {
     owned: [...owned],
     equipped: {},
     records: data.records && typeof data.records === 'object' ? data.records : {},
+    // Ayo Kart: miglior tempo (ms) per circuito
+    kartTimes: Object.fromEntries(Object.entries(data.kartTimes ?? {}).filter(([, ms]) => Number.isFinite(ms) && ms > 0)),
+    // stile di guida di Ayo (solo una scritta nella sezione Personaggi)
+    drivingStyle: DRIVING_STYLES.includes(data.drivingStyle) ? data.drivingStyle : DRIVING_STYLES[0],
     settings: { sound: data.settings?.sound !== false },
     // gli id sconosciuti si tengono: il personaggio potrebbe tornare nel catalogo
     characters: Array.isArray(data.characters) ? [...new Set(data.characters.filter((id) => typeof id === 'string'))] : [],
@@ -322,6 +329,35 @@ export function submitRecord(minigameId, score) {
   return true;
 }
 
+
+// Ayo Kart: miglior tempo (ms) di Ayo su ogni circuito ({ ayolandia: 151400, ... }); null se non c'è.
+export function getKartTime(circuit) {
+  const value = state.kartTimes?.[circuit];
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+// Salva il tempo di una gara finita se è il migliore su quel circuito. Restituisce true se è un nuovo record.
+export function submitKartTime(circuit, ms) {
+  const value = Math.round(ms);
+  if (!circuit || !(value > 0)) return false;
+  const best = getKartTime(circuit);
+  if (best !== null && value >= best) return false;
+  state.kartTimes = { ...state.kartTimes, [circuit]: value };
+  writeSave();
+  return true;
+}
+
+// Stile di guida di Ayo (sezione Personaggi): solo una scritta, non cambia niente nel gioco.
+export const getDrivingStyle = () => (DRIVING_STYLES.includes(state?.drivingStyle) ? state.drivingStyle : DRIVING_STYLES[0]);
+
+// step = +1 o -1: lo stile dopo o prima nell'elenco (DRIVING_STYLES), in giro.
+export function cycleDrivingStyle(step) {
+  const i = DRIVING_STYLES.indexOf(getDrivingStyle());
+  state.drivingStyle = DRIVING_STYLES[(i + step + DRIVING_STYLES.length) % DRIVING_STYLES.length];
+  writeSave();
+  notify('setting', { drivingStyle: state.drivingStyle });
+  return state.drivingStyle;
+}
 export function addPoints(amount) {
   state.points = Math.max(0, state.points + Math.floor(amount));
   writeSave();

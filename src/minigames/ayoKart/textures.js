@@ -147,11 +147,11 @@ export function checkerTexture(cells = 8) {
 }
 
 // Striscione del traguardo.
-export function bannerTexture() {
+export function bannerTexture(text = 'AYO KART', top = '#ff4f5a', bottom = '#b8202e') {
   const [c, ctx] = canvas(512, 96);
   const g = ctx.createLinearGradient(0, 0, 0, 96);
-  g.addColorStop(0, '#ff4f5a');
-  g.addColorStop(1, '#b8202e');
+  g.addColorStop(0, top);
+  g.addColorStop(1, bottom);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 512, 96);
   for (let x = 0; x < 512; x += 16) {
@@ -165,9 +165,11 @@ export function bannerTexture() {
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 8;
   ctx.strokeStyle = '#5a0d16';
-  ctx.strokeText('AYO KART', 256, 50);
+  // scritta più piccola se è lunga
+  ctx.font = `bold ${Math.min(54, Math.floor(54 * 470 / ctx.measureText(text).width))}px "Arial Black", Arial, sans-serif`;
+  ctx.strokeText(text, 256, 50);
   ctx.fillStyle = '#ffd23f';
-  ctx.fillText('AYO KART', 256, 50);
+  ctx.fillText(text, 256, 50);
   return texture(c, { repeat: false });
 }
 

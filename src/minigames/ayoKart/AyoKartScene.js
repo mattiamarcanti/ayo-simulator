@@ -1,24 +1,25 @@
-// Ayo Kart: gara di kart in 3D (three.js) sul Circuito del Golfo, 3 giri, 12 piloti: Ayo (il giocatore)
-// e tutti gli altri personaggi, guidati dal computer.
+// Ayo Kart: gara in 3D (three.js), 3 giri, 12 piloti: Ayo (il giocatore) e tutti gli altri personaggi,
+// guidati dal computer. Il circuito si sceglie nella schermata iniziale (CIRCUITS in track.js): sul
+// Circuito di Ayolandia si corre coi kart (coi trampolini e il deltaplano sopra il lago), su quello di
+// Ayolandia Beach con le moto d'acqua, su quello di Ayoplanet (pista arcobaleno nello spazio) con le
+// navicelle spaziali.
 //
 // Come si gioca (tutto col dito):
 // - STERZO: la striscia larga in basso, si appoggia il pollice e lo si sposta a destra o a sinistra
 //   (poco sensibile al centro, STEER_PX e STEER_CURVE);
-// - DERAPA da sola: sterzando forte in curva il kart fa il saltello e va di traverso, le scintille
-//   diventano blu, arancioni e viola; lasciando lo sterzo (o sterzando dall'altra parte) si parte col
-//   mini-turbo (AUTO_DRIFT);
 // - OGGETTO: il pulsante sopra lo sterzo, a destra (o un colpetto del pollice verso l'alto);
-// - tocco sullo schermo: partenza razzo quando compare il 2 (troppo presto: il motore si ingolfa),
-//   acrobazia appena dopo un salto (turbo all'atterraggio).
-// Il kart accelera da solo. Le monete raccolte (al massimo 10 insieme) aumentano la velocità massima;
-// colpiti se ne perdono. Sul trampolino si apre il deltaplano e si vola sopra il lago.
+// - tocco sullo schermo: partenza razzo quando compare il 2 (troppo presto: il motore si ingolfa).
+// Il mezzo accelera da solo. Le monete raccolte (al massimo 10 insieme) aumentano la velocità massima;
+// colpiti se ne perdono. Non ci sono derapate. Sul Circuito di Ayolandia i trampolini fanno saltare e da
+// quello grande si vola col deltaplano sopra il lago (chi ci cade viene ripescato).
 //
-// Il mondo 3D è in world.js, la pista in track.js, il kart in kart.js, il modello in kartModel.js,
-// gli oggetti in items.js. Phaser disegna sopra: comandi, posizione, giri, oggetto, minimappa e scritte.
+// Il mondo 3D è in world.js (Ayolandia), beachWorld.js (Ayolandia Beach) e spaceWorld.js (Ayoplanet), la
+// pista in track.js, il mezzo in kart.js, il modello in kartModel.js, gli oggetti in items.js. Phaser disegna
+// sopra: comandi, posizione, giri, oggetto, minimappa e scritte.
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
 import { AYO_ID, characterName, faceTexture, getCharacters, modelPath, statValues } from '../../characters.js';
-import { getEquipped } from '../../save.js';
+import { getEquipped, getKartTime, submitKartTime } from '../../save.js';
 import { enterScene, goTo } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { createProgressBar } from '../../ui/progressBar.js';
@@ -28,30 +29,49 @@ import { evenDown, hex } from '../../utils.js';
 import { createVRM, getThree, isThreeLoaded, loadThree, modelProgress, preloadModel } from '../ayoVolley/three.js';
 import { createKartTextures } from './art.js';
 import { EngineSound } from './engine.js';
-import { ITEMS, ItemManager } from './items.js';
+import { playMusic } from '../../audio/music.js';
+import { ITEMS, ITEM_ORDER, ItemManager } from './items.js';
 import { AiDriver, Kart } from './kart.js';
 import { KartModel, paintFor } from './kartModel.js';
 import { C } from './particles.js';
-import { TRACK, Track } from './track.js';
+import { VEHICLE_NAMES, getCircuit, Track } from './track.js';
+import { BeachWorld } from './beachWorld.js';
+import { SpaceWorld } from './spaceWorld.js';
 import { KartWorld, gridSlot } from './world.js';
 
 export const MINIGAME_ID = 'ayo_kart';
 
 const PLAYER_SLOT = 7; // Ayo parte ottavo
-// punti della classifica per posizione e monete vinte (soldi del gioco) per posizione
+// punti della classifica per posizione (× 200 nel punteggio) e monete vinte (soldi del gioco) per posizione
 export const POSITION_POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 export const POSITION_MONEY = [500, 400, 330, 280, 240, 210, 180, 160, 140, 120, 110, 100];
 const DRIVER_DISTANCE = 70; // metri: oltre, il pilota 3D non si disegna
 // Sterzo: pixel di spostamento del pollice per lo sterzo pieno, e curva (più alta = meno sensibile al centro)
 const STEER_PX = 140;
 const STEER_CURVE = 1.3;
-// Derapata automatica: sterzo quasi pieno (oltre `start`) tenuto per `hold` secondi, sopra `speed` m/s.
-// Durante la derapata più si sterza verso la curva più si stringe (pollice al centro = curva larga);
-// finisce (col mini-turbo) togliendo il pollice o portandolo dall'altra parte del centro (oltre `counter`
-// per `counterHold` secondi)
-const AUTO_DRIFT = { start: 0.9, hold: 0.25, speed: 12, counter: 0.15, counterHold: 0.15 };
 const STEP = 1 / 60;
 const INTRO = 4.6;
+
+// Scritta quando usi un potere: [titolo, colore, secondi, sottotitolo]
+const ITEM_SHOUTS = {
+  lacca: () => ['TURBO!', '#8fe8ff', 1],
+  lacca3: (k) => ['TRIPLO TURBO!', '#8fe8ff', 1, k.item ? `Ne restano ${k.itemUses}` : null],
+  pallone: () => ['PALLONATA!', '#ffd23f', 1],
+  tartare: () => ['TARTARE!', '#ff9a7a', 1, 'Lasciata dietro di te'],
+  schiacciata: () => ['SCHIACCIATA INFUOCATA!', '#ff7a1a', 1.1, 'Insegue chi ti sta davanti'],
+  aura: () => ['AURA SUPREMA!', '#d9a0ff', 1.2, 'Invincibile per qualche secondo'],
+  monete: () => ['MONETE!', '#ffd23f', 1, '+3 monete'],
+};
+
+// Colori della lacca in faccia (chiazze sullo schermo e spruzzata)
+const LACCA_COLORS = [0xff5fa8, 0xb45cff, 0x3fc8ff, 0x4fdf6a, 0xffd23f, 0xff8a3a];
+
+// Un colore più scuro (f < 1) o più chiaro verso il bianco (f > 1).
+function shade(color, f) {
+  const ch = [(color >> 16) & 255, (color >> 8) & 255, color & 255]
+    .map((c) => Math.round(f <= 1 ? c * f : c + (255 - c) * (f - 1)));
+  return (ch[0] << 16) | (ch[1] << 8) | ch[2];
+}
 const COUNTDOWN = 3;
 const ROCKET = [1.0, 1.55]; // finestra del turbo alla partenza (secondi dall'inizio del conto alla rovescia)
 
@@ -95,7 +115,8 @@ const lerpAngle = (a, b, t) => {
   while (d < -Math.PI) d += Math.PI * 2;
   return a + d * t;
 };
-const timeText = (s) => {
+// "2:31.40" da secondi (usato anche nei Risultati per il record del circuito)
+export const timeText = (s) => {
   const m = Math.floor(s / 60);
   const sec = s - m * 60;
   return `${m}:${sec.toFixed(2).padStart(5, '0')}`;
@@ -109,6 +130,8 @@ export class AyoKartScene extends Phaser.Scene {
   init(data) {
     this.minigameId = data?.minigameId ?? MINIGAME_ID;
     this.models = data?.models ?? null;
+    this.def = getCircuit(data?.circuit);
+    this.circuitId = this.def.id;
   }
 
   create() {
@@ -119,15 +142,16 @@ export class AyoKartScene extends Phaser.Scene {
       const { width, height } = this.scale;
       const bar = createProgressBar(this, width / 2, Math.round(height / 2), Math.min(240, width - 64));
       loadKartModels(racerIds(), (v) => bar.set(v))
-        .then((models) => this.sys.isActive() && this.scene.restart({ minigameId: this.minigameId, models }))
+        .then((models) => this.sys.isActive() && this.scene.restart({ minigameId: this.minigameId, circuit: this.circuitId, models }))
         .catch(() => bar.fail('Errore nel caricamento'));
       return;
     }
     this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
     this.THREE = getThree();
     createKartTextures(this);
-    this.track = new Track(TRACK);
-    this.world = new KartWorld(this, this.track);
+    this.track = new Track(this.def);
+    const World = this.def.space ? SpaceWorld : this.def.water ? BeachWorld : KartWorld;
+    this.world = new World(this, this.track);
     this.items = new ItemManager(this);
     // Phaser riusa lo stesso oggetto scena a ogni gara: niente deve restare da quella prima
     this.standings = null;
@@ -155,11 +179,13 @@ export class AyoKartScene extends Phaser.Scene {
     this.messages = [];
     this.lastBump = 0;
     this.createKarts();
-    this.engine = new EngineSound();
+    this.engine = new EngineSound(this.def.vehicle);
     this.createHud();
     this.setupInput();
     this.setupSystemEvents();
     this.placeIntroCamera(0);
+    // musichetta del volo sul circuito: sfuma quando parte il semaforo (startCountdown)
+    this.music = playMusic('kartIntro');
     enterScene(this);
   }
 
@@ -177,7 +203,7 @@ export class AyoKartScene extends Phaser.Scene {
       const faceKey = faceTexture(this, id, isPlayer ? equipped : null);
       const face = this.textures.get(faceKey).getSourceImage();
       const paint = paintFor(ids.indexOf(id));
-      const model = new KartModel({ paint, face, vrm: this.models.get(id) ?? null });
+      const model = new KartModel({ paint, face, vrm: this.models.get(id) ?? null, vehicle: this.def.vehicle });
       this.world.scene.add(model.root, model.blob);
       // bravura del computer: dall'Aura del personaggio (DOTI), un po' a caso
       const aura = id === AYO_ID ? 80 : statValues(id, 'traits').aura;
@@ -210,7 +236,8 @@ export class AyoKartScene extends Phaser.Scene {
   // Altezza del terreno sotto il kart (per l'ombra): la strada, o il lago sotto il salto col deltaplano.
   groundUnder(kart) {
     const q = this.track.query(kart.pos.x, kart.pos.z, kart.idx, this.groundQ ?? (this.groundQ = {}));
-    return q.sample.gap ? this.world.waterLevel : q.y;
+    if (!q.sample.gap) return q.y;
+    return this.def.space ? q.y - 200 : this.world.waterLevel;
   }
 
   onHit(kart) {
@@ -225,16 +252,15 @@ export class AyoKartScene extends Phaser.Scene {
     if (owner?.isPlayer && victim !== owner) this.message('COLPITO!', COLORS.gold, 0.9, `${victim.name}`);
   }
 
+  // Il nome del potere appena usato, in alto al centro (Bomba e Lacca in faccia hanno la loro scritta).
   onItemUsed(kart, id) {
-    if (kart.isPlayer) this.refreshItem();
-    void id;
+    if (!kart.isPlayer) return;
+    this.refreshItem();
+    const shout = ITEM_SHOUTS[id]?.(kart);
+    if (shout) this.message(...shout);
   }
 
-  onTrick(kart) {
-    if (kart.isPlayer) playSfx('trick');
-    this.world.particles.burst(kart.pos.x, kart.pos.y + 1, kart.pos.z, [C.gold, C.white], 10, 4, 0.4, 0.3);
-  }
-
+  // Dalla fine del trampolino si apre il deltaplano.
   onGlide(kart) {
     if (kart.isPlayer) {
       playSfx('glide');
@@ -242,17 +268,38 @@ export class AyoKartScene extends Phaser.Scene {
     }
   }
 
-  onLand(kart, glider) {
+  // Riatterra dopo un salto, un volo col deltaplano (glider) o un ribaltamento: polvere sulla strada,
+  // schizzi sull'acqua.
+  onLand(kart, glider = false) {
     if (!this.near(kart, 40)) return;
     const P = this.world.particles;
-    for (let i = 0; i < 10; i++) {
-      P.puff({ x: kart.pos.x + (Math.random() - 0.5) * 2, y: kart.pos.y + 0.2, z: kart.pos.z + (Math.random() - 0.5) * 2, vx: (Math.random() - 0.5) * 4, vy: 1 + Math.random(), vz: (Math.random() - 0.5) * 4, life: 0.6, size: 0.6, grow: 1.2, color: C.dust, alpha: 0.5 });
+    const water = this.def.water;
+    for (let i = 0; i < (water ? 22 : 10); i++) {
+      P.puff({
+        x: kart.pos.x + (Math.random() - 0.5) * 2, y: kart.pos.y + 0.2, z: kart.pos.z + (Math.random() - 0.5) * 2,
+        vx: (Math.random() - 0.5) * 4, vy: water ? 3 + Math.random() * 4 : 1 + Math.random(), vz: (Math.random() - 0.5) * 4,
+        life: 0.6, size: 0.6, grow: 1.2, color: water ? C.water : C.dust, gravity: water ? 10 : 0, alpha: 0.6,
+      });
     }
-    if (kart.isPlayer && !glider) this.shake = Math.max(this.shake, 0.15);
+    if (kart.isPlayer) {
+      if (!glider) this.shake = Math.max(this.shake, 0.15);
+      if (water) playSfx('splash');
+    }
   }
 
+  // Caduto nel lago dal deltaplano (o nel vuoto, nello spazio): schizzi o scintille, poi viene ripescato
+  // (rescue in kart.js).
   onSplash(kart) {
     const P = this.world.particles;
+    if (this.def.space) {
+      if (this.near(kart, 60)) P.burst(kart.pos.x, kart.pos.y + 0.5, kart.pos.z, [C.purple, C.blue, C.white], 26, 7, 0.8, 0.4);
+      if (kart.isPlayer) {
+        playSfx('fall');
+        this.message('NEL VUOTO!', '#c49bff', 1.2);
+      }
+      kart.model.root.visible = false;
+      return;
+    }
     for (let i = 0; i < 30; i++) {
       P.puff({ x: kart.pos.x, y: 0.2, z: kart.pos.z, vx: (Math.random() - 0.5) * 6, vy: 4 + Math.random() * 5, vz: (Math.random() - 0.5) * 6, life: 0.9, size: 0.5, grow: 0.5, color: C.water, gravity: 12, alpha: 0.8 });
     }
@@ -266,6 +313,8 @@ export class AyoKartScene extends Phaser.Scene {
   onRescue(kart) {
     kart.model.root.visible = true;
     if (kart.isPlayer) playSfx('spring');
+    // nello spazio la navicella ricompare in pista in un lampo di stelline
+    if (this.def.space && this.near(kart, 60)) this.world.particles.burst(kart.pos.x, kart.pos.y + 0.8, kart.pos.z, [C.gold, C.white, C.blue], 20, 4, 0.6, 0.35);
   }
 
   onWall(kart, impact) {
@@ -274,11 +323,12 @@ export class AyoKartScene extends Phaser.Scene {
       this.lastBump = this.raceTime;
       this.shake = Math.max(this.shake, Math.min(0.25, impact * 0.02));
     }
-    if (this.near(kart, 30)) this.world.particles.burst(kart.pos.x, kart.pos.y + 0.4, kart.pos.z, [C.gold, C.white], 6, 4, 0.3, 0.18);
+    // scintille contro il muretto, schizzi contro i galleggianti
+    if (this.near(kart, 30)) this.world.particles.burst(kart.pos.x, kart.pos.y + 0.4, kart.pos.z, this.def.water ? [C.water, C.white] : this.def.space ? [C.blue, C.white] : [C.gold, C.white], 6, 4, 0.3, 0.18);
   }
 
   onLap(kart) {
-    const laps = TRACK.laps;
+    const laps = this.def.laps;
     if (kart.lap > 1) {
       const lapTime = this.raceTime - kart.lapStart;
       if (!kart.bestLap || lapTime < kart.bestLap) kart.bestLap = lapTime;
@@ -315,15 +365,15 @@ export class AyoKartScene extends Phaser.Scene {
     if (kart.isPlayer) playSfx('coin');
   }
 
-  // Flash del selfie: abbaglia tutti quelli davanti.
+  // Lacca per mullet in faccia: tutti quelli davanti non vedono più niente per un po'.
   flash(user) {
-    playSfx('flash');
+    if (user.isPlayer || this.player.progress > user.progress) playSfx('spray');
     for (const k of this.karts) {
       if (k !== user && k.progress > user.progress && !k.finished && k.auraTime <= 0) k.blindTime = 3.6;
     }
     if (this.player.blindTime > 0 && user !== this.player) this.blind = 3.6;
-    if (user.isPlayer) this.message('FLASH!', '#ffffff', 1, 'Chi è davanti non vede più niente');
-    else if (this.blind > 0) this.message('FLASH!', '#ffffff', 1, `Selfie di ${user.name}`);
+    if (user.isPlayer) this.message('LACCA IN FACCIA!', '#ff7ac0', 1.1, 'Chi è davanti non vede più niente');
+    else if (this.blind > 0) this.message('LACCA IN FACCIA!', '#ff7ac0', 1.6, `${user.name} si sta facendo il mullet`);
   }
 
   // ------------------------------------------------------------------ gara
@@ -393,6 +443,7 @@ export class AyoKartScene extends Phaser.Scene {
     this.stateTime = 0;
     this.countStep = -1;
     this.skipButton?.destroy();
+    this.music?.stop(0.4);
   }
 
   countdown() {
@@ -520,13 +571,13 @@ export class AyoKartScene extends Phaser.Scene {
     }
     const THREE = this.THREE;
     // dietro al kart, con un po' di ritardo nelle curve e in derapata (così si vede il kart di traverso)
-    const follow = this.state === 'finished' ? 0.8 : p.drift ? 3.2 : 5.5;
+    const follow = this.state === 'finished' ? 0.8 : 5.5;
     this.camYaw = lerpAngle(this.camYaw, p.heading, 1 - Math.exp(-dt * follow));
     const speedK = clamp(p.speed / 24, 0, 1.4);
     let yaw = this.camYaw;
     if (this.state === 'finished') yaw = this.camYaw + Math.PI * 0.85 * Math.min(1, this.stateTime / 2.5);
     const dist = 5.4 + speedK * 0.9;
-    const height = 2.5 + (p.gliding ? 1.2 : 0);
+    const height = (this.def.water ? 2.7 : this.def.space ? 2.6 : 2.5) + (p.gliding ? 1.2 : 0);
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
     const target = new THREE.Vector3(p.pos.x - fx * dist, p.pos.y + height, p.pos.z - fz * dist);
@@ -534,8 +585,12 @@ export class AyoKartScene extends Phaser.Scene {
     const ground = this.world.groundHeight(target.x, target.z);
     target.y = Math.max(target.y, ground + 1.2);
     const k = 1 - Math.exp(-dt * (this.state === 'countdown' ? 3 : 9));
-    this.camPos.lerp(target, k);
-    const look = new THREE.Vector3(p.pos.x + fx * 5.5, p.pos.y + 1.1, p.pos.z + fz * 5.5);
+    // caduto nel vuoto: la telecamera resta sul bordo e guarda la navicella che cade
+    const falling = p.falling || (this.def.space && p.respawn > 0);
+    if (!falling) this.camPos.lerp(target, k);
+    const look = falling
+      ? new THREE.Vector3(p.pos.x, p.pos.y, p.pos.z)
+      : new THREE.Vector3(p.pos.x + fx * 5.5, p.pos.y + 1.1, p.pos.z + fz * 5.5);
     this.camLook.lerp(look, 1 - Math.exp(-dt * 12));
     cam.position.copy(this.camPos);
     if (this.shake > 0) {
@@ -557,7 +612,7 @@ export class AyoKartScene extends Phaser.Scene {
     const real = Math.min(deltaMs, 60) / 1000;
     if (this.state === 'race') this.world.adaptResolution();
     else this.world.lastFrame = 0;
-    this.readInput(real); // prima della fisica: il tocco vale già in questo fotogramma
+    this.readInput(); // prima della fisica: il tocco vale già in questo fotogramma
     this.acc += real;
     let steps = 0;
     while (this.acc >= STEP && steps < 4) {
@@ -591,7 +646,7 @@ export class AyoKartScene extends Phaser.Scene {
     this.updateHud(real);
     const p = this.player;
     this.engine.update(this.state === 'intro' ? 0 : p.speed, {
-      boosting: p.boostTime > 0, drifting: Boolean(p.drift) && p.onGround, running: this.state === 'race' || this.state === 'countdown',
+      boosting: p.boostTime > 0, offroad: p.offroad, running: this.state === 'race' || this.state === 'countdown',
     });
   }
 
@@ -601,8 +656,6 @@ export class AyoKartScene extends Phaser.Scene {
     this.steerPointer = null;
     this.steerX = 0;
     this.steerRaw = 0;
-    this.autoDrift = false;
-    this.hardSteer = 0;
     this.keys = this.input.keyboard?.addKeys('LEFT,RIGHT,A,D,SPACE,X,UP,W,P,ESC') ?? null;
     this.input.on('pointerdown', (p) => this.pointerDown(p));
     this.input.on('pointermove', (p) => this.pointerMove(p));
@@ -615,7 +668,7 @@ export class AyoKartScene extends Phaser.Scene {
   }
 
   // Tocco sullo schermo (fuori dallo sterzo e dall'oggetto): salta il volo iniziale, partenza razzo
-  // durante il conto alla rovescia, acrobazia in aria.
+  // durante il conto alla rovescia.
   tapScreen() {
     if (this.paused) return;
     if (this.state === 'intro') {
@@ -623,7 +676,6 @@ export class AyoKartScene extends Phaser.Scene {
       return;
     }
     if (this.state === 'countdown' && this.rocketPress == null) this.rocketPress = this.stateTime;
-    if (this.state === 'race') this.player.input.trick = true;
   }
 
   pressItem() {
@@ -681,42 +733,15 @@ export class AyoKartScene extends Phaser.Scene {
     }
   }
 
-  // Sterzo e derapata automatica: sterzando forte per un attimo il kart fa il saltello e va di traverso
-  // (AUTO_DRIFT).
-  readInput(dt) {
+  // Sterzo: dal pollice sulla striscia (o dalle frecce della tastiera, per provare).
+  readInput() {
     const k = this.keys;
     let steer = this.steerPointer ? this.steerX : 0;
-    let held = Boolean(this.steerPointer);
     if (k) {
       if (k.LEFT.isDown || k.A.isDown) steer = -1;
       if (k.RIGHT.isDown || k.D.isDown) steer = 1;
-      if (k.LEFT.isDown || k.A.isDown || k.RIGHT.isDown || k.D.isDown) held = true;
     }
-    const p = this.player;
-    const inp = p.input;
-    inp.steer = steer;
-    if (this.autoDrift) {
-      const dir = p.drift || this.autoDriftDir;
-      // (se la derapata non parte o finisce da sola, es. sull'erba, si smette di provarci)
-      this.counterTime = steer * dir < -AUTO_DRIFT.counter ? this.counterTime + dt : 0;
-      if (!held || this.counterTime > AUTO_DRIFT.counterHold || (!p.drift && p.onGround && this.autoDriftWait > 0.5)) {
-        this.autoDrift = false;
-        this.hardSteer = 0;
-      }
-      if (!p.drift) this.autoDriftWait += dt;
-    } else if (this.state === 'race' && Math.abs(steer) >= AUTO_DRIFT.start && p.speed > AUTO_DRIFT.speed && p.onGround && !p.offroad && p.controllable) {
-      this.hardSteer += dt;
-      if (this.hardSteer >= AUTO_DRIFT.hold) {
-        this.autoDrift = true;
-        this.autoDriftDir = Math.sign(steer);
-        this.autoDriftWait = 0;
-        this.counterTime = 0;
-        inp.driftPressed = true;
-      }
-    } else {
-      this.hardSteer = 0;
-    }
-    inp.drift = this.autoDrift;
+    this.player.input.steer = steer;
   }
 
   // ------------------------------------------------------------------ interfaccia
@@ -792,8 +817,9 @@ export class AyoKartScene extends Phaser.Scene {
       this.introTitle.add([
         g,
         pixelText(this, W / 2, y - 18, 'AYO KART', { size: TEXT_SIZE.big, color: COLORS.gold }).setOrigin(0.5).setStroke(COLORS.ink, 8),
-        pixelText(this, W / 2, y + 16, TRACK.name, { size: TEXT_SIZE.normal }).setOrigin(0.5).setStroke(COLORS.ink, 6),
-        pixelText(this, W / 2, y + 38, `${TRACK.laps} giri · ${this.karts.length} piloti`, { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0.5),
+        // (un nome lungo, es. Ayolandia Beach, col font piccolo se non ci sta)
+        pixelText(this, W / 2, y + 16, this.def.name, { size: this.def.name.length * TEXT_SIZE.normal > W - 24 ? TEXT_SIZE.small : TEXT_SIZE.normal }).setOrigin(0.5).setStroke(COLORS.ink, 6),
+        pixelText(this, W / 2, y + 38, `${this.def.laps} giri · ${this.karts.length} piloti · ${VEHICLE_NAMES[this.def.vehicle].toLowerCase()}`, { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0.5),
       ]);
       this.skipButton = add(pixelText(this, W / 2, bottom - 170, 'Tocca per iniziare', { size: TEXT_SIZE.small, color: COLORS.white }).setOrigin(0.5).setStroke(COLORS.ink, 4));
       this.tweens.add({ targets: this.skipButton, alpha: 0.3, yoyo: true, repeat: -1, duration: 600 });
@@ -860,7 +886,7 @@ export class AyoKartScene extends Phaser.Scene {
     // oggetto: slot machine mentre gira
     if (p.rolling > 0) {
       this.itemImage.setVisible(true);
-      const f = Math.floor(performance.now() / 70) % 8;
+      const f = Math.floor(performance.now() / 70) % ITEM_ORDER.length;
       if (f !== this.rollFrame) {
         this.rollFrame = f;
         this.itemImage.setFrame(f);
@@ -878,7 +904,7 @@ export class AyoKartScene extends Phaser.Scene {
     this.placeSuffix.setPosition(this.placeText.x + 2, this.placeText.y + 2);
     this.placeText.setX(L.right - 18);
     this.placeSuffix.setX(L.right - 16);
-    this.lapText.setText(`GIRO ${clamp(p.lap, 1, TRACK.laps)}/${TRACK.laps}`);
+    this.lapText.setText(`GIRO ${clamp(p.lap, 1, this.def.laps)}/${this.def.laps}`);
     this.timeText.setText(timeText(p.finished ? p.finishTime : this.raceTime));
     // minimappa
     const g = this.mapDots;
@@ -895,12 +921,7 @@ export class AyoKartScene extends Phaser.Scene {
     // comandi
     const kg = this.knob;
     kg.clear();
-    // il pomello segue il pollice; il bordo dello sterzo si colora col mini-turbo della derapata
-    const lvl = p.drift ? p.driftLevel : -1;
-    if (p.drift) {
-      const ringColor = [0x3fa8ff, 0xff8a1a, 0xc86bff][lvl] ?? 0xffffff;
-      kg.lineStyle(lvl >= 0 ? 5 : 3, ringColor, 0.95).strokeRoundedRect(L.pad.x, L.pad.y, L.pad.w, L.pad.h, 22);
-    }
+    // il pomello segue il pollice
     const raw = this.steerPointer ? this.steerRaw : this.player.input.steer;
     const cx = L.pad.x + L.pad.w / 2 + raw * (L.pad.w / 2 - 40);
     const cy = L.pad.y + L.pad.h / 2;
@@ -942,30 +963,55 @@ export class AyoKartScene extends Phaser.Scene {
     }
   }
 
-  // Abbagliato dal flash: schermo bianco che si schiarisce piano, con le notifiche del telefono.
+  // Lacca in faccia: lo schermo si copre di chiazze colorate che colano piano e spariscono.
   updateFlash() {
     const layer = this.flashLayer;
     if (this.blind <= 0) {
       if (layer.length) layer.removeAll(true);
       return;
     }
-    const L = this.L;
-    if (!layer.length) {
-      const white = this.add.rectangle(0, 0, L.W, L.H, 0xffffff, 1).setOrigin(0);
-      layer.add(white);
-      const texts = ['Nuovo selfie!', 'Ti hanno taggato', '99+ messaggi', 'Batteria al 2%'];
-      texts.forEach((t, i) => {
-        const y = L.H * 0.22 + i * 64;
-        const x = L.W * (i % 2 ? 0.58 : 0.42);
-        const box = this.add.graphics();
-        box.fillStyle(0xf4f4f4, 0.95).fillRoundedRect(x - 120, y - 22, 240, 44, 12);
-        box.lineStyle(2, 0x94b0c2, 1).strokeRoundedRect(x - 120, y - 22, 240, 44, 12);
-        layer.add([box, pixelText(this, x, y, t, { size: TEXT_SIZE.small, color: COLORS.ink }).setOrigin(0.5)]);
-      });
-    }
+    if (!layer.length) layer.add(this.drawSplats());
     const a = Math.min(1, this.blind / 3.6);
-    layer.list[0].setAlpha(Math.min(0.95, a * a * 1.4));
-    for (const o of layer.list.slice(1)) o.setAlpha(Math.min(1, a * 1.6));
+    const g = layer.list[0];
+    g.setAlpha(Math.min(1, a * 1.6)); // piena per il primo terzo, poi sfuma
+    g.y = (1 - a) * this.L.H * 0.08; // la lacca cola verso il basso
+  }
+
+  // Chiazze di lacca sparse sullo schermo (un po' a caso, ognuna con gli schizzi intorno e una colata).
+  drawSplats() {
+    const L = this.L;
+    const g = this.add.graphics();
+    const cells = [];
+    for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) cells.push([col, row]);
+    // 7 chiazze su 9 caselle: restano un paio di buchi da cui si intravede la pista
+    const used = cells.sort(() => Math.random() - 0.5).slice(0, 7);
+    // ogni chiazza di un colore, mescolati (due vicine nella lista non sono mai uguali)
+    const colors = [...LACCA_COLORS].sort(() => Math.random() - 0.5);
+    used.forEach(([col, row], n) => {
+      const color = colors[n % colors.length];
+      const x = L.W * (0.17 + col * 0.33 + (Math.random() - 0.5) * 0.16);
+      const y = L.H * (0.18 + row * 0.27 + (Math.random() - 0.5) * 0.12);
+      const r = Math.min(L.W, L.H) * (0.12 + Math.random() * 0.08);
+      const drops = [];
+      for (let i = 0, n = 5 + Math.floor(Math.random() * 4); i < n; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const d = r * (0.75 + Math.random() * 0.45);
+        drops.push([x + Math.cos(ang) * d, y + Math.sin(ang) * d, r * (0.22 + Math.random() * 0.28)]);
+      }
+      const drip = r * (0.9 + Math.random() * 0.9);
+      const dripX = x + (Math.random() - 0.5) * r * 0.8;
+      const blob = (color, alpha, dx, dy, grow) => {
+        g.fillStyle(color, alpha);
+        g.fillCircle(x + dx, y + dy, r + grow);
+        for (const [px, py, pr] of drops) g.fillCircle(px + dx, py + dy, pr + grow);
+        g.fillRect(dripX - r * 0.13 + dx - grow, y + dy, r * 0.26 + grow * 2, drip);
+        g.fillCircle(dripX + dx, y + drip + dy, r * 0.17 + grow);
+      };
+      blob(shade(color, 0.55), 0.9, 3, 4, 2); // ombra
+      blob(color, 0.96, 0, 0, 0);
+      g.fillStyle(shade(color, 1.55), 1).fillEllipse(x - r * 0.35, y - r * 0.35, r * 0.6, r * 0.35); // riflesso
+    });
+    return g;
   }
 
   // Nomi sopra i kart vicini davanti.
@@ -1028,8 +1074,10 @@ export class AyoKartScene extends Phaser.Scene {
     const objects = [a];
     if (sub) objects.push(pixelText(this, L.W / 2, y + 28, sub, { size: TEXT_SIZE.small }).setOrigin(0.5).setStroke(COLORS.ink, 4));
     this.messageLayer.add(objects);
-    a.setScale(1.3);
-    this.tweens.add({ targets: a, scale: 1, duration: 200, ease: 'Back.easeOut' });
+    // una scritta lunga (es. "SCHIACCIATA INFUOCATA!") si rimpicciolisce per stare nello schermo
+    const fit = Math.min(1, (L.W - 24) / a.width);
+    a.setScale(1.3 * fit);
+    this.tweens.add({ targets: a, scale: fit, duration: 200, ease: 'Back.easeOut' });
     this.messages.push({ objects, time });
   }
 
@@ -1049,15 +1097,18 @@ export class AyoKartScene extends Phaser.Scene {
   showStandings() {
     this.updatePlaces();
     // chi non è ancora arrivato: tempo stimato da quanto gli manca
-    const avg = this.player.finishTime / (this.track.n * TRACK.laps);
+    const avg = this.player.finishTime / (this.track.n * this.def.laps);
     for (const k of this.sorted) {
       if (k.finished) continue;
-      const left = TRACK.laps * this.track.n - Math.max(0, k.progress);
+      const left = this.def.laps * this.track.n - Math.max(0, k.progress);
       k.estimate = this.raceTime + left * avg * 1.05;
     }
     const L = this.L;
     const layer = this.add.container(0, 0).setDepth(500);
     this.standings = layer;
+    // musichetta della classifica, in loop finché non si tocca "Continua"
+    this.music?.stop(0.1);
+    this.music = playMusic('kartStandings');
     this.setControlsVisible(false);
     layer.add(this.add.rectangle(0, 0, L.W, L.H, hex(COLORS.ink), 0.86).setOrigin(0).setInteractive());
     const top = L.top + 8;
@@ -1095,16 +1146,22 @@ export class AyoKartScene extends Phaser.Scene {
     this.finishing = true;
     const p = this.player;
     const place = p.finalPlace ?? p.place;
+    const timeMs = Math.round((p.finishTime || this.raceTime) * 1000);
+    const newBestTime = p.finishTime > 0 && submitKartTime(this.def.id, timeMs);
     goTo(this, 'Results', {
       minigameId: this.minigameId,
-      score: POSITION_POINTS[place - 1] * 150 + p.coinsTotal * 15,
+      score: POSITION_POINTS[place - 1] * 200 + p.coinsTotal * 15,
       stats: {
         position: place,
         racers: this.karts.length,
         coins: p.coinsTotal,
-        timeMs: Math.round((p.finishTime || this.raceTime) * 1000),
+        timeMs,
+        // record di Ayo su questo circuito (miglior tempo, salvato in kartTimes), mostrato nei Risultati
+        bestTimeMs: getKartTime(this.def.id),
+        newBestTime,
         bestLapMs: Math.round((p.bestLap || 0) * 1000),
-        track: TRACK.name,
+        track: this.def.name,
+        circuit: this.def.id,
         podium: this.sorted.slice(0, 3).map((k) => k.id),
       },
     });
@@ -1132,7 +1189,7 @@ export class AyoKartScene extends Phaser.Scene {
     }));
     y += 72;
     layer.add(new PixelButton(this, L.W / 2, y, {
-      width: w, height: 56, label: 'Ricomincia', fontSize: TEXT_SIZE.normal, onClick: () => goTo(this, 'AyoKart', { minigameId: this.minigameId, models: null }),
+      width: w, height: 56, label: 'Ricomincia', fontSize: TEXT_SIZE.normal, onClick: () => goTo(this, 'AyoKart', { minigameId: this.minigameId, circuit: this.circuitId, models: null }),
     }));
     y += 72;
     layer.add(new PixelButton(this, L.W / 2, y, {
@@ -1173,6 +1230,8 @@ export class AyoKartScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.BLUR, onHidden);
       this.scale.off('resize', onResize);
       clearTimeout(this.resizeTimer);
+      this.music?.stop(0.2);
+      this.music = null;
       this.engine.stop();
       this.items.dispose();
       for (const k of this.karts) k.model.dispose();

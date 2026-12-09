@@ -1,9 +1,16 @@
-// Un kart in gara: fisica "arcade" (velocità, sterzo, derapata col mini-turbo, salti, deltaplano, muretti,
-// erba che rallenta), giri e posizione, colpi subiti. Lo guida il giocatore (input) o il computer (AiDriver).
+// Un mezzo in gara (kart o moto d'acqua): fisica "arcade" (velocità, sterzo, muretti o boe, erba o acqua
+// bassa che rallenta), giri e posizione, colpi subiti. Lo guida il giocatore (input) o il computer (AiDriver).
 //
 // La direzione è `heading`: 0 = verso +Z, positiva = girata a sinistra. Lo sterzo (steer) va da -1
 // (sinistra) a +1 (destra). La pista dice a che altezza sta la strada (track.query): sulla strada il kart
-// la segue; se la strada scende più in fretta di quanto il kart cade, il kart vola (dossi, trampolini).
+// la segue; se la strada scende più in fretta di quanto il kart cade, il kart vola (dossi). Sul Circuito
+// di Ayolandia ci sono i trampolini piccoli (`kickers`) e il trampolino grande: alla fine della strada
+// (segmento 'gap') si apre il deltaplano e si plana sopra il lago; chi ci cade viene ripescato.
+// Sull'acqua (pista con `water`) la moto galleggia: le onde la fanno dondolare (solo nel disegno,
+// syncModel) e si piega molto nelle curve.
+// Nello spazio (pista con `space`) la navicella fluttua sulla pista arcobaleno: nei tratti senza barriere
+// (`open`) chi esce dal bordo cade nel vuoto, e anche chi non arriva dall'altra parte del salto;
+// dopo un attimo viene riportato in pista (rescue).
 import { angleDiff } from './track.js';
 import { C } from './particles.js';
 
@@ -11,30 +18,24 @@ export const PHYS = {
   topSpeed: 22.5, // m/s (circa 80 km/h)
   accel: 0.78, // quanto in fretta si arriva alla velocità massima
   turn: 1.8, // rad/s a sterzo pieno
-  driftTurn: [0.4, 1.9], // rad/s in derapata: sterzo verso l'esterno .. verso l'interno
-  driftAngle: 0.42, // quanto il kart è girato di traverso in derapata
   gravity: 24,
-  glide: { gravity: 3.6, maxFall: 3.0, turn: 0.9 },
-  hop: 3.6,
-  offroad: 0.52, // velocità sull'erba
+  glide: { gravity: 3.6, maxFall: 3.0, turn: 0.9 }, // deltaplano: si scende piano e si sterza un po'
+  offroad: 0.52, // velocità sull'erba (o nell'acqua bassa)
   coinBonus: 0.01, // +1% di velocità massima per moneta (al massimo 10)
   maxCoins: 10,
   // il kart del giocatore è più facile da guidare (nessun aiuto automatico: sterza solo il pollice):
-  // curva più dolce a sterzo pieno (`turn`, rad/s), derapata più facile da tenere in curva (`driftTurn`,
-  // rad/s: pollice al centro .. sterzo pieno verso la curva), erba che rallenta meno (`offroad`), volante
-  // che segue il pollice in circa `1/response` s e muretti che frenano meno (`wallKeep`: velocità che resta
-  // dopo l'urto più forte)
-  player: { turn: 1.45, driftTurn: [0.35, 1.5], offroad: 0.72, response: 8, wallKeep: 0.8 },
-  // mini-turbo: secondi di derapata per ogni livello (blu, arancione, viola), durata e forza del turbo
-  miniTurbo: [
-    { charge: 0.8, time: 0.65, power: 0.26, color: '#3fa8ff', spark: C.blue },
-    { charge: 1.8, time: 1.1, power: 0.32, color: '#ff8a1a', spark: C.orange },
-    { charge: 3.0, time: 1.55, power: 0.38, color: '#c86bff', spark: C.purple },
-  ],
+  // curva più dolce a sterzo pieno (`turn`, rad/s), erba che rallenta meno (`offroad`), volante che segue
+  // il pollice in circa `1/response` s e muretti che frenano meno (`wallKeep`: velocità che resta dopo
+  // l'urto più forte)
+  player: { turn: 1.45, offroad: 0.72, response: 8, wallKeep: 0.8 },
 };
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const FOAM = [0.92, 0.98, 1.0];
+const FALL = 16; // metri di caduta nel vuoto prima di essere riportati in pista
+const ION = [0.35, 0.9, 1.8]; // scia dei motori della navicella
+const SHALLOW = [0.82, 0.86, 0.72];
 
 export class Kart {
   // race: la scena (pista, mondo, kart, oggetti, suoni); info: { id, name, index, isPlayer, model, skill, paint }
@@ -42,17 +43,19 @@ export class Kart {
     Object.assign(this, info);
     this.race = race;
     const THREE = race.THREE;
+    this.water = Boolean(race.track.def.water);
+    this.space = Boolean(race.track.def.space);
     this.pos = new THREE.Vector3();
     this.heading = 0;
     this.speed = 0;
     this.vy = 0;
     this.onGround = true;
+    this.gliding = false;
+    this.respawn = 0; // secondi al ripescaggio dopo la caduta nel lago (o nel vuoto)
+    this.falling = false; // nello spazio: sta cadendo nel vuoto (non torna più sulla pista da solo)
+    this.lastGround = 0;
     this.steer = 0;
     this.lean = 0;
-    this.drift = 0; // direzione della derapata: -1, 0, 1
-    this.driftCharge = 0;
-    this.driftLevel = -1;
-    this.driftVisual = 0;
     this.boostTime = 0;
     this.boostPower = 0;
     this.boostColor = '#ff7a1a';
@@ -62,11 +65,6 @@ export class Kart {
     this.hitType = null;
     this.hitSpin = 0;
     this.invuln = 0;
-    this.respawn = 0;
-    this.gliding = false;
-    this.trickWindow = 0;
-    this.trick = 0;
-    this.trickDone = false;
     this.coins = 0;
     this.coinsTotal = 0;
     this.item = null;
@@ -89,9 +87,8 @@ export class Kart {
     this.offroad = false;
     this.push = new THREE.Vector3();
     this.q = {};
-    this.input = { steer: 0, drift: false, driftPressed: false, item: false, trick: false };
+    this.input = { steer: 0, item: false };
     this.ai = null;
-    this.lastGround = 0;
   }
 
   // Mette il kart fermo sulla pista al campione idx, spostato di lato.
@@ -105,9 +102,9 @@ export class Kart {
     this.vy = 0;
     this.onGround = true;
     this.gliding = false;
-    this.drift = 0;
-    this.push.set(0, 0, 0);
+    this.falling = false;
     this.lastGround = idx;
+    this.push.set(0, 0, 0);
   }
 
   get controllable() {
@@ -135,8 +132,6 @@ export class Kart {
     this.hitTime = type === 'tumble' ? 1.5 : 1.15;
     this.invuln = this.hitTime + 0.7;
     this.hitSpin = 0;
-    this.drift = 0;
-    this.driftCharge = 0;
     this.boostTime = 0;
     if (type === 'tumble') {
       this.vy = 7;
@@ -167,17 +162,7 @@ export class Kart {
     const human = this.isPlayer && !this.finished;
     this.steer += (steerIn - this.steer) * Math.min(1, dt * (human ? PHYS.player.response : 10));
     if (canDrive && ctl.item && this.item && this.rolling <= 0) race.items.use(this);
-    if (canDrive) this.updateDrift(dt, ctl);
-    else if (this.drift) this.endDrift(false);
-    // trucco in aria (acrobazia): un tocco appena dopo il salto
-    if (canDrive && (ctl.driftPressed || ctl.trick) && !this.onGround && this.trickWindow > 0 && !this.trickDone) {
-      this.trickDone = true;
-      this.trick = 0.5;
-      race.onTrick(this);
-    }
-    ctl.driftPressed = false;
     ctl.item = false;
-    ctl.trick = false;
 
     // velocità
     let top = PHYS.topSpeed * this.skill * this.band * (1 + Math.min(this.coins, PHYS.maxCoins) * PHYS.coinBonus);
@@ -185,7 +170,6 @@ export class Kart {
     if (this.boostTime > 0) top *= 1 + this.boostPower;
     if (this.auraTime > 0) top *= 1.16;
     if (this.blindTime > 0 && !this.isPlayer) top *= 0.88;
-    if (this.drift) top *= 0.985;
     if (race.state !== 'race' || this.hitTime > 0) top = 0;
     if (this.onGround || this.gliding) {
       const rate = this.hitTime > 0 ? 2.6 : this.speed < top ? (this.boostTime > 0 ? 3 : PHYS.accel) : 1.4;
@@ -193,17 +177,8 @@ export class Kart {
     }
 
     // sterzo
-    let yaw;
-    if (this.drift) {
-      // computer: sterzo verso l'esterno = curva larga, verso l'interno = stretta. Giocatore: come lo sterzo
-      // normale, più si sterza verso la curva più si stringe (pollice al centro = curva larga)
-      const k = human ? clamp(this.steer * this.drift, 0, 1) : (this.steer * this.drift + 1) / 2;
-      const turns = human ? PHYS.player.driftTurn : PHYS.driftTurn;
-      yaw = this.drift * (turns[0] + (turns[1] - turns[0]) * k);
-    } else {
-      const grip = clamp(this.speed / 7, 0, 1) * (this.speed > 16 ? 1 - (this.speed - 16) * 0.01 : 1);
-      yaw = this.steer * (human ? PHYS.player.turn : PHYS.turn) * grip;
-    }
+    const grip = clamp(this.speed / 7, 0, 1) * (this.speed > 16 ? 1 - (this.speed - 16) * 0.01 : 1);
+    let yaw = this.steer * (human ? PHYS.player.turn : PHYS.turn) * grip;
     if (!this.onGround) yaw *= this.gliding ? PHYS.glide.turn : 0.35;
     if (this.hitTime > 0) yaw = 0;
     this.heading -= yaw * dt;
@@ -221,30 +196,32 @@ export class Kart {
     this.idx = q.idx;
     this.lateral = q.lateral;
     const s = q.sample;
+    // sopra il vuoto dopo il trampolino non c'è strada (né muretti: solo un limite largo)
     const overGap = s.gap;
-    if (!overGap) this.lastGround = q.idx;
-    // muretti
+    // nello spazio, nei tratti senza barriere: oltre il bordo c'è il vuoto
+    const offEdge = this.space && s.open && !overGap && Math.abs(q.lateral) > T.halfWidth + T.curb + 0.3;
+    if (!overGap && !offEdge && !this.falling) this.lastGround = q.idx;
+    // muretti (o file di boe, o barriere di energia)
     const limit = T.wallAt - 0.8;
-    if (!overGap && Math.abs(q.lateral) > limit) this.hitWall(q, limit);
-    if (overGap && Math.abs(q.lateral) > T.wallAt + 4) this.hitWall(q, T.wallAt + 4);
-    this.offroad = !overGap && Math.abs(this.lateral) > T.halfWidth + T.curb * 0.5;
+    if (!overGap && !s.open && !this.falling && Math.abs(q.lateral) > limit) this.hitWall(q, limit);
+    if (overGap && !this.space && Math.abs(q.lateral) > T.wallAt + 4) this.hitWall(q, T.wallAt + 4);
+    this.offroad = !overGap && !offEdge && Math.abs(this.lateral) > T.halfWidth + T.curb * 0.5;
 
     // altezza
-    this.vertical(dt, q, overGap);
+    this.vertical(dt, q, overGap, offEdge);
     this.features(q);
     this.laps(prevIdx);
     // contromano
     const wrong = Math.abs(angleDiff(this.heading, s.heading)) > 2.1 && this.speed > 3;
     this.wrongWay = wrong ? this.wrongWay + dt : 0;
-    // inclinazione nelle curve (per il pilota)
-    const leanTarget = this.drift ? this.drift * 0.9 : this.steer * Math.min(1, this.speed / 15) * 0.6;
-    this.lean += (leanTarget - this.lean) * Math.min(1, dt * 6);
-    this.driftVisual += ((this.drift ? this.drift * PHYS.driftAngle : 0) - this.driftVisual) * Math.min(1, dt * 7);
+    // inclinazione nelle curve (per il pilota e la moto d'acqua)
+    const leanTarget = this.steer * Math.min(1, this.speed / 15) * 0.6;
+    this.lean += (leanTarget - this.lean) * Math.min(1, dt * (this.water ? 4 : 6));
     this.effects(dt);
   }
 
   timers(dt) {
-    for (const key of ['boostTime', 'auraTime', 'blindTime', 'invuln', 'trickWindow', 'trick', 'rolling', 'moodTime']) {
+    for (const key of ['boostTime', 'auraTime', 'blindTime', 'invuln', 'rolling', 'moodTime']) {
       if (this[key] > 0) this[key] = Math.max(0, this[key] - dt);
     }
     if (this.moodTime <= 0) this.mood = null;
@@ -264,52 +241,8 @@ export class Kart {
     }
   }
 
-  // Derapata: saltello (per il giocatore la chiede da sola AyoKartScene sterzando forte), sterzando si parte di traverso; più dura (e più si
-  // sterza verso l'interno) più cresce il mini-turbo: scintille blu, arancioni e viola. Lasciando si parte.
-  updateDrift(dt, ctl) {
-    if (ctl.driftPressed && this.onGround && !this.drift) {
-      this.vy = PHYS.hop;
-      this.onGround = false;
-      this.hopping = true;
-      if (this.isPlayer) this.race.sfx('hop');
-    }
-    if (!ctl.drift) {
-      this.hopping = false;
-      if (this.drift) this.endDrift(true);
-      return;
-    }
-    if (!this.drift && this.onGround && this.speed > 9 && Math.abs(ctl.steer) > 0.3 && (this.hopping || !this.isPlayer)) {
-      this.hopping = false;
-      this.drift = Math.sign(ctl.steer);
-      this.driftCharge = 0;
-      this.driftLevel = -1;
-    }
-    if (!this.drift) return;
-    if (this.speed < 7 || this.offroad) {
-      this.endDrift(false);
-      return;
-    }
-    if (this.onGround) this.driftCharge += dt * (0.75 + 0.45 * Math.max(0, ctl.steer * this.drift));
-    const lvl = PHYS.miniTurbo.reduce((l, m, i) => (this.driftCharge >= m.charge ? i : l), -1);
-    if (lvl > this.driftLevel) {
-      this.driftLevel = lvl;
-      if (this.isPlayer) this.race.sfx('charge');
-    }
-  }
-
-  endDrift(release) {
-    if (release && this.driftLevel >= 0) {
-      const m = PHYS.miniTurbo[this.driftLevel];
-      this.boost(m.time, m.power, m.color);
-    }
-    this.drift = 0;
-    this.driftCharge = 0;
-    this.driftLevel = -1;
-  }
-
   // Contro il muretto: il kart viene rimesso dentro e scivola lungo il muro, perdendo velocità.
   hitWall(q, limit) {
-    const T = this.race.track;
     const s = q.sample;
     const side = Math.sign(q.lateral);
     const over = Math.abs(q.lateral) - limit;
@@ -326,26 +259,30 @@ export class Kart {
       const keep = 1 - Math.min(this.isPlayer && !this.finished ? 1 - PHYS.player.wallKeep : 0.45, impact * 0.035);
       this.speed = Math.hypot(vx, vz) * keep;
       this.heading = Math.atan2(vx, vz);
-      if (impact > 2.5) {
-        if (this.drift && impact > 6) this.endDrift(false);
-        this.race.onWall(this, impact);
-      }
+      if (impact > 2.5) this.race.onWall(this, impact);
     }
-    void T;
   }
 
-  vertical(dt, q, overGap) {
-    const T = this.race.track;
+  // Altezza: sulla strada la segue; in aria (dossi, trampolini, ribaltato da un oggetto) cade e riatterra;
+  // dalla fine del trampolino grande plana col deltaplano e, se non arriva dall'altra parte, cade nel lago.
+  // Nello spazio sotto il vuoto non c'è niente: chi scende troppo sotto la pista cade (falling) e, dopo
+  // FALL metri, viene riportato in pista.
+  vertical(dt, q, overGap, offEdge = false) {
     const g = PHYS.gravity;
-    // sotto il vuoto c'è il lago
-    const groundY = overGap ? -8 : q.y;
+    if (this.space && (overGap || offEdge) && !this.onGround && this.pos.y < q.y - 1.2) this.falling = true;
+    // sotto il vuoto c'è il lago: si cade fino alla sua superficie (nello spazio: per sempre)
+    const voidBelow = overGap || offEdge || this.falling;
+    const groundY = !voidBelow ? q.y : this.space ? -Infinity : this.race.world.waterLevel;
+    // uscito dal bordo della pista: comincia a cadere
+    if (offEdge && this.onGround) {
+      this.onGround = false;
+      this.vy = Math.min(this.vy, 0);
+    }
     // decollo dalla fine del trampolino: si apre il deltaplano
     if (overGap && this.onGround) {
       this.onGround = false;
       this.vy = Math.max(this.vy, 5.5);
       this.gliding = true;
-      this.trickWindow = 0.45;
-      this.trickDone = false;
       this.race.onGlide(this);
     }
     if (this.onGround) {
@@ -354,39 +291,38 @@ export class Kart {
         // la strada scende più in fretta di quanto si cade: si vola
         this.onGround = false;
         this.vy -= g * dt;
-        this.trickWindow = 0.3;
-        this.trickDone = false;
       } else {
         this.pos.y = groundY;
         this.vy = clamp(follow, -15, 15);
+        return;
       }
     }
-    if (!this.onGround) {
-      if (this.gliding) {
-        this.vy = Math.max(-PHYS.glide.maxFall, this.vy - PHYS.glide.gravity * dt);
-      } else {
-        this.vy -= g * dt;
-      }
-      this.pos.y += this.vy * dt;
-      if (this.pos.y <= groundY && this.vy <= 0) {
-        if (overGap) {
-          // caduto nel lago
-          this.race.onSplash(this);
-          this.respawn = 1.4;
-          this.speed = 0;
-          return;
-        }
-        this.land(groundY);
-      }
+    if (this.gliding && !this.falling) this.vy = Math.max(-PHYS.glide.maxFall, this.vy - PHYS.glide.gravity * dt);
+    else this.vy -= g * dt;
+    this.pos.y += this.vy * dt;
+    if (this.space && this.falling && this.pos.y < q.y - FALL) {
+      // caduto nel vuoto
+      this.race.onSplash(this);
+      this.respawn = 1.3;
+      this.speed = 0;
+      return;
     }
-    void T;
+    if (this.pos.y <= groundY && this.vy <= 0) {
+      if (overGap) {
+        // caduto nel lago
+        this.race.onSplash(this);
+        this.respawn = 1.4;
+        this.speed = 0;
+        return;
+      }
+      this.land(groundY);
+    }
   }
 
   land(groundY) {
     const wasHigh = this.vy < -6;
     this.pos.y = groundY;
     this.onGround = true;
-    // hopping resta: con la derapata ancora richiesta dopo il saltello, la derapata parte appena si sterza
     if (this.gliding) {
       this.gliding = false;
       this.race.onLand(this, true);
@@ -394,16 +330,13 @@ export class Kart {
       this.race.onLand(this, false);
     }
     this.vy = 0;
-    // acrobazia riuscita: turbo all'atterraggio
-    if (this.trickDone) this.boost(0.8, 0.3, '#ffd23f');
-    this.trickDone = false;
-    this.trickWindow = 0;
   }
 
-  // Ripescato dopo la caduta nel lago: di nuovo sulla pista, prima del trampolino.
+  // Ripescato dopo la caduta nel lago (o nel vuoto): di nuovo sulla pista, prima del trampolino o poco
+  // prima di dove è caduto.
   rescue() {
     const T = this.race.track;
-    const idx = T.sample(Math.round(this.lastGround)).gap ? T.rampEnd - 40 : this.lastGround - 25;
+    const idx = T.sample(Math.round(this.lastGround)).gap ? T.rampEnd - 40 : this.lastGround - (this.space ? 10 : 25);
     this.placeAt(((idx % T.n) + T.n) % T.n, 0);
     this.invuln = 1.6;
     this.race.onRescue(this);
@@ -424,8 +357,6 @@ export class Kart {
         this.onGround = false;
         this.vy = 7.5;
         this.pos.y += 0.3;
-        this.trickWindow = 0.45;
-        this.trickDone = false;
         if (this.isPlayer) this.race.sfx('jump');
       }
     }
@@ -450,44 +381,39 @@ export class Kart {
     this.progress = (this.lap - 1) * n + this.idx;
   }
 
-  // Scintille, polvere e fumo.
+  // Polvere sull'erba, fiamme del turbo, fumo, aura; sull'acqua schizzi, scia e "coda di gallo".
   effects(dt) {
+    if (!this.near) return;
     const P = this.race.world.particles;
-    const sin = Math.sin(this.heading + this.driftVisual * -1);
-    const cos = Math.cos(this.heading + this.driftVisual * -1);
+    const sin = Math.sin(this.heading);
+    const cos = Math.cos(this.heading);
     const rx = -cos;
     const rz = sin;
-    if (!this.near) return;
-    const back = (side, up = 0.1) => ({
-      x: this.pos.x - sin * 0.8 + rx * side * 0.75,
+    const back = (side, up = 0.1, dist = 0.8) => ({
+      x: this.pos.x - sin * dist + rx * side * 0.75,
       y: this.pos.y + up,
-      z: this.pos.z - cos * 0.8 + rz * side * 0.75,
+      z: this.pos.z - cos * dist + rz * side * 0.75,
     });
-    if (this.drift && this.onGround) {
-      const m = PHYS.miniTurbo[this.driftLevel];
-      for (const side of [-1, 1]) {
-        if (Math.random() < 0.7) {
-          const b = back(side);
-          P.spark({ ...b, vx: rand(-2, 2) - sin * 3, vy: rand(1, 3.5), vz: rand(-2, 2) - cos * 3, life: 0.28, size: m ? 0.22 : 0.12, color: m ? m.spark : [1.2, 1.1, 0.9], gravity: 12 });
-        }
+    if (this.water) {
+      this.waterEffects(P, sin, cos, rx, rz);
+    } else if (this.space) {
+      // scia di scintille dei motori della navicella
+      if (this.speed > 6 && Math.random() < 0.55) {
+        const b = back(Math.random() < 0.5 ? -0.83 : 0.83, 0.55, 1.55);
+        P.spark({ ...b, vx: -sin * 2 + rand(-0.4, 0.4), vy: rand(-0.3, 0.3), vz: -cos * 2 + rand(-0.4, 0.4), life: 0.35, size: 0.22, color: ION });
       }
-      if (Math.random() < 0.4) {
-        const b = back(-this.drift);
-        P.puff({ ...b, vx: rand(-1, 1), vy: 0.8, vz: rand(-1, 1), life: 0.6, size: 0.5, grow: 1.2, color: C.smoke, alpha: 0.35 });
-      }
-    }
-    if (this.offroad && this.onGround && this.speed > 5 && Math.random() < 0.8) {
+    } else if (this.offroad && this.onGround && this.speed > 5 && Math.random() < 0.8) {
       const b = back(Math.random() < 0.5 ? -1 : 1, 0.2);
       P.puff({ ...b, vx: rand(-1.5, 1.5) - sin * 2, vy: rand(1, 2.5), vz: rand(-1.5, 1.5) - cos * 2, life: 0.55, size: 0.4, grow: 0.9, color: this.race.world.groundHeight(this.pos.x, this.pos.z) < 2.2 ? C.dust : C.grass, gravity: 3, alpha: 0.7 });
     }
     if (this.boostTime > 0 && Math.random() < 0.9) {
       for (const side of [-1, 1]) {
-        const b = back(side * 0.27, 0.55);
+        const b = this.water ? back(side * 0.2, 0.35, 1.5) : back(side * 0.27, 0.55);
         P.spark({ ...b, x: b.x - sin * 0.6, z: b.z - cos * 0.6, vx: -sin * 4 + rand(-1, 1), vy: rand(0, 1.2), vz: -cos * 4 + rand(-1, 1), life: 0.22, size: 0.35, color: C.fire });
       }
     }
     if (this.hitTime > 0 && Math.random() < 0.6) {
-      P.puff({ x: this.pos.x, y: this.pos.y + 0.8, z: this.pos.z, vx: rand(-1, 1), vy: rand(1, 2.5), vz: rand(-1, 1), life: 0.8, size: 0.6, grow: 1.4, color: C.smoke, alpha: 0.5 });
+      P.puff({ x: this.pos.x, y: this.pos.y + 0.8, z: this.pos.z, vx: rand(-1, 1), vy: rand(1, 2.5), vz: rand(-1, 1), life: 0.8, size: 0.6, grow: 1.4, color: this.water ? FOAM : C.smoke, alpha: 0.5 });
     }
     if (this.auraTime > 0 && Math.random() < 0.7) {
       P.spark({ x: this.pos.x + rand(-1, 1), y: this.pos.y + rand(0.2, 1.8), z: this.pos.z + rand(-1, 1), vx: 0, vy: rand(1, 3), vz: 0, life: 0.5, size: 0.3, color: C.purple });
@@ -495,19 +421,87 @@ export class Kart {
     void dt;
   }
 
+  // Moto d'acqua: getto d'acqua dietro (più alto con la velocità e col turbo), schizzi ai lati della
+  // prua, scia di schiuma che resta sull'acqua; nell'acqua bassa schizzi color sabbia.
+  waterEffects(P, sin, cos, rx, rz) {
+    if (!this.onGround) return;
+    const v = clamp(this.speed / PHYS.topSpeed, 0, 1.6);
+    if (v < 0.08) return;
+    const y = this.race.world.waveAt(this.pos.x, this.pos.z);
+    const tx = this.pos.x - sin * 1.55;
+    const tz = this.pos.z - cos * 1.55;
+    // coda di gallo: il getto che sale dietro la moto
+    const jets = this.boostTime > 0 ? 3 : 2;
+    for (let i = 0; i < jets; i++) {
+      if (Math.random() > v) continue;
+      const up = (2.6 + Math.random() * 2.2) * Math.min(1.3, v + (this.boostTime > 0 ? 0.3 : 0));
+      const backSpeed = this.speed * rand(0.15, 0.35);
+      P.puff({
+        x: tx + rand(-0.15, 0.15), y: y + 0.25, z: tz + rand(-0.15, 0.15),
+        vx: -sin * backSpeed + rand(-0.6, 0.6) - rx * this.lean * 2, vy: up, vz: -cos * backSpeed + rand(-0.6, 0.6) - rz * this.lean * 2,
+        life: 0.75, size: 0.32, grow: 0.9, color: this.offroad ? SHALLOW : FOAM, gravity: 10, drag: 0.6, alpha: 0.75,
+      });
+    }
+    // schizzi ai lati della prua, più forti in curva dal lato esterno
+    for (const side of [-1, 1]) {
+      const k = 0.35 + Math.max(0, -side * this.lean) * 1.6;
+      if (Math.random() > v * k) continue;
+      const out = rand(2, 4) * (0.6 + k);
+      P.puff({
+        x: this.pos.x + sin * 0.6 + rx * side * 0.6, y: y + 0.15, z: this.pos.z + cos * 0.6 + rz * side * 0.6,
+        vx: rx * side * out - sin * this.speed * 0.1, vy: rand(1.2, 2.6), vz: rz * side * out - cos * this.speed * 0.1,
+        life: 0.5, size: 0.24, grow: 0.5, color: this.offroad ? SHALLOW : FOAM, gravity: 9, drag: 1, alpha: 0.7,
+      });
+    }
+    // scia: schiuma ferma sull'acqua che si allarga e sparisce
+    if (Math.random() < 0.45 + v * 0.4) {
+      for (const side of [-1, 1]) {
+        P.puff({
+          x: tx + rx * side * 0.45, y: y + 0.04, z: tz + rz * side * 0.45,
+          vx: rx * side * 0.9, vy: 0, vz: rz * side * 0.9,
+          life: 1.6, size: 0.5, grow: 1.5, color: FOAM, drag: 1.2, alpha: 0.45,
+        });
+      }
+    }
+  }
+
   // Posizione del modello 3D (dopo update).
   syncModel(dt, near) {
     const m = this.model;
     const r = m.root;
+    const world = this.race.world;
     r.position.copy(this.pos);
-    r.rotation.y = this.heading - this.driftVisual;
-    m.blob.position.set(this.pos.x, Math.max(this.race.groundUnder(this), this.pos.y - 30) + 0.04, this.pos.z);
-    m.blob.rotation.z = -(this.heading - this.driftVisual);
-    // inclinazione: salita/discesa della strada, rollio in curva, testacoda, acrobazie
+    r.rotation.y = this.heading;
     const T = this.race.track;
     const s = T.sample(Math.round(this.idx));
     const along = Math.cos(angleDiff(this.heading, s.heading));
-    const pitch = this.onGround ? -Math.atan(s.slope) * along : clamp(-this.vy * 0.03, -0.35, 0.35);
+    let pitch;
+    let roll;
+    if (this.water) {
+      // galleggia sulle onde: su e giù, prua che si alza in velocità e segue le onde
+      const sin = Math.sin(this.heading);
+      const cos = Math.cos(this.heading);
+      const front = world.waveAt(this.pos.x + sin * 1.2, this.pos.z + cos * 1.2);
+      const rear = world.waveAt(this.pos.x - sin * 1.2, this.pos.z - cos * 1.2);
+      const bob = (front + rear) / 2;
+      if (this.onGround) r.position.y = this.pos.y + bob;
+      const planing = clamp(this.speed / PHYS.topSpeed, 0, 1.3) * 0.075 + (this.boostTime > 0 ? 0.04 : 0);
+      pitch = this.onGround ? -Math.atan((front - rear) / 2.4) - planing : clamp(-this.vy * 0.03, -0.35, 0.35);
+      roll = this.lean * 0.55;
+      m.blob.position.set(this.pos.x, Math.max(world.waterLevel, this.pos.y - 30) + 0.06 + bob, this.pos.z);
+    } else if (this.space) {
+      // fluttua: su e giù piano, si inclina nelle curve come un aereo
+      r.position.y = this.pos.y + Math.sin(world.time * 2.6 + this.index * 1.7) * 0.07;
+      pitch = this.onGround ? -Math.atan(s.slope) * along : clamp(-this.vy * 0.03, -0.35, 0.35);
+      roll = this.lean * 0.5;
+      m.blob.position.set(this.pos.x, (this.falling ? this.pos.y - 30 : this.race.groundUnder(this)) + 0.04, this.pos.z);
+    } else {
+      pitch = this.onGround ? -Math.atan(s.slope) * along : clamp(-this.vy * 0.03, -0.35, 0.35);
+      roll = -this.lean * 0.06;
+      m.blob.position.set(this.pos.x, Math.max(this.race.groundUnder(this), this.pos.y - 30) + 0.04, this.pos.z);
+    }
+    m.blob.rotation.z = -this.heading;
+    // testacoda e ribaltamento
     let spinY = 0;
     let flipX = 0;
     if (this.hitTime > 0) {
@@ -517,15 +511,13 @@ export class Kart {
       if (this.hitType === 'tumble') flipX = ease * Math.PI * 2;
       else if (this.hitType === 'spin') spinY = ease * Math.PI * 4;
     }
-    let trickRoll = 0;
-    if (this.trick > 0) trickRoll = (1 - this.trick / 0.5) * Math.PI * 2 * (this.index % 2 ? 1 : -1);
     const t = m.tilt;
     t.rotation.order = 'YXZ';
     t.rotation.y = spinY;
     if (this.hitTime > 0) t.rotation.x = pitch + flipX;
     else t.rotation.x += (pitch - t.rotation.x) * Math.min(1, dt * 10);
-    t.rotation.z = -this.lean * 0.06 + trickRoll;
-    this.look = this.drift ? -this.drift * 0.2 : 0;
+    t.rotation.z += (roll - t.rotation.z) * Math.min(1, dt * 10);
+    this.look = 0;
     m.update(this, dt, near);
   }
 }
@@ -534,8 +526,7 @@ export class Kart {
 
 // Il computer segue la pista guardando avanti (più avanti quando va forte), tiene una sua corsia che
 // cambia ogni tanto, taglia le curve all'interno, evita kart e trappole davanti, va a prendere i cubi
-// quando non ha oggetti, derapa nelle curve strette (e prende il mini-turbo, più spesso se è bravo)
-// e usa gli oggetti al momento giusto (more o meno).
+// quando non ha oggetti e usa gli oggetti al momento giusto (più o meno).
 export class AiDriver {
   constructor(kart, skill = 0.5) {
     this.kart = kart;
@@ -543,9 +534,7 @@ export class AiDriver {
     this.lane = rand(-3.5, 3.5);
     this.laneTime = rand(1, 4);
     this.hold = rand(1.5, 4);
-    this.drifting = false;
-    this.driftWant = 0;
-    this.out = { steer: 0, drift: false, driftPressed: false, item: false };
+    this.out = { steer: 0, item: false };
     this.wobble = Math.random() * 10;
   }
 
@@ -589,35 +578,11 @@ export class AiDriver {
     const desired = Math.atan2(p.x - k.pos.x, p.z - k.pos.z);
     const diff = angleDiff(desired, k.heading); // positivo = il punto è a sinistra
     let steer = clamp(-diff * 2.6, -1, 1);
-    // abbagliato dal flash: sterza un po' a caso
+    // lacca in faccia: non vede la pista e sterza un po' a caso
     if (k.blindTime > 0) {
       this.wobble += dt * 3;
       steer = clamp(steer + Math.sin(this.wobble * 2.3) * 0.6, -1, 1);
     }
-    // derapata nelle curve strette
-    out.driftPressed = false;
-    const sharp = Math.abs(turn);
-    if (!this.drifting && sharp > 0.55 && k.speed > 13 && k.onGround && !k.offroad) {
-      this.drifting = true;
-      this.driftWant = Math.sign(-turn);
-      out.driftPressed = true;
-      // quanto tenere: i più bravi aspettano l'arancione
-      this.driftUntil = Math.random() < 0.25 + this.skill * 0.5 ? PHYS.miniTurbo[1].charge + 0.1 : PHYS.miniTurbo[0].charge + 0.1;
-    }
-    if (this.drifting) {
-      this.driftTime = out.driftPressed ? 0 : (this.driftTime ?? 0) + dt;
-      if (k.drift) {
-        // si lascia a fine curva, col mini-turbo che voleva (o se la curva è finita del tutto)
-        const done = (sharp < 0.2 && k.driftCharge >= this.driftUntil) || sharp < 0.07 || this.driftTime > 4.5;
-        if (done) this.drifting = false;
-        steer = clamp(steer * 1.15, -1, 1);
-      } else {
-        // saltello in corso: si sterza verso la curva; se la derapata non parte, si lascia perdere
-        steer = this.driftWant;
-        if (this.driftTime > 0.7) this.drifting = false;
-      }
-    }
-    out.drift = this.drifting;
     out.steer = steer;
     // oggetti
     out.item = false;

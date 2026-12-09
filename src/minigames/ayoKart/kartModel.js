@@ -1,17 +1,37 @@
-// Il kart in 3D, disegnato nel codice (carrozzeria lucida, pance laterali, motore con gli scarichi,
-// alettone, ruote che girano e sterzano, volante), con sopra il pilota: il personaggio 3D fatto con
-// VIVERSE/VRoid (file .vrm), seduto con le mani sul volante, oppure un pupazzo con la sua faccia se il
-// modello manca. Sul retro e sul muso c'è la faccia del pilota, così si riconosce chi hai davanti.
+// Il mezzo in 3D, disegnato nel codice, con sopra il pilota: il personaggio 3D fatto con VIVERSE/VRoid
+// (file .vrm), oppure un pupazzo con la sua faccia se il modello manca. Sul retro e sul davanti c'è la
+// faccia del pilota, così si riconosce chi hai davanti. Tre mezzi (`vehicle`):
+// - 'kart': carrozzeria lucida, pance laterali, motore con gli scarichi, alettone, ruote che girano e
+//   sterzano, volante; il pilota è seduto con le gambe in avanti e le mani sul volante;
+// - 'jetski' (moto d'acqua): scafo bianco, coperta e cofano del colore del pilota, sella lunga, manubrio
+//   che gira, getto d'acqua dietro; il pilota sta a cavalcioni, piegato in avanti, mani sul manubrio.
+// - 'ship' (navicella spaziale): fusoliera a punta, due motori con gli ugelli che si illuminano, ali a
+//   freccia, cloche; fluttua sopra la pista con una luce azzurra sotto; il pilota è seduto come nel kart.
 //
-// Spazio del kart: +Z in avanti, +Y in alto, quindi la destra del pilota è -X (e la sinistra +X).
-// root: posizione e direzione; tilt: inclinazione su salite e curve, saltelli, testacoda, acrobazie.
+// Spazio del mezzo: +Z in avanti, +Y in alto, quindi la destra del pilota è -X (e la sinistra +X).
+// root: posizione e direzione; tilt: inclinazione su salite, curve e onde, testacoda, ribaltamenti.
 import { getThree } from '../ayoVolley/three.js';
 import { VrmBody } from '../ayoVolley/VrmBody.js';
 import { gliderTexture } from './textures.js';
 import { mergeAll } from './world.js';
 
-const SEAT = { y: 0.5, z: -0.36 }; // dove sta il bacino del pilota
-const WHEEL = { y: 0.76, z: 0.22, radius: 0.17, tilt: -0.75 }; // volante
+const WHEEL = { y: 0.76, z: 0.22, radius: 0.17, tilt: -0.75 }; // volante del kart
+const BAR = { y: 1.12, z: 0.24, half: 0.34 }; // manubrio della moto d'acqua (metà larghezza)
+const BAR_TURN = 0.4; // di quanto gira il manubrio a sterzo pieno (radianti)
+// Come sta seduto il pilota: bacino (seat), busto in avanti (lean), direzioni di cosce, stinchi e piedi
+// (spazio del mezzo, x verso il lato della gamba), gomiti (elbow, verso fuori-giù-dietro).
+const RIGS = {
+  kart: {
+    seat: { y: 0.5, z: -0.36 }, lean: -0.2, thigh: [0.2, 0.16, 1], shin: [0.04, -0.55, 1], foot: [0, 0.5, 1], elbow: [1, -0.7, -0.3],
+  },
+  jetski: {
+    seat: { y: 0.96, z: -0.36 }, lean: 0.42, thigh: [0.55, -0.5, 0.72], shin: [0.14, -1, -0.22], foot: [0.05, -0.15, 1], elbow: [1, -0.5, -0.6],
+  },
+  ship: {
+    seat: { y: 0.74, z: -0.34 }, lean: -0.1, thigh: [0.2, 0.08, 1], shin: [0.05, -0.45, 1], foot: [0, 0.5, 1], elbow: [1, -0.6, -0.3],
+  },
+};
+const SHIP_BAR = { y: 1.02, z: 0.26, half: 0.27 }; // cloche della navicella (metà larghezza)
 const FINGERS = ['Index', 'Middle', 'Ring', 'Little'];
 
 // Colori del kart di ogni pilota: [carrozzeria, dettagli]
@@ -23,16 +43,23 @@ const PAINTS = [
 export const paintFor = (index) => PAINTS[index % PAINTS.length];
 
 export class KartModel {
-  // paint: [colore, dettagli]; face: <canvas> della faccia; vrm: modello del pilota (o null)
-  constructor({ paint, face, vrm }) {
+  // paint: [colore, dettagli]; face: <canvas> della faccia; vrm: modello del pilota (o null);
+  // vehicle: 'kart' o 'jetski'
+  constructor({ paint, face, vrm, vehicle = 'kart' }) {
     const THREE = getThree();
     this.THREE = THREE;
+    this.vehicle = vehicle;
+    this.rig = RIGS[vehicle] ?? RIGS.kart;
     this.root = new THREE.Group();
     this.tilt = new THREE.Group();
     this.root.add(this.tilt);
     this.disposables = [];
-    this.build(paint, face);
-    this.driver = vrm ? new VrmDriver(vrm, this.tilt) : new DummyDriver(this.tilt, face, paint);
+    this.wheels = [];
+    if (vehicle === 'jetski') this.buildJetski(paint);
+    else if (vehicle === 'ship') this.buildShip(paint);
+    else this.buildKart(paint);
+    this.buildCommon(paint, face);
+    this.driver = vrm ? new VrmDriver(vrm, this.tilt, this.rig) : new DummyDriver(this.tilt, face, paint, this.rig);
     this.root.traverse((o) => {
       if (o.isMesh && !o.userData.noShadow) {
         o.castShadow = true;
@@ -51,25 +78,48 @@ export class KartModel {
     return this.mats.get(key);
   }
 
-  build([color, accent], face) {
+  // Materiali comuni, liste dei pezzi per materiale e `put` per aggiungere un pezzo (spostato, girato,
+  // ingrandito) a una lista. I pezzi di ogni lista diventano una sola mesh (flush).
+  kit([color, accent]) {
     const THREE = this.THREE;
-    const paint = this.mat('paint', () => new THREE.MeshPhysicalMaterial({ color, metalness: 0.35, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 }));
-    const trim = this.mat('accent', () => new THREE.MeshStandardMaterial({ color: accent, metalness: 0.2, roughness: 0.35 }));
-    const dark = this.mat('dark', () => new THREE.MeshStandardMaterial({ color: '#24262f', metalness: 0.3, roughness: 0.55 }));
-    const chrome = this.mat('chrome', () => new THREE.MeshStandardMaterial({ color: '#eef0f6', metalness: 1, roughness: 0.12 }));
-    const rubber = this.mat('rubber', () => new THREE.MeshStandardMaterial({ color: '#17171b', roughness: 0.92 }));
-    const parts = { paint: [], trim: [], dark: [], chrome: [] };
+    const mats = {
+      paint: this.mat('paint', () => new THREE.MeshPhysicalMaterial({ color, metalness: 0.35, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 })),
+      trim: this.mat('accent', () => new THREE.MeshStandardMaterial({ color: accent, metalness: 0.2, roughness: 0.35 })),
+      dark: this.mat('dark', () => new THREE.MeshStandardMaterial({ color: '#24262f', metalness: 0.3, roughness: 0.55 })),
+      chrome: this.mat('chrome', () => new THREE.MeshStandardMaterial({ color: '#eef0f6', metalness: 1, roughness: 0.12 })),
+      rubber: this.mat('rubber', () => new THREE.MeshStandardMaterial({ color: '#17171b', roughness: 0.92 })),
+      hull: this.mat('hull', () => new THREE.MeshPhysicalMaterial({ color: '#f4f6f8', metalness: 0.1, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15 })),
+    };
+    const parts = { paint: [], trim: [], dark: [], chrome: [], rubber: [], hull: [] };
     const put = (list, geo, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
       const m = new THREE.Matrix4().compose(
         new THREE.Vector3(x, y, z),
         new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
         new THREE.Vector3(sx, sy, sz),
       );
-      let g = geo.index ? geo.toNonIndexed() : geo;
+      const g = geo.index ? geo.toNonIndexed() : geo;
       g.applyMatrix4(m);
       for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
+      if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       list.push(g);
     };
+    return { ...mats, mats, parts, put };
+  }
+
+  flush(parts, mats, parent = this.tilt) {
+    const THREE = this.THREE;
+    for (const [key, list] of Object.entries(parts)) {
+      if (!list.length) continue;
+      const g = mergeAll(THREE, list);
+      g.computeVertexNormals();
+      this.disposables.push(g);
+      parent.add(new THREE.Mesh(g, mats[key]));
+    }
+  }
+
+  buildKart(colors) {
+    const THREE = this.THREE;
+    const { trim, dark, chrome, rubber, mats, parts, put } = this.kit(colors);
     // vasca della carrozzeria (vista dall'alto, arrotondata)
     const shape = new THREE.Shape();
     const outline = [[-0.6, -1.0], [0.6, -1.0], [0.66, 0.2], [0.44, 0.92], [0.2, 1.14], [-0.2, 1.14], [-0.44, 0.92], [-0.66, 0.2]];
@@ -105,15 +155,7 @@ export class KartModel {
     }
     // piantone dello sterzo
     put(parts.dark, new THREE.CylinderGeometry(0.03, 0.03, 0.46, 8), 0, 0.58, 0.38, WHEEL.tilt);
-    const meshes = [
-      [parts.paint, paint], [parts.trim, trim], [parts.dark, dark], [parts.chrome, chrome],
-    ];
-    for (const [list, material] of meshes) {
-      const g = mergeAll(THREE, list);
-      g.computeVertexNormals();
-      this.disposables.push(g);
-      this.tilt.add(new THREE.Mesh(g, material));
-    }
+    this.flush(parts, mats);
     // volante
     this.wheel = new THREE.Group();
     this.wheel.position.set(0, WHEEL.y, WHEEL.z);
@@ -126,34 +168,7 @@ export class KartModel {
     const spoke = new THREE.Mesh(this.geo(new THREE.BoxGeometry(WHEEL.radius * 2, 0.03, 0.02)), dark);
     this.wheelSpin.add(ring, hub, spoke);
     this.tilt.add(this.wheel);
-    // facce del pilota: dietro (sopra il motore) e sul muso
-    if (face) {
-      const tex = new THREE.CanvasTexture(face);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.magFilter = THREE.NearestFilter;
-      tex.minFilter = THREE.NearestFilter;
-      tex.generateMipmaps = false;
-      this.disposables.push(tex);
-      const plateMat = this.mat('plate', () => new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.6 }));
-      const plateBg = this.mat('plateBg', () => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 }));
-      const back = new THREE.Group();
-      const disc = new THREE.Mesh(this.geo(new THREE.CircleGeometry(0.27, 24)), plateBg);
-      const pic = new THREE.Mesh(this.geo(new THREE.PlaneGeometry(0.46, 0.46)), plateMat);
-      pic.position.z = 0.005;
-      back.add(disc, pic);
-      back.position.set(0, 0.5, -1.2);
-      back.scale.setScalar(0.82);
-      back.rotation.set(0.35, Math.PI, 0); // un po' inclinata all'indietro: si vede bene da dietro e lascia vedere il pilota
-      this.tilt.add(back);
-      const front = back.clone();
-      front.position.set(0, 0.6, 1.02);
-      front.rotation.set(-0.9, 0, 0);
-      front.scale.setScalar(0.85);
-      this.tilt.add(front);
-      for (const g of [back, front]) g.traverse((o) => { o.userData.noShadow = true; });
-    }
     // ruote
-    this.wheels = [];
     const makeWheel = (x, y, z, r, w, front) => {
       const pivot = new THREE.Group();
       pivot.position.set(x, y, z);
@@ -176,7 +191,219 @@ export class KartModel {
       makeWheel(side * 0.76, 0.3, -0.72, 0.3, 0.34, false);
       makeWheel(side * 0.7, 0.25, 0.84, 0.25, 0.26, true);
     }
-    // fiamme degli scarichi (turbo)
+  }
+
+  // Moto d'acqua: scafo bianco a V, coperta e cofano del colore del pilota, fascia dei dettagli, sella
+  // lunga, pedane scure, manubrio (this.bar, gira con lo sterzo), maniglia e getto d'acqua dietro.
+  buildJetski(colors) {
+    const THREE = this.THREE;
+    const { dark, chrome, rubber, mats, parts, put } = this.kit(colors);
+    const outline = [
+      [-0.5, -1.45], [0.5, -1.45], [0.6, -0.9], [0.62, 0], [0.55, 0.6], [0.38, 1.1], [0.16, 1.5], [0, 1.6],
+      [-0.16, 1.5], [-0.38, 1.1], [-0.55, 0.6], [-0.62, 0], [-0.6, -0.9],
+    ];
+    const slab = (scale, depth, bevel) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(outline[0][0] * scale, outline[0][1] * scale);
+      for (const [x, y] of outline.slice(1)) shape.lineTo(x * scale, y * scale);
+      shape.closePath();
+      const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 4 });
+      g.rotateX(Math.PI / 2); // la sagoma vista dall'alto diventa orizzontale, lo spessore va verso il basso
+      return g;
+    };
+    // scafo (bianco) con la carena a V sotto
+    put(parts.hull, slab(1, 0.26, 0.08), 0, 0.3, 0);
+    put(parts.hull, new THREE.CapsuleGeometry(0.36, 2.1, 6, 14), 0, 0.02, 0.05, Math.PI / 2, 0, 0, 1.3, 1, 0.5);
+    // fascia colorata tra scafo e coperta
+    put(parts.trim, slab(1.015, 0.05, 0.03), 0, 0.37, 0);
+    // coperta e cofano
+    put(parts.paint, slab(0.93, 0.14, 0.06), 0, 0.5, 0);
+    put(parts.paint, new THREE.SphereGeometry(0.5, 24, 14), 0, 0.55, 0.64, 0, 0, 0, 0.92, 0.5, 1.25);
+    put(parts.dark, new THREE.SphereGeometry(0.22, 16, 10), 0, 0.9, 0.3, 0, 0, 0, 1.15, 0.7, 1);
+    // parabrezza fumé
+    put(parts.dark, new THREE.BoxGeometry(0.46, 0.02, 0.28), 0, 0.98, 0.5, -0.65);
+    // sella lunga con la gobba dietro
+    put(parts.dark, new THREE.CapsuleGeometry(0.21, 1.0, 6, 14), 0, 0.72, -0.52, Math.PI / 2, 0, 0, 1.05, 1, 0.7);
+    put(parts.trim, new THREE.CapsuleGeometry(0.17, 0.25, 6, 12), 0, 0.8, -1.02, Math.PI / 2, 0, 0, 1.1, 1, 0.7);
+    for (const side of [-1, 1]) {
+      // pedane antiscivolo ai lati della sella
+      put(parts.rubber, new THREE.BoxGeometry(0.24, 0.04, 1.15), side * 0.42, 0.565, -0.42);
+      // pinne dietro
+      put(parts.trim, new THREE.BoxGeometry(0.05, 0.14, 0.42), side * 0.6, 0.12, -1.12);
+      // specchietti
+      put(parts.dark, new THREE.BoxGeometry(0.12, 0.08, 0.03), side * 0.36, 0.86, 0.6, 0, side * 0.3, 0);
+    }
+    // piattaforma di poppa, maniglia e getto d'acqua
+    put(parts.rubber, new THREE.BoxGeometry(0.9, 0.04, 0.32), 0, 0.53, -1.26);
+    put(parts.chrome, new THREE.TorusGeometry(0.14, 0.022, 8, 16, Math.PI), 0, 0.82, -1.22, 0, Math.PI / 2, 0);
+    put(parts.chrome, new THREE.CylinderGeometry(0.1, 0.12, 0.3, 14), 0, 0.08, -1.5, Math.PI / 2);
+    // piantone del manubrio
+    put(parts.dark, new THREE.CylinderGeometry(0.035, 0.05, 0.32, 10), 0, 1.0, 0.27, -0.35);
+    this.flush(parts, mats);
+    // manubrio
+    this.barAt = BAR;
+    this.bar = new THREE.Group();
+    this.bar.position.set(0, BAR.y, BAR.z);
+    const bar = new THREE.Mesh(this.geo(new THREE.CylinderGeometry(0.022, 0.022, BAR.half * 2 + 0.06, 10)), chrome);
+    bar.rotation.z = Math.PI / 2;
+    this.bar.add(bar);
+    for (const side of [-1, 1]) {
+      const grip = new THREE.Mesh(this.geo(new THREE.CylinderGeometry(0.034, 0.034, 0.15, 10)), rubber);
+      grip.rotation.z = Math.PI / 2;
+      grip.position.x = side * (BAR.half - 0.02);
+      this.bar.add(grip);
+    }
+    this.bar.add(new THREE.Mesh(this.geo(new THREE.BoxGeometry(0.12, 0.06, 0.08)), dark));
+    this.tilt.add(this.bar);
+  }
+
+  // Navicella spaziale: fusoliera a punta del colore del pilota, pancia scura, due motori ai lati con gli
+  // ugelli che si illuminano (this.thrusters, più forti con la velocità), ali a freccia con le luci rossa e
+  // verde, deriva, abitacolo aperto col parabrezza, cloche (this.bar) e la luce azzurra sotto, perché
+  // fluttua sopra la pista.
+  buildShip(colors) {
+    const THREE = this.THREE;
+    const { dark, chrome, mats, parts, put } = this.kit(colors);
+    const outline = [
+      [-0.48, -1.3], [0.48, -1.3], [0.6, -0.6], [0.58, 0.3], [0.4, 1.0], [0.16, 1.6], [-0.16, 1.6], [-0.4, 1.0],
+      [-0.58, 0.3], [-0.6, -0.6],
+    ];
+    const shape = new THREE.Shape();
+    shape.moveTo(...outline[0]);
+    for (const p of outline.slice(1)) shape.lineTo(...p);
+    shape.closePath();
+    const body = new THREE.ExtrudeGeometry(shape, { depth: 0.2, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 3, curveSegments: 4 });
+    body.rotateX(Math.PI / 2);
+    put(parts.paint, body, 0, 0.62, 0);
+    // pancia scura arrotondata e muso
+    put(parts.dark, new THREE.CapsuleGeometry(0.38, 1.9, 6, 14), 0, 0.36, 0.05, Math.PI / 2, 0, 0, 1.25, 1, 0.42);
+    put(parts.paint, new THREE.SphereGeometry(0.45, 22, 14), 0, 0.6, 1.0, 0, 0, 0, 0.78, 0.42, 1.35);
+    put(parts.trim, new THREE.SphereGeometry(0.2, 16, 10), 0, 0.66, 1.62, 0, 0, 0, 0.6, 0.5, 0.9);
+    // fascia dei dettagli lungo i fianchi
+    for (const side of [-1, 1]) put(parts.trim, new THREE.BoxGeometry(0.04, 0.07, 1.8), side * 0.66, 0.5, -0.1, 0, side * 0.03, 0);
+    // abitacolo: sedile, schienale, cruscotto e piantone della cloche
+    put(parts.dark, new THREE.BoxGeometry(0.5, 0.1, 0.46), 0, 0.66, -0.36);
+    put(parts.dark, new THREE.BoxGeometry(0.52, 0.6, 0.12), 0, 0.96, -0.66, -0.25);
+    put(parts.dark, new THREE.BoxGeometry(0.66, 0.18, 0.3), 0, 0.8, 0.56, -0.35);
+    put(parts.dark, new THREE.CylinderGeometry(0.03, 0.04, 0.3, 8), 0, 0.88, 0.32, -0.5);
+    // motori ai lati
+    for (const side of [-1, 1]) {
+      put(parts.trim, new THREE.CylinderGeometry(0.21, 0.25, 1.3, 18), side * 0.8, 0.52, -0.5, Math.PI / 2);
+      put(parts.paint, new THREE.SphereGeometry(0.21, 16, 10), side * 0.8, 0.52, 0.15, 0, 0, 0, 1, 1, 1.4);
+      put(parts.chrome, new THREE.TorusGeometry(0.23, 0.045, 8, 20), side * 0.8, 0.52, -1.16);
+      put(parts.dark, new THREE.CylinderGeometry(0.19, 0.19, 0.06, 18), side * 0.8, 0.52, -1.15, Math.PI / 2);
+      // ali a freccia, un po' all'ingiù
+      put(parts.paint, new THREE.BoxGeometry(0.95, 0.05, 0.62), side * 1.42, 0.44, -0.62, 0, side * 0.42, side * -0.1);
+      put(parts.trim, new THREE.BoxGeometry(0.06, 0.24, 0.4), side * 1.86, 0.5, -0.88, 0, side * 0.42, 0);
+    }
+    // deriva sul retro
+    put(parts.trim, new THREE.BoxGeometry(0.05, 0.5, 0.5), 0, 0.9, -1.05, -0.45);
+    this.flush(parts, mats);
+    // parabrezza
+    const glass = this.mat('glass', () => new THREE.MeshPhysicalMaterial({ color: '#9ff3ff', transparent: true, opacity: 0.38, roughness: 0.05, metalness: 0.1, clearcoat: 1 }));
+    const shield = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.42, 20, 10, 0, Math.PI, 0, Math.PI / 2)), glass);
+    shield.rotation.y = -Math.PI / 2;
+    shield.scale.set(0.8, 0.55, 1.05);
+    shield.position.set(0, 0.84, 0.66);
+    shield.userData.noShadow = true;
+    this.tilt.add(shield);
+    // ugelli che si illuminano (luce dei motori) e luci delle ali
+    const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    this.thrusters = [];
+    const plumeGeo = this.geo(new THREE.ConeGeometry(0.17, 1, 14, 1, true));
+    plumeGeo.rotateX(-Math.PI / 2);
+    plumeGeo.translate(0, 0, -0.5);
+    for (const side of [-1, 1]) {
+      const disc = new THREE.Mesh(this.geo(new THREE.CircleGeometry(0.17, 18)), glow('#7fe8ff', 0.95));
+      disc.position.set(side * 0.8, 0.52, -1.19);
+      disc.rotation.y = Math.PI;
+      const plume = new THREE.Mesh(plumeGeo, glow('#36b8ff', 0.55));
+      plume.position.set(side * 0.8, 0.52, -1.2);
+      this.disposables.push(disc.material, plume.material);
+      for (const o of [disc, plume]) o.userData.noShadow = true;
+      this.tilt.add(disc, plume);
+      this.thrusters.push({ disc, plume });
+      const tip = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.06, 10, 8)), glow(side > 0 ? '#ff4040' : '#40ff70', 1));
+      tip.position.set(side * 1.86, 0.64, -0.92);
+      tip.userData.noShadow = true;
+      this.disposables.push(tip.material);
+      this.tilt.add(tip);
+    }
+    // luce azzurra sotto: la navicella fluttua
+    this.hover = new THREE.Mesh(this.geo(new THREE.CircleGeometry(1, 24)), glow('#58d8ff', 0.4));
+    this.hover.rotation.x = Math.PI / 2;
+    this.hover.scale.set(0.8, 1.5, 1);
+    this.hover.position.set(0, 0.14, 0);
+    this.hover.userData.noShadow = true;
+    this.disposables.push(this.hover.material);
+    this.tilt.add(this.hover);
+    // cloche
+    this.barAt = SHIP_BAR;
+    this.bar = new THREE.Group();
+    this.bar.position.set(0, SHIP_BAR.y, SHIP_BAR.z);
+    const bar = new THREE.Mesh(this.geo(new THREE.CylinderGeometry(0.024, 0.024, SHIP_BAR.half * 2, 10)), chrome);
+    bar.rotation.z = Math.PI / 2;
+    this.bar.add(bar);
+    for (const side of [-1, 1]) {
+      const grip = new THREE.Mesh(this.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.13, 10)), dark);
+      grip.position.set(side * (SHIP_BAR.half - 0.02), 0.04, 0);
+      this.bar.add(grip);
+    }
+    this.tilt.add(this.bar);
+  }
+
+  // Parti uguali per i mezzi (in posti diversi): facce del pilota, fiamme del turbo, aura, ombra.
+  buildCommon(colors, face) {
+    const THREE = this.THREE;
+    const jet = this.vehicle === 'jetski';
+    const ship = this.vehicle === 'ship';
+    // facce del pilota: dietro e davanti, un po' inclinate (si vedono bene e lasciano vedere il pilota)
+    if (face) {
+      const tex = new THREE.CanvasTexture(face);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      this.disposables.push(tex);
+      const plateMat = this.mat('plate', () => new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.6 }));
+      const plateBg = this.mat('plateBg', () => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 }));
+      const back = new THREE.Group();
+      const disc = new THREE.Mesh(this.geo(new THREE.CircleGeometry(0.27, 24)), plateBg);
+      const pic = new THREE.Mesh(this.geo(new THREE.PlaneGeometry(0.46, 0.46)), plateMat);
+      pic.position.z = 0.005;
+      back.add(disc, pic);
+      if (ship) {
+        back.position.set(0, 0.74, -1.36);
+        back.rotation.set(0.3, Math.PI, 0);
+        back.scale.setScalar(0.76);
+      } else if (jet) {
+        back.position.set(0, 0.66, -1.34);
+        back.rotation.set(0.25, Math.PI, 0);
+        back.scale.setScalar(0.78);
+      } else {
+        back.position.set(0, 0.5, -1.2);
+        back.rotation.set(0.35, Math.PI, 0);
+        back.scale.setScalar(0.82);
+      }
+      this.tilt.add(back);
+      const front = back.clone();
+      if (ship) {
+        front.position.set(0, 0.74, 1.24);
+        front.rotation.set(-1.15, 0, 0);
+        front.scale.setScalar(0.7);
+      } else if (jet) {
+        front.position.set(0, 0.79, 1.0);
+        front.rotation.set(-1.05, 0, 0);
+        front.scale.setScalar(0.72);
+      } else {
+        front.position.set(0, 0.6, 1.02);
+        front.rotation.set(-0.9, 0, 0);
+        front.scale.setScalar(0.85);
+      }
+      this.tilt.add(front);
+      for (const g of [back, front]) g.traverse((o) => { o.userData.noShadow = true; });
+    }
+    // fiamme del turbo (dagli scarichi del kart, dal getto della moto d'acqua)
     this.flames = [];
     const flameGeo = this.geo(new THREE.ConeGeometry(0.11, 0.6, 12, 1, true));
     flameGeo.rotateX(-Math.PI / 2);
@@ -189,7 +416,9 @@ export class KartModel {
       const core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: '#fff3c0', transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
       const g = new THREE.Group();
       g.add(outer, core);
-      g.position.set(side * 0.2, 0.52, -1.42);
+      if (ship) g.position.set(side * 0.8, 0.52, -1.25);
+      else if (jet) g.position.set(side * 0.07, 0.12, -1.66);
+      else g.position.set(side * 0.2, 0.52, -1.42);
       g.visible = false;
       outer.userData.noShadow = true;
       core.userData.noShadow = true;
@@ -197,8 +426,9 @@ export class KartModel {
       this.tilt.add(g);
       this.flames.push({ g, outer, core });
     }
-    // deltaplano (si apre sul trampolino)
+    // deltaplano (si apre sul trampolino; solo il kart: la navicella vola coi motori)
     this.glider = new THREE.Group();
+    if (this.vehicle !== 'kart') this.glider.visible = false;
     const wingGeo = this.geo(new THREE.PlaneGeometry(3.2, 1.2, 14, 1));
     const p = wingGeo.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -207,7 +437,7 @@ export class KartModel {
       p.setXYZ(i, x, -0.42 * (x / 1.6) ** 2, -y);
     }
     wingGeo.computeVertexNormals();
-    const wing = new THREE.Mesh(wingGeo, this.mat('wing', () => new THREE.MeshStandardMaterial({ map: gliderTexture(color), side: THREE.DoubleSide, roughness: 0.6 })));
+    const wing = new THREE.Mesh(wingGeo, this.mat('wing', () => new THREE.MeshStandardMaterial({ map: gliderTexture(colors[0]), side: THREE.DoubleSide, roughness: 0.6 })));
     this.disposables.push(wing.material.map);
     wing.position.y = 2.45;
     const lines = new THREE.LineSegments(
@@ -226,18 +456,23 @@ export class KartModel {
       color: '#b45cff', transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
     }));
     this.disposables.push(this.aura.material);
-    this.aura.scale.set(1, 0.8, 1.25);
-    this.aura.position.y = 0.85;
+    this.aura.scale.set(1, 0.8, jet || ship ? 1.6 : 1.25);
+    this.aura.position.y = jet ? 0.95 : ship ? 0.75 : 0.85;
     this.aura.visible = false;
     this.aura.userData.noShadow = true;
     this.tilt.add(this.aura);
-    // ombra morbida sotto (anche quando le ombre vere sono spente o il kart è lontano)
-    const blob = new THREE.Mesh(this.geo(new THREE.CircleGeometry(1.25, 20)), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.28, depthWrite: false }));
+    // sotto: ombra morbida (anche quando le ombre vere sono spente o il kart è lontano); sull'acqua una
+    // macchia di schiuma chiara
+    const blob = new THREE.Mesh(this.geo(new THREE.CircleGeometry(1.25, 20)), new THREE.MeshBasicMaterial({
+      color: jet ? '#ffffff' : '#000000', transparent: true, opacity: jet ? 0.2 : 0.28, depthWrite: false,
+    }));
     this.disposables.push(blob.material);
     blob.rotation.x = -Math.PI / 2;
-    blob.scale.set(0.85, 1.25, 1);
+    blob.scale.set(jet ? 0.7 : 0.85, jet ? 1.6 : 1.25, 1);
+    blob.renderOrder = 1;
     blob.userData.noShadow = true;
     this.blob = blob;
+    void colors;
   }
 
   geo(g) {
@@ -245,17 +480,18 @@ export class KartModel {
     return g;
   }
 
-  // Ogni fotogramma: ruote, volante, fiamme, deltaplano, aura e pilota.
+  // Ogni fotogramma: ruote, volante o manubrio, fiamme, aura e pilota.
   // s = stato del kart (vedi Kart in kart.js); dt in secondi; near = vicino alla telecamera (pilota animato).
   update(s, dt, near) {
     const steerAngle = s.steer * 0.42;
     const spin = (s.speed * dt) / 0.28;
     for (const w of this.wheels) {
-      if (w.front) w.pivot.rotation.y = steerAngle * (s.drift ? 0.4 : 1) + (s.drift ? -s.drift * 0.25 : 0);
+      if (w.front) w.pivot.rotation.y = steerAngle;
       w.spin.rotation.x += spin * (0.28 / w.r);
     }
-    this.wheelSpin.rotation.z = s.steer * 1.3;
-    // fiamme: colore del turbo (blu, arancione, viola) o del turbo normale
+    if (this.wheelSpin) this.wheelSpin.rotation.z = s.steer * 1.3;
+    if (this.bar) this.bar.rotation.y = -s.steer * BAR_TURN;
+    // fiamme: colore del turbo
     const boosting = s.boostTime > 0;
     for (const f of this.flames) {
       f.g.visible = boosting;
@@ -265,8 +501,20 @@ export class KartModel {
       f.g.scale.set(flick * 0.9, flick * 0.9, flick * k);
       f.outer.material.color.set(s.boostColor ?? '#ff7a1a');
     }
-    // deltaplano
-    const open = s.gliding ? 1 : 0;
+    // motori della navicella: più accesi con la velocità e col turbo, luce sotto che pulsa
+    if (this.thrusters) {
+      const t = performance.now() / 1000;
+      const v = Math.min(1.5, Math.max(0, s.speed) / 22 + (s.boostTime > 0 ? 0.5 : 0));
+      for (const th of this.thrusters) {
+        const flick = 0.9 + Math.random() * 0.2;
+        th.plume.scale.set(1, 1, (0.35 + v * 1.1) * flick);
+        th.plume.material.opacity = 0.3 + v * 0.3;
+        th.disc.material.opacity = 0.6 + v * 0.25;
+      }
+      this.hover.material.opacity = (s.onGround ? 0.32 : 0.16) + Math.sin(t * 7 + (s.index ?? 0)) * 0.06;
+    }
+    // deltaplano (solo il kart)
+    const open = s.gliding && this.vehicle === 'kart' ? 1 : 0;
     const g = this.glider;
     const sc = g.scale.x + (Math.max(0.01, open) - g.scale.x) * Math.min(1, dt * (open ? 6 : 10));
     g.scale.setScalar(sc);
@@ -288,9 +536,17 @@ export class KartModel {
     this.driverShown = visible;
   }
 
-  // Punti delle mani sul volante (spazio del kart), con il volante girato di `turn` radianti.
-  handTargets(turn) {
+  // Punti delle mani (spazio del mezzo): sul volante del kart girato di `steer` × 1.3 radianti, o sulle
+  // manopole del manubrio della moto d'acqua girato di `steer` × BAR_TURN.
+  handTargets(steer) {
     const THREE = this.THREE;
+    if (this.bar) {
+      const B = this.barAt;
+      const a = -steer * BAR_TURN;
+      const at = (x) => new THREE.Vector3(x * Math.cos(a), B.y + 0.01, B.z - x * Math.sin(a));
+      return { left: at(B.half - 0.03), right: at(-(B.half - 0.03)) };
+    }
+    const turn = steer * 1.3;
     const n = new THREE.Vector3(0, -Math.sin(WHEEL.tilt), Math.cos(WHEEL.tilt)); // normale del volante
     const X = new THREE.Vector3(1, 0, 0);
     const Y = new THREE.Vector3().crossVectors(n, X);
@@ -310,10 +566,11 @@ export class KartModel {
 // ------------------------------------------------------------------ pilota VRM
 
 class VrmDriver {
-  constructor(vrm, parent) {
+  constructor(vrm, parent, rig) {
     const THREE = getThree();
     this.THREE = THREE;
     this.vrm = vrm;
+    this.rig = rig;
     this.v0 = vrm.meta?.metaVersion === '0';
     // modello più leggero (immagini più piccole, niente rilievi): lo stesso trattamento di Ayo Volley
     VrmBody.prototype.lighten.call({ THREE, vrm });
@@ -325,7 +582,7 @@ class VrmDriver {
     const hipsY = hips.getWorldPosition(new THREE.Vector3()).y;
     this.s = Math.max(0.72, Math.min(1.08, 0.86 / Math.max(0.4, hipsY)));
     scene.scale.setScalar(this.s);
-    scene.position.set(0, SEAT.y - hips.position.y * this.s, SEAT.z);
+    scene.position.set(0, rig.seat.y - hips.position.y * this.s, rig.seat.z);
     // capelli e vestiti si muovono rispetto al kart, non al mondo (altrimenti a 80 all'ora volano via)
     for (const joint of vrm.springBoneManager?.joints ?? []) joint.center = scene;
     parent.add(scene);
@@ -403,24 +660,25 @@ class VrmDriver {
   pose(s, model) {
     const t = this.v;
     const lean = Math.max(-1, Math.min(1, s.lean ?? 0));
-    // busto un po' indietro, piegato verso l'interno della curva
-    this.aim('spine', 'chest', this.dir(-lean * 0.22, 1, -0.2, new this.THREE.Vector3()));
+    // busto un po' indietro (kart) o in avanti (moto d'acqua), piegato verso l'interno della curva
+    const R = this.rig;
+    this.aim('spine', 'chest', this.dir(-lean * 0.22, 1, R.lean, new this.THREE.Vector3()));
     // collo dritto e testa verso la curva
-    this.aim('neck', 'head', this.dir(-lean * 0.1, 1, 0.12, new this.THREE.Vector3()));
+    this.aim('neck', 'head', this.dir(-lean * 0.1, 1, 0.12 - Math.max(0, R.lean) * 0.5, new this.THREE.Vector3()));
     const head = this.bone('head');
     if (head) head.rotation.set(0.05, -s.steer * 0.35 + (s.look ?? 0), lean * 0.08);
-    // gambe in avanti verso i pedali
+    // gambe: in avanti verso i pedali (kart) o a cavalcioni con i piedi sulle pedane (moto d'acqua)
     for (const [side, sx] of [['left', 1], ['right', -1]]) {
-      this.aim(`${side}UpperLeg`, `${side}LowerLeg`, this.dir(sx * 0.2, 0.16, 1, t[0]));
-      this.aim(`${side}LowerLeg`, `${side}Foot`, this.dir(sx * 0.04, -0.55, 1, t[1]));
-      if (this.bone(`${side}Toes`)) this.aim(`${side}Foot`, `${side}Toes`, this.dir(0, 0.5, 1, t[2]));
+      this.aim(`${side}UpperLeg`, `${side}LowerLeg`, this.dir(sx * R.thigh[0], R.thigh[1], R.thigh[2], t[0]));
+      this.aim(`${side}LowerLeg`, `${side}Foot`, this.dir(sx * R.shin[0], R.shin[1], R.shin[2], t[1]));
+      if (this.bone(`${side}Toes`)) this.aim(`${side}Foot`, `${side}Toes`, this.dir(sx * R.foot[0], R.foot[1], R.foot[2], t[2]));
     }
-    // mani sul volante
-    const hands = model.handTargets(s.steer * 1.3);
+    // mani sul volante o sul manubrio
+    const hands = model.handTargets(s.steer);
     const target = new this.THREE.Vector3();
     const pole = new this.THREE.Vector3();
-    this.arm('left', this.point(hands.left, target), this.dir(1, -0.7, -0.3, pole));
-    this.arm('right', this.point(hands.right, target), this.dir(-1, -0.7, -0.3, pole));
+    this.arm('left', this.point(hands.left, target), this.dir(R.elbow[0], R.elbow[1], R.elbow[2], pole));
+    this.arm('right', this.point(hands.right, target), this.dir(-R.elbow[0], R.elbow[1], R.elbow[2], pole));
     if (!this.gripSet) {
       this.gripSet = true;
       this.curl(0.85);
@@ -492,7 +750,8 @@ class VrmDriver {
 // ------------------------------------------------------------------ pilota senza modello 3D
 
 class DummyDriver {
-  constructor(parent, face, [color]) {
+  constructor(parent, face, [color], rig) {
+    const SEAT = rig.seat;
     const THREE = getThree();
     this.group = new THREE.Group();
     this.disposables = [];
@@ -501,15 +760,15 @@ class DummyDriver {
     const pants = new THREE.MeshStandardMaterial({ color: color, roughness: 0.6 });
     this.disposables.push(shirt, skin, pants);
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.35, 4, 10), shirt);
-    body.position.set(0, 0.85, SEAT.z - 0.05);
+    body.position.set(0, SEAT.y + 0.35, SEAT.z - 0.05);
     body.rotation.x = -0.2;
     const legs = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.6, 4, 8), pants);
     legs.rotation.x = Math.PI / 2;
-    legs.position.set(0, 0.55, 0.05);
+    legs.position.set(0, SEAT.y + 0.05, SEAT.z + 0.41);
     this.group.add(body, legs);
     for (const side of [-1, 1]) {
       const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.42, 4, 8), shirt);
-      arm.position.set(side * 0.2, 0.86, -0.06);
+      arm.position.set(side * 0.2, SEAT.y + 0.36, SEAT.z + 0.3);
       arm.rotation.x = 1.1;
       this.group.add(arm);
     }
@@ -521,12 +780,12 @@ class DummyDriver {
       tex.generateMipmaps = false;
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
       sprite.scale.set(0.8, 0.8, 1);
-      sprite.position.set(0, 1.42, SEAT.z);
+      sprite.position.set(0, SEAT.y + 0.92, SEAT.z);
       this.group.add(sprite);
       this.disposables.push(tex, sprite.material);
     } else {
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), skin);
-      head.position.set(0, 1.35, SEAT.z);
+      head.position.set(0, SEAT.y + 0.85, SEAT.z);
       this.group.add(head);
     }
     parent.add(this.group);

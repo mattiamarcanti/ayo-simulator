@@ -51,8 +51,8 @@ export class ResultsScene extends Phaser.Scene {
     const firstTime = !result.applied;
     this.applyResult(result, game);
 
-    // righe del resoconto del minigioco (0, 1 o 2), sotto punteggio e record
-    this.extraRows = (game.resultRows?.(result.stats ?? {}) ?? []).slice(0, 2);
+    // righe del resoconto del minigioco (da 0 a 4), sotto punteggio e record
+    this.extraRows = (game.resultRows?.(result.stats ?? {}) ?? []).slice(0, 4);
     const L = this.computeLayout();
     this.cameras.main.setBackgroundColor(COLORS.ink);
     this.drawHeader(L, result, firstTime);
@@ -178,7 +178,7 @@ export class ResultsScene extends Phaser.Scene {
     g.fillRoundedRect(x0, L.panelTop, w, L.panelH, 8);
 
     const record = getRecord(game.id);
-    const extra = this.extraRows.map(([label, value]) => [label, String(value), COLORS.white]);
+    const extra = this.extraRows.map(([label, value, color]) => [label, String(value), color ?? COLORS.white]);
     const rows = [
       ['PUNTEGGIO', String(result.score), COLORS.white],
       ['RECORD', String(record), result.newRecord ? COLORS.gold : COLORS.white],

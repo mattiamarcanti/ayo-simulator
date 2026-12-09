@@ -1,66 +1,158 @@
-// Pista di Ayo Kart: il "Circuito del Golfo", un giro di circa un chilometro tra la spiaggia, il paese
-// bianco sulla collina, un tornante, il trampolino col deltaplano sopra il lago e la discesa verso il mare.
+// Le piste di Ayo Kart (CIRCUITS), scelte nella schermata iniziale:
+// - "Circuito di Ayolandia" (kart): un giro di circa un chilometro tra la spiaggia, il paese bianco sulla
+//   collina, un tornante, il trampolino col deltaplano sopra il lago e la discesa verso il mare;
+// - "Circuito di Ayolandia Beach" (moto d'acqua): un percorso nell'acqua di una laguna tropicale,
+//   segnato dalle boe, attorno all'isola del villaggio, sotto l'arco di roccia e il pontile;
+// - "Circuito di Ayoplanet" (navicelle spaziali): una pista arcobaleno sospesa nello spazio, tra pianeti,
+//   asteroidi e una stazione spaziale; in alcuni tratti non ci sono barriere e chi esce dal bordo cade nel
+//   vuoto (e viene riportato in pista), poi c'è un salto sopra il vuoto e la pista passa sopra se stessa.
 //
-// La pista è una curva chiusa (Catmull-Rom) che passa per i punti di POINTS: [x, z, altezza], in metri.
+// Una pista è una curva chiusa (Catmull-Rom) che passa per i punti di `points`: [x, z, altezza], in metri.
 // La curva viene campionata ogni metro circa (samples): per ogni campione si sa dove sta il centro della
 // strada, la direzione (tangent) e la destra (right). Tutto il gioco ragiona su questi campioni:
 // - query(pos) dice su che campione si trova un punto, quanto è spostato di lato (lateral) e l'altezza
 //   della strada lì (per i kart, gli oggetti lanciati, l'IA);
 // - la distanza percorsa (indice del campione × spacing) serve per i giri e la classifica.
 //
-// Il segmento tra il punto i e il punto i + 1 può avere un tipo (SEGMENTS): 'ramp' (trampolino) e
-// 'gap' (niente strada: si vola col deltaplano). FEATURES mette sulla pista cubi degli oggetti,
-// pannelli turbo, monete e trampolini piccoli (per le acrobazie), indicando segmento e punto (0-1).
+// Il segmento tra il punto i e il punto i + 1 può avere un tipo (`segments`): 'ramp' (trampolino) e
+// 'gap' (niente strada: si vola col deltaplano sopra il lago). `features` mette sulla pista cubi degli
+// oggetti, pannelli turbo, monete e trampolini piccoli (`kickers`), indicando segmento e punto (0-1). Sull'acqua (`water`) la pista è tutta all'altezza 0 (il livello del mare): al posto dei
+// cordoli ci sono le boe, al posto dell'erba l'acqua bassa (rallenta), al posto dei muretti le file di
+// galleggianti.
 import { getThree } from '../ayoVolley/three.js';
 
-export const TRACK = {
-  name: 'Circuito del Golfo',
-  laps: 3,
-  halfWidth: 9, // metà larghezza della strada
-  curb: 1.3, // cordoli bianchi e rossi ai bordi
-  offroad: 5.5, // erba (o sabbia) tra il cordolo e il muro: rallenta
-  wall: 1.1, // altezza del muretto
-  // [x, z, altezza]; il primo punto è la linea del traguardo
-  points: [
-    [-60, 40, 0.6], [20, 40, 0.6], [95, 40, 0.6], [148, 30, 0.9], [178, 0, 1.6], [190, -42, 3.2],
-    [180, -85, 5.2], [158, -112, 7.2], [170, -148, 9.6], [160, -185, 11.5], [125, -205, 12],
-    [88, -196, 12], [68, -170, 12], [36, -158, 12.4], [6, -158, 15.2], [-74, -158, 6.4],
-    [-114, -150, 4.6], [-148, -122, 3.2], [-165, -78, 2.2], [-160, -28, 1.3], [-138, 14, 0.7],
-    [-108, 36, 0.6],
-  ],
-  // tipo dei segmenti (dal punto i al punto i + 1)
-  segments: { 13: 'ramp', 14: 'gap' },
-  // il paese bianco: segmenti con le case ai lati
-  town: [4, 12],
+export const CIRCUITS = {
+  ayolandia: {
+    id: 'ayolandia',
+    name: 'Circuito di Ayolandia',
+    vehicle: 'kart',
+    laps: 3,
+    halfWidth: 9, // metà larghezza della strada
+    curb: 1.3, // cordoli bianchi e rossi ai bordi
+    offroad: 5.5, // erba (o sabbia) tra il cordolo e il muro: rallenta
+    wall: 1.1, // altezza del muretto
+    // [x, z, altezza]; il primo punto è la linea del traguardo
+    points: [
+      [-60, 40, 0.6], [20, 40, 0.6], [95, 40, 0.6], [148, 30, 0.9], [178, 0, 1.6], [190, -42, 3.2],
+      [180, -85, 5.2], [158, -112, 7.2], [170, -148, 9.6], [160, -185, 11.5], [125, -205, 12],
+      [88, -196, 12], [68, -170, 12], [36, -158, 12.4], [6, -158, 15.2], [-74, -158, 6.4],
+      [-114, -150, 4.6], [-148, -122, 3.2], [-165, -78, 2.2], [-160, -28, 1.3], [-138, 14, 0.7],
+      [-108, 36, 0.6],
+    ],
+    // tipo dei segmenti (dal punto i al punto i + 1)
+    segments: { 13: 'ramp', 14: 'gap' },
+    // il paese bianco: segmenti con le case ai lati
+    town: [4, 12],
+    features: {
+      // file di cubi degli oggetti
+      itemRows: [
+        { seg: 1, at: 0.45 }, { seg: 6, at: 0.6 }, { seg: 12, at: 0.15 }, { seg: 16, at: 0.25 }, { seg: 19, at: 0.55 },
+      ],
+      // pannelli turbo: lateral = spostamento dal centro (metri, positivo = a destra)
+      boostPads: [
+        { seg: 3, at: 0.55, lateral: -3.5 }, { seg: 13, at: 0.2, lateral: -3 }, { seg: 13, at: 0.2, lateral: 3 },
+        { seg: 13, at: 0.62, lateral: 0 }, { seg: 10, at: 0.35, lateral: 3.5 }, { seg: 18, at: 0.45, lateral: 3 },
+      ],
+      // trampolini piccoli: si salta un po' (lateral come sopra)
+      kickers: [{ seg: 2, at: 0.55, lateral: 0 }, { seg: 17, at: 0.55, lateral: -2.5 }],
+      // file di monete: count monete a 3 m l'una dall'altra
+      coins: [
+        { seg: 0, at: 0.35, lateral: 3, count: 5 }, { seg: 2, at: 0.15, lateral: -4, count: 5 },
+        { seg: 4, at: 0.5, lateral: 3, count: 4 }, { seg: 7, at: 0.6, lateral: -2, count: 4 },
+        { seg: 9, at: 0.6, lateral: 4, count: 4 }, { seg: 11, at: 0.3, lateral: -3.5, count: 5 },
+        { seg: 15, at: 0.35, lateral: 0, count: 5 }, { seg: 18, at: 0.1, lateral: -3, count: 4 },
+        { seg: 20, at: 0.4, lateral: 2.5, count: 5 },
+      ],
+    },
+  },
+  ayolandia_beach: {
+    id: 'ayolandia_beach',
+    name: 'Circuito di Ayolandia Beach',
+    vehicle: 'jetski',
+    water: true,
+    laps: 3,
+    halfWidth: 9, // metà larghezza del canale tra le boe
+    curb: 1.6, // la fila di boe rosse e verdi
+    offroad: 6, // acqua bassa (sabbia sotto): rallenta
+    wall: 0.9, // galleggianti arancioni e bianchi
+    // [x, z, altezza]: tutto a livello del mare
+    points: [
+      [-50, 62, 0], [30, 62, 0], [100, 52, 0], [152, 22, 0], [175, -25, 0], [165, -78, 0],
+      [128, -112, 0], [78, -108, 0], [44, -74, 0], [0, -62, 0], [-32, -96, 0], [-62, -140, 0],
+      [-118, -152, 0], [-168, -122, 0], [-188, -62, 0], [-168, -2, 0], [-118, 48, 0],
+    ],
+    segments: {},
+    // dove stanno le cose più grandi del paesaggio (segmento + punto 0-1)
+    scenery: {
+      arch: { seg: 5, at: 0.45 }, // arco di roccia sopra il percorso
+      pier: { seg: 14, at: 0.45 }, // pontile di legno che passa sopra il percorso
+    },
+    features: {
+      itemRows: [
+        { seg: 1, at: 0.55 }, { seg: 4, at: 0.7 }, { seg: 8, at: 0.5 }, { seg: 11, at: 0.6 }, { seg: 15, at: 0.3 },
+      ],
+      boostPads: [
+        { seg: 2, at: 0.6, lateral: 3 }, { seg: 6, at: 0.4, lateral: -3 }, { seg: 9, at: 0.55, lateral: 0 },
+        { seg: 12, at: 0.45, lateral: -3.5 }, { seg: 13, at: 0.6, lateral: 3.5 }, { seg: 16, at: 0.5, lateral: 0 },
+      ],
+      coins: [
+        { seg: 0, at: 0.3, lateral: -3, count: 5 }, { seg: 2, at: 0.2, lateral: -4, count: 5 },
+        { seg: 3, at: 0.5, lateral: 3.5, count: 4 }, { seg: 5, at: 0.2, lateral: 0, count: 5 },
+        { seg: 7, at: 0.4, lateral: -2.5, count: 4 }, { seg: 10, at: 0.3, lateral: 3, count: 5 },
+        { seg: 12, at: 0.15, lateral: 2.5, count: 4 }, { seg: 14, at: 0.2, lateral: -3, count: 5 },
+        { seg: 16, at: 0.15, lateral: 3, count: 4 },
+      ],
+    },
+  },
+  ayoplanet: {
+    id: 'ayoplanet',
+    name: 'Circuito di Ayoplanet',
+    vehicle: 'ship',
+    space: true,
+    laps: 3,
+    halfWidth: 10, // metà larghezza della pista arcobaleno
+    curb: 0.8, // bordo luminoso
+    offroad: 0, // niente erba: oltre il bordo c'è il vuoto
+    wall: 1.3, // barriera di energia (solo dove la pista non è aperta)
+    // [x, z, altezza]: la pista galleggia nello spazio, sale, salta e passa sopra se stessa
+    points: [
+      [-70, 40, 20], [20, 40, 20], [95, 42, 22], [140, 20, 25], [160, -25, 29], [148, -72, 33],
+      [105, -105, 36], [55, -112, 38], [15, -112, 41], [-30, -112, 36], [-64, -90, 34], [-52, -40, 37],
+      [-16, 0, 43], [-12, 45, 46], [-20, 95, 44], [-52, 128, 40], [-102, 134, 35], [-146, 108, 30],
+      [-160, 68, 25], [-134, 42, 21],
+    ],
+    // trampolino sul vuoto: dal segmento 8 al 9 non c'è pista (si vola)
+    segments: { 7: 'ramp', 8: 'gap' },
+    // segmenti senza barriere: uscendo dal bordo si cade nel vuoto (e si viene riportati in pista)
+    open: [1, 2, 12, 13, 14],
+    features: {
+      itemRows: [
+        { seg: 0, at: 0.7 }, { seg: 5, at: 0.3 }, { seg: 10, at: 0.35 }, { seg: 13, at: 0.6 }, { seg: 17, at: 0.3 },
+      ],
+      boostPads: [
+        { seg: 1, at: 0.5, lateral: -4 }, { seg: 1, at: 0.5, lateral: 4 }, { seg: 4, at: 0.5, lateral: 3 },
+        { seg: 7, at: 0.6, lateral: 0 }, { seg: 11, at: 0.5, lateral: 0 }, { seg: 16, at: 0.4, lateral: -3.5 },
+      ],
+      coins: [
+        { seg: 1, at: 0.7, lateral: 7, count: 5 }, { seg: 3, at: 0.3, lateral: -3, count: 4 },
+        { seg: 6, at: 0.3, lateral: 2, count: 5 }, { seg: 9, at: 0.45, lateral: 0, count: 4 },
+        { seg: 12, at: 0.3, lateral: -6, count: 5 }, { seg: 14, at: 0.4, lateral: 5, count: 4 },
+        { seg: 15, at: 0.5, lateral: 0, count: 5 }, { seg: 18, at: 0.3, lateral: -3, count: 4 },
+        { seg: 19, at: 0.5, lateral: 3, count: 4 },
+      ],
+    },
+  },
 };
 
-// Cose sulla pista: { seg, at (0-1 nel segmento), ... }
-export const FEATURES = {
-  // file di cubi degli oggetti
-  itemRows: [
-    { seg: 1, at: 0.45 }, { seg: 6, at: 0.6 }, { seg: 12, at: 0.15 }, { seg: 16, at: 0.25 }, { seg: 19, at: 0.55 },
-  ],
-  // pannelli turbo: lateral = spostamento dal centro (metri, positivo = a destra)
-  boostPads: [
-    { seg: 3, at: 0.55, lateral: -3.5 }, { seg: 13, at: 0.2, lateral: -3 }, { seg: 13, at: 0.2, lateral: 3 },
-    { seg: 13, at: 0.62, lateral: 0 }, { seg: 10, at: 0.35, lateral: 3.5 }, { seg: 18, at: 0.45, lateral: 3 },
-  ],
-  // trampolini piccoli: si salta e, toccando lo schermo in aria, si fa l'acrobazia (turbo all'atterraggio)
-  kickers: [{ seg: 2, at: 0.55, lateral: 0 }, { seg: 17, at: 0.55, lateral: -2.5 }],
-  // file di monete: count monete a 3 m l'una dall'altra
-  coins: [
-    { seg: 0, at: 0.35, lateral: 3, count: 5 }, { seg: 2, at: 0.15, lateral: -4, count: 5 },
-    { seg: 4, at: 0.5, lateral: 3, count: 4 }, { seg: 7, at: 0.6, lateral: -2, count: 4 },
-    { seg: 9, at: 0.6, lateral: 4, count: 4 }, { seg: 11, at: 0.3, lateral: -3.5, count: 5 },
-    { seg: 15, at: 0.35, lateral: 0, count: 5 }, { seg: 18, at: 0.1, lateral: -3, count: 4 },
-    { seg: 20, at: 0.4, lateral: 2.5, count: 5 },
-  ],
-};
+export const CIRCUIT_IDS = Object.keys(CIRCUITS);
+// nome dei mezzi (card della schermata iniziale e titolo della gara)
+export const VEHICLE_NAMES = { kart: 'Kart', jetski: "Moto d'acqua", ship: 'Navicelle' };
+export const getCircuit = (id) => CIRCUITS[id] ?? CIRCUITS.ayolandia;
 
 const SPACING = 1; // metri tra un campione e l'altro (circa)
 
 export class Track {
-  constructor(def = TRACK) {
+  constructor(def = CIRCUITS.ayolandia) {
     const THREE = getThree();
     this.def = def;
     this.halfWidth = def.halfWidth;
@@ -95,6 +187,8 @@ export class Track {
       // pendenza (metri in su per metro in avanti)
       s.slope = (b.y - a.y) / Math.max(0.01, Math.hypot(t.x, t.z));
       s.gap = s.type === 'gap';
+      // nello spazio: tratto senza barriere (oltre il bordo si cade)
+      s.open = Boolean(def.space && (def.open ?? []).includes(s.seg));
     }
     // curvatura: quanto gira la strada nei prossimi metri (per l'IA e i cordoli)
     for (let i = 0; i < n; i++) {
@@ -102,7 +196,7 @@ export class Track {
       const ahead = this.samples[(i + 6) % n];
       s.turn = angleDiff(ahead.heading, s.heading) / (6 * this.spacing); // radianti al metro
     }
-    // trampolino: gli ultimi campioni prima del vuoto
+    // trampolino: l'ultimo campione prima del vuoto, e l'ultimo del vuoto (-1 se non ci sono)
     this.rampEnd = this.samples.findIndex((s, i) => s.type === 'ramp' && this.samples[(i + 1) % n].gap);
     this.gapEnd = this.samples.findIndex((s, i) => s.gap && !this.samples[(i + 1) % n].gap);
     this.buildGrid();

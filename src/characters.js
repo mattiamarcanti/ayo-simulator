@@ -14,6 +14,7 @@
 //     "price": 200,                           monete per sbloccarlo; null = non ancora in vendita
 //     "default": true,                        (facoltativo) sbloccato fin dall'inizio
 //     "description": "Alza come un professionista",
+//     "driving": "Spericolato",               (facoltativo) stile di guida, solo una scritta (DRIVING_STYLES)
 //     "stats": {                              (facoltativo) statistiche da 0 a 100, per minigioco
 //       "volley": { "attack": 80, "set": 60, "receive": 70, "serve": 75 }
 //     }
@@ -124,6 +125,16 @@ export function initCharacters(list) {
 export const getCharacters = () => characters.slice();
 
 export const getCharacter = (id) => (id == null ? null : byId.get(id) ?? null);
+
+// Stile di guida (sezione Personaggi, sotto KART): solo una scritta, non cambia niente nel gioco.
+// Ogni personaggio ha il suo nel catalogo ("driving"); quello di Ayo lo sceglie il giocatore con le
+// frecce, tra questi (il primo è quello iniziale). Al massimo 11 lettere, così sta nella riga.
+export const DRIVING_STYLES = [
+  'Sportivo', 'Spericolato', 'Tamarro', 'Aggressivo', 'Fulmineo', 'Elegante', 'Preciso', 'Furbo',
+  'Pazzo', 'Tranquillo', 'Rilassato', 'Sbruffone', 'Distratto', 'Prudente', 'Nervoso', 'Leggendario',
+];
+// Stile di guida di un personaggio del catalogo (per Ayo: getDrivingStyle in save.js).
+export const characterDriving = (id) => getCharacter(id)?.driving ?? '-';
 
 // Posseduto fin dall'inizio (o in modalità prova).
 export const isFreeCharacter = (c) => Boolean(c?.default) || TEST_MODE.ownAllCharacters === true;

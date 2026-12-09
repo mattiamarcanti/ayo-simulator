@@ -7,14 +7,14 @@
 // - scoreToPoints(score, stats): quante monete (da spendere nel negozio) vale la partita
 // - scoreToAura(score, stats) (facoltativo): quanti punti aura (livello di Ayo) vale la partita; score è
 //   il punteggio già moltiplicato per la felicità. Se manca: score / AURA.scoreDivisor (vedi auraFor)
-// - resultRows(stats) (facoltativo): fino a due righe del resoconto sotto punteggio e record, come
-//   [etichetta, valore]; senza, il pannello dei Risultati è più basso
-import { AURA } from '../config.js';
+// - resultRows(stats) (facoltativo): fino a quattro righe del resoconto sotto punteggio e record, come
+//   [etichetta, valore] o [etichetta, valore, colore]; senza, il pannello dei Risultati è più basso
+import { AURA, COLORS } from '../config.js';
 import { createVolleyTextures } from './ayoVolley/art.js';
 import { AyoVolleyScene, MINIGAME_ID as AYO_VOLLEY } from './ayoVolley/AyoVolleyScene.js';
 import { VolleySetupScene } from './ayoVolley/VolleySetupScene.js';
 import { createKartTextures } from './ayoKart/art.js';
-import { AyoKartScene, MINIGAME_ID as AYO_KART, POSITION_MONEY } from './ayoKart/AyoKartScene.js';
+import { AyoKartScene, MINIGAME_ID as AYO_KART, POSITION_MONEY, timeText } from './ayoKart/AyoKartScene.js';
 import { KartSetupScene } from './ayoKart/KartSetupScene.js';
 import { createCommonTextures } from './superAyoWorld/art.js';
 import { MINIGAME_ID as SUPER_AYO_WORLD, SuperAyoWorldScene } from './superAyoWorld/SuperAyoWorldScene.js';
@@ -62,6 +62,9 @@ export const MINIGAMES = [
     resultRows: (stats) => [
       ['POSIZIONE', `${stats.position ?? '-'}° su ${stats.racers ?? 12}`],
       ['MONETE PRESE', String(stats.coins ?? 0)],
+      // tempo di questa gara e, sotto, il miglior tempo di Ayo su questo circuito (dorato se battuto ora)
+      ['TEMPO', stats.timeMs ? timeText(stats.timeMs / 1000) : '-'],
+      ['RECORD TEMPO', stats.bestTimeMs ? timeText(stats.bestTimeMs / 1000) : '-', stats.newBestTime ? COLORS.gold : COLORS.white],
     ],
   },
 ];

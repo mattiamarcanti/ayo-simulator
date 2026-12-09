@@ -1,5 +1,8 @@
-// Il mondo 3D di Ayo Kart (three.js): cielo, sole, mare, colline, la pista con cordoli e muretti, il paese
-// bianco, palme, alberi, tribuna, faro, mongolfiere, cubi degli oggetti, monete e pannelli turbo.
+// Il mondo 3D di Ayo Kart (three.js) per il Circuito di Ayolandia: cielo, sole, mare, colline, la pista con
+// cordoli e muretti, il trampolino sul lago, il paese bianco, palme, alberi, tribuna, faro, mongolfiere, cubi
+// degli oggetti, monete e pannelli turbo. Il mondo di Ayolandia Beach (BeachWorld in beachWorld.js) parte
+// da questo e cambia terreno, acqua, bordi della pista e paesaggio. Il mondo di Ayoplanet (SpaceWorld in
+// spaceWorld.js) ne tiene cubi, monete, pannelli turbo e luci, e mette lo spazio al posto del resto.
 //
 // Diversamente da Ayo Volley, three.js disegna su una sua tela messa SOTTO quella di Phaser (che per questo
 // ha lo sfondo trasparente, `transparent` in PHASER_CONFIG): così il 3D è alla risoluzione vera dello
@@ -8,7 +11,6 @@
 //
 // Misure in metri; Y è l'altezza. La pista è in track.js.
 import { getThree } from '../ayoVolley/three.js';
-import { FEATURES } from './track.js';
 import {
   asphaltTexture, bannerTexture, boostTexture, checkerTexture, cloudTexture, crowdTexture, curbTexture, grassTexture,
   hazardTexture, houseTexture, itemBoxTexture, rng, stripesTexture, wallTexture, waterNormalTexture,
@@ -16,16 +18,16 @@ import {
 import { Particles } from './particles.js';
 
 const SUN_DIR = [0.42, 0.74, 0.52];
-const SKY = { zenith: '#2f86e8', horizon: '#bfe6ff', haze: '#e9f6ff' };
+const SKY = { zenith: '#2f86e8', horizon: '#bfe6ff', haze: '#e9f6ff', ground: '#7aa860' };
 const FOG = { near: 140, far: 1150 };
 const TERRAIN = { size: 1000, segments: 200, cx: 0, cz: -80 };
 const MAX_PIXEL_RATIO = 2;
 
-const smooth = (a, b, x) => {
+export const smooth = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-const mix = (a, b, t) => a + (b - a) * t;
+export const mix = (a, b, t) => a + (b - a) * t;
 
 // rumore "a valori" e la sua somma a più scale (fbm), per le colline
 function hash(x, y) {
@@ -103,7 +105,8 @@ export class KartWorld {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 3000);
     this.sunDir = new THREE.Vector3(...SUN_DIR).normalize();
-    this.scene.fog = new THREE.Fog(SKY.horizon, FOG.near, FOG.far);
+    this.colors = this.skyColors();
+    this.scene.fog = new THREE.Fog(this.colors.horizon, FOG.near, FOG.far);
     this.r = rng(1234);
     this.buildSky();
     this.buildLights();
@@ -118,6 +121,16 @@ export class KartWorld {
     this.pixelRatio = Math.min(MAX_PIXEL_RATIO, window.devicePixelRatio || 1);
     this.frames = [];
     this.resize(phaserScene.scale.width, phaserScene.scale.height);
+  }
+
+  // Colori del cielo, della foschia e del "suolo" dei riflessi (BeachWorld ha i suoi).
+  skyColors() {
+    return SKY;
+  }
+
+  // Altezza delle onde in (x, z) adesso (solo sull'acqua di BeachWorld; qui il mare è piatto).
+  waveAt() {
+    return 0;
   }
 
   // ------------------------------------------------------------------ tela e dimensioni
@@ -178,9 +191,9 @@ export class KartWorld {
       depthWrite: false,
       fog: false,
       uniforms: {
-        zenith: { value: new THREE.Color(SKY.zenith) },
-        horizon: { value: new THREE.Color(SKY.horizon) },
-        haze: { value: new THREE.Color(SKY.haze) },
+        zenith: { value: new THREE.Color(this.colors.zenith) },
+        horizon: { value: new THREE.Color(this.colors.horizon) },
+        haze: { value: new THREE.Color(this.colors.haze) },
         sun: { value: this.sunDir.clone() },
       },
       vertexShader: `varying vec3 vDir;
@@ -251,7 +264,7 @@ export class KartWorld {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), this.skyMaterial());
     envScene.add(sky);
     // un "suolo" verde e sabbia sotto, per i riflessi dal basso
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(48, 24), new THREE.MeshBasicMaterial({ color: '#7aa860' }));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(48, 24), new THREE.MeshBasicMaterial({ color: this.colors.ground }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -4;
     envScene.add(ground);
@@ -278,7 +291,7 @@ export class KartWorld {
     // distanza dalla pista (e dal vuoto del trampolino, dove c'è il lago) per ogni vertice
     const dTrack = new Float32Array(n * n).fill(1e9);
     const yTrack = new Float32Array(n * n);
-    const dGap = new Float32Array(n * n).fill(1e9);
+    const dLake = new Float32Array(n * n).fill(1e9);
     const reach = track.wallAt + 26;
     for (const s of track.samples) {
       const R = s.gap ? 50 : reach;
@@ -290,7 +303,7 @@ export class KartWorld {
           const k = j * n + i;
           const d = Math.hypot(x0 + i * step - s.pos.x, z0 + j * step - s.pos.z);
           if (s.gap) {
-            if (d < dGap[k]) dGap[k] = d;
+            if (d < dLake[k]) dLake[k] = d;
           } else if (d < dTrack[k]) {
             dTrack[k] = d;
             yTrack[k] = s.pos.y;
@@ -306,7 +319,7 @@ export class KartWorld {
         const z = z0 + j * step;
         let h = naturalHeight(x, z);
         // il lago sotto il volo col deltaplano
-        h = mix(h, -6.5, 1 - smooth(16, 52, dGap[k]));
+        h = mix(h, -6.5, 1 - smooth(16, 52, dLake[k]));
         // attorno alla pista il terreno è spianato all'altezza della strada (un po' sotto)
         if (dTrack[k] < 1e8) h = mix(yTrack[k] - 0.4, h, smooth(track.wallAt + 1.5, track.wallAt + 24, dTrack[k]));
         heights[k] = h;
@@ -422,7 +435,7 @@ export class KartWorld {
 
   // ------------------------------------------------------------------ strada, cordoli, erba, muretti
 
-  // Nastro lungo la pista: per ogni campione (saltando il vuoto) due punti, a(s) e b(s), e la coordinata
+  // Nastro lungo la pista: per ogni campione (saltando quelli di `skip`) due punti, a(s) e b(s), e la coordinata
   // v che scorre lungo la pista (vScale metri per ripetizione dell'immagine).
   ribbon(a, b, { vScale = 10, colors = null, skip = (s) => s.gap, uv: uvOf = (v) => [0, v, 1, v] } = {}) {
     const THREE = this.THREE;
@@ -624,7 +637,8 @@ export class KartWorld {
       map: boxTex, emissiveMap: boxTex, emissive: '#ffffff', emissiveIntensity: 0.45, transparent: true, opacity: 0.88, roughness: 0.15, metalness: 0.1,
     });
     this.itemBoxes = [];
-    for (const row of FEATURES.itemRows) {
+    const F = T.def.features;
+    for (const row of F.itemRows) {
       const idx = T.indexAt(row.seg, row.at);
       for (const lateral of [-4.8, -1.6, 1.6, 4.8]) {
         const m = new THREE.Mesh(boxGeo, this.boxMat);
@@ -637,7 +651,7 @@ export class KartWorld {
     }
     // monete (tutte in un InstancedMesh)
     const coinSpots = [];
-    for (const c of FEATURES.coins) {
+    for (const c of F.coins) {
       const idx = T.indexAt(c.seg, c.at);
       for (let k = 0; k < c.count; k++) coinSpots.push({ idx: idx + (k * 3) / T.spacing, lateral: c.lateral });
     }
@@ -653,13 +667,15 @@ export class KartWorld {
     boostTex.repeat.set(1, 2);
     this.boostTex = boostTex;
     const padMat = new THREE.MeshBasicMaterial({ map: boostTex, transparent: true, opacity: 0.95, toneMapped: false });
-    this.boostPads = FEATURES.boostPads.map((b) => {
+    this.boostPads = F.boostPads.map((b) => {
       const idx = T.indexAt(b.seg, b.at);
       const s = T.sample(Math.round(idx));
       const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 5.2), padMat);
       m.rotation.order = 'YXZ';
       m.rotation.set(-Math.PI / 2 + Math.atan(s.slope), s.heading + Math.PI, 0);
-      m.position.copy(T.pointAt(idx, b.lateral, 0.05));
+      // sull'acqua il pannello galleggia appena sopra le onde (e si disegna dopo l'acqua)
+      m.position.copy(T.pointAt(idx, b.lateral, T.def.water ? 0.12 : 0.05));
+      m.renderOrder = 1;
       this.scene.add(m);
       return { idx, lateral: b.lateral, half: 1.9, len: 2.8 };
     });
@@ -675,7 +691,7 @@ export class KartWorld {
     const haz = hazardTexture();
     haz.repeat.set(0.5, 0.5);
     const wedgeMat = new THREE.MeshStandardMaterial({ map: haz, roughness: 0.6 });
-    this.kickers = FEATURES.kickers.map((k) => {
+    this.kickers = (F.kickers ?? []).map((k) => {
       const idx = T.indexAt(k.seg, k.at);
       const s = T.sample(Math.round(idx));
       const m = new THREE.Mesh(wedge, wedgeMat);
@@ -781,8 +797,16 @@ export class KartWorld {
       leafParts.push({ geo: new THREE.SphereGeometry(0.2, 8, 6), color: '#6b4a22', matrix: new THREE.Matrix4().makeTranslation(top.x + Math.cos(i * 2.1) * 0.25, top.y - 0.25, Math.sin(i * 2.1) * 0.25) });
     }
     const leafGeo = this.merge(leafParts);
+    const spots = this.palmSpots();
+    const mats = spots.map(([x, z]) => this.matrix(x, this.groundHeight(x, z) - 0.2, z, r() * 6.28, 0.85 + r() * 0.45));
+    this.instance(trunkGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), mats);
+    this.instance(leafGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), mats);
+  }
+
+  // Dove stanno le palme: una fila lungo la spiaggia e altre sparse in basso.
+  palmSpots() {
+    const r = this.r;
     const spots = [];
-    // fila lungo la spiaggia
     for (let x = -190; x < 190; x += 7 + r() * 6) {
       const z = 60 + r() * 9;
       if (this.free(x, z, 1.2)) spots.push([x, z]);
@@ -793,9 +817,7 @@ export class KartWorld {
       const h = this.groundHeight(x, z);
       if (h < 9 && this.free(x, z, 3)) spots.push([x, z]);
     }
-    const mats = spots.map(([x, z]) => this.matrix(x, this.groundHeight(x, z) - 0.2, z, r() * 6.28, 0.85 + r() * 0.45));
-    this.instance(trunkGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), mats);
-    this.instance(leafGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), mats);
+    return spots;
   }
 
   buildTrees() {
@@ -904,7 +926,7 @@ export class KartWorld {
   }
 
   // Tribuna lungo il rettilineo del traguardo, piena di gente, col tetto e le bandierine.
-  buildGrandstand() {
+  buildGrandstand({ side = -1, up = -0.4, off = this.track.wallAt + 2.8 } = {}) {
     const THREE = this.THREE;
     const T = this.track;
     const s = T.sample(Math.round(T.n - 18));
@@ -940,24 +962,27 @@ export class KartWorld {
       f.rotation.z = Math.PI;
       group.add(f);
     }
-    const off = T.wallAt + 2.8;
-    group.position.copy(this.at(s, -off, -0.4));
-    group.rotation.y = s.heading - Math.PI / 2;
+    group.position.copy(this.at(s, side * off, up));
+    group.rotation.y = s.heading + side * Math.PI / 2;
     this.scene.add(group);
+    return group;
   }
 
-  // Ombrelloni e lettini sulla spiaggia.
-  buildBeach() {
+  // Ombrelloni sulla spiaggia (in `spots`, [x, z]; senza, lungo la spiaggia del primo circuito).
+  buildBeach(spots = null) {
     const THREE = this.THREE;
     const r = this.r;
     const pole = this.merge([{ geo: new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), color: '#eeeeee', matrix: new THREE.Matrix4().makeTranslation(0, 1.2, 0) }]);
     const top = new THREE.ConeGeometry(1.5, 0.6, 12, 1, true);
     top.translate(0, 2.5, 0);
-    const spots = [];
-    for (let x = -170; x < 180; x += 9 + r() * 10) {
-      const z = 66 + r() * 8;
-      if (this.free(x, z, 3, 0.2)) spots.push([x, z]);
+    if (!spots) {
+      spots = [];
+      for (let x = -170; x < 180; x += 9 + r() * 10) {
+        const z = 66 + r() * 8;
+        if (this.free(x, z, 3, 0.2)) spots.push([x, z]);
+      }
     }
+    if (!spots.length) return;
     const mats = spots.map(([x, z]) => this.matrix(x, this.groundHeight(x, z), z, r() * 6, 1, 1));
     const cols = ['#ff4f5a', '#ffd23f', '#3fc8ff', '#ff8ad8', '#5fe06a', '#ffffff'];
     this.instance(pole, new THREE.MeshStandardMaterial({ vertexColors: true }), mats);
@@ -966,10 +991,8 @@ export class KartWorld {
     });
   }
 
-  buildLighthouse() {
+  buildLighthouse(x = -212, z = 60) {
     const THREE = this.THREE;
-    const x = -212;
-    const z = 60;
     const y = this.groundHeight(x, z);
     const g = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.4, 2.4, 16), new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.9, flatShading: true }));
@@ -993,7 +1016,7 @@ export class KartWorld {
   buildMountains() {
     const THREE = this.THREE;
     const r = rng(99);
-    const haze = new THREE.Color(SKY.horizon);
+    const haze = new THREE.Color(this.colors.horizon);
     const parts = [];
     for (let i = 0; i < 16; i++) {
       const a = -Math.PI * 0.95 + (i / 15) * Math.PI * 0.9 + (r() - 0.5) * 0.15;
@@ -1056,7 +1079,7 @@ export class KartWorld {
     this.sun.target.position.copy(focus);
     this.sun.position.copy(focus).addScaledVector(this.sunDir, 160);
     this.sky.position.copy(this.camera.position);
-    this.waterNormal.offset.set(t * 0.004, t * 0.006);
+    this.waterNormal?.offset.set(t * 0.004, t * 0.006);
     this.boostTex.offset.y = (-t * 1.6) % 1;
     // cubi che girano, galleggiano e ricrescono
     for (const b of this.itemBoxes) {
@@ -1089,7 +1112,7 @@ export class KartWorld {
       this.coinMesh.setMatrixAt(c.i, m);
     }
     this.coinMesh.instanceMatrix.needsUpdate = true;
-    for (const b of this.balloons) b.g.position.y = b.y + Math.sin(t * 0.3 + b.phase) * 4;
+    for (const b of this.balloons ?? []) b.g.position.y = b.y + Math.sin(t * 0.3 + b.phase) * 4;
     this.particles.update(dt);
   }
 
