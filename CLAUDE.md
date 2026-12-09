@@ -450,7 +450,8 @@ Aggiungere un personaggio non richiede modifiche al codice:
 ├── index.html
 ├── manifest.json
 ├── sw.js
-├── .github/workflows/pages.yml (pubblicazione su GitHub Pages)
+├── .github/workflows/pages.yml (pubblicazione su GitHub Pages, branch main)
+├── .github/workflows/ftp-test.yml (sito di test via FTP, branch test)
 ├── .nojekyll
 ├── CLAUDE.md
 ├── VROID.md               (come fare i personaggi 3D con VRoid Studio)
@@ -493,6 +494,7 @@ Aggiungere un personaggio non richiede modifiche al codice:
 
 - In locale: servire la cartella con un server statico (`npx serve .` o `python -m http.server`). Il service worker funziona su `localhost` ma non su un indirizzo IP di rete in HTTP, quindi l'installazione vera su iPhone si prova dopo il deploy.
 - Deploy: GitHub Action `.github/workflows/pages.yml` (repository → Settings → Pages → Source: **GitHub Actions**). A ogni push su `main` scrive `data/version.json` (versione = l'ultimo tag, es. una release "v1.0", altrimenti "v" + il numero di commit; data della pubblicazione; SHA del commit) e pubblica tutta la cartella con le azioni ufficiali di Pages. Si può ripubblicare a mano dalla scheda Actions ("Run workflow"). `data/version.json` non va messo nel repository: lo crea l'Action. Il file `.nojekyll` non serve più (con l'Action GitHub non elabora i file) e non viene pubblicato: `upload-pages-artifact` dalla v4 lascia fuori i file che iniziano col punto. Caricamento (`build`) e pubblicazione (`deploy`) sono due lavori separati, come nei modelli ufficiali di GitHub: nello stesso lavoro `deploy-pages` a volte non trovava ancora il sito appena caricato ("No artifacts named github-pages"). Se una pubblicazione fallisce comunque, si rilancia dalla scheda Actions ("Re-run failed jobs").
+- **Sito di test**: a ogni push sul branch `test` la GitHub Action `.github/workflows/ftp-test.yml` carica il gioco via FTP (FTPS, porta 21, `SamKirkland/FTP-Deploy-Action`) sull'hosting Aruba di mattiamarcanti.it, nella cartella `server-dir` (`/ayo-simulator/`). Segreti del repository: `FTP_SERVER`, `FTP_USER`, `FTP_PASSWORD`. Scrive anche lei `data/version.json`, con la versione seguita dal branch (es. "v39-test"). Carica solo i file cambiati (stato in `.ftp-deploy-sync-state.json` sul server) e lascia fuori i file dello sviluppo (`.github`, `.claude`, `piskels`, `supabase`, `.md`): un file tolto dal repository resta sul server. Il sito di test usa il database online vero (non è `localhost`) e la modalità prova è spenta. Il sito vero resta solo quello di GitHub Pages (`main`).
 - Installazione su iPhone: aprire il link in **Safari** → Condividi → "Aggiungi alla schermata Home".
 - Gli aggiornamenti arrivano da soli: basta il push. Su iPhone l'app aggiunta alla Home resta in memoria quando si passa ad altro, quindi la versione nuova si vede dopo averla chiusa dal multitasking e riaperta.
 
