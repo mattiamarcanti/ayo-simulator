@@ -1,5 +1,7 @@
 import { BODY_PARTS, LAYER_ORDER, SLOTS, UPPER_BODY_LAYERS, bodyTextureKey } from '../config.js';
-import { copyEquipped, getItem, isMultiSlot, itemTextureKey, outfitCovering, wornIds, wornItems } from '../catalog.js';
+import {
+  copyEquipped, getItem, isMultiSlot, itemTextureKey, outfitCovering, wornIds, wornImage, wornItems,
+} from '../catalog.js';
 import { hasArt } from '../textures.js';
 
 const BREATH_MS = 700;
@@ -107,6 +109,8 @@ export class AyoSprite extends Phaser.GameObjects.Container {
     const shown = new Map(); // nome del livello -> [{ image, tint }]
     const show = (name, art) => shown.set(name, [...(shown.get(name) ?? []), art]);
     const hidden = new Set(); // livelli del corpo tolti da un oggetto (`replaces`)
+    // anche un outfit può togliere un livello del corpo (Super Ayo ha le sue braccia: `replaces: "arms"`)
+    if (outfit && BODY_PARTS[outfit.replaces]) hidden.add(outfit.replaces);
 
     for (const slot of DRAWN_SLOTS) {
       if (outfitCovering(this.equipped, slot)) {
@@ -115,9 +119,11 @@ export class AyoSprite extends Phaser.GameObjects.Container {
         continue;
       }
       for (const item of drawOrder(wornItems(this.equipped, slot))) {
-        if (!item.image || !hasArt(this.scene, item.image)) continue;
+        // l'immagine può dipendere da cos'altro indossa (`variants`: il casco con la North Face)
+        const image = wornImage(item, this.equipped);
+        if (!image || !hasArt(this.scene, image)) continue;
         if (BODY_PARTS[item.replaces]) hidden.add(item.replaces);
-        show(slot, item);
+        show(slot, { image, tint: item.tint });
       }
     }
 

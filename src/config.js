@@ -127,7 +127,8 @@ export const OUTFIT_COVERS = ['accessory', 'shirt', 'pants', 'shoes'];
 
 // Slot in cui, con un outfit addosso, non si può scegliere niente: compare "Non è possibile indossare
 // Jordan 1 con l'outfit Pallavolo". Negli altri slot coperti (maglia, pantaloni) scegliere un capo toglie l'outfit.
-export const OUTFIT_LOCKS = ['accessory', 'shoes'];
+// 'held' vale solo per gli outfit che coprono anche l'oggetto in mano (`covers`: Super Ayo).
+export const OUTFIT_LOCKS = ['accessory', 'shoes', 'held'];
 
 // Nome e icona di ogni slot nelle schede di negozio e guardaroba.
 export const SLOT_INFO = {

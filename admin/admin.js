@@ -370,6 +370,8 @@ async function drawAyo(equipped) {
   const shown = new Map(); // livello -> [immagini]
   const show = (name, img) => shown.set(name, [...(shown.get(name) ?? []), img]);
   const hidden = new Set(); // livelli del corpo tolti da un oggetto (`replaces`: casco, balaklava)
+  const fullOutfit = itemById.get(equipped?.outfit);
+  if (fullOutfit && BODY[fullOutfit.replaces]) hidden.add(fullOutfit.replaces); // Super Ayo: niente braccia
   for (const slot of DRAWN_SLOTS) {
     const outfit = outfitCovering(equipped, slot);
     if (outfit) {
@@ -382,7 +384,12 @@ async function drawAyo(equipped) {
     const worn = items.filter((it) => it.slot === slot && ids.includes(it.id))
       .sort((x, y) => Boolean(y.replaces) - Boolean(x.replaces));
     for (const item of worn) {
-      const img = await loadImage(item.image);
+      // come wornImage in src/catalog.js: `variants` = un'altra immagine se indossa anche quell'oggetto
+      const variant = Object.entries(item.variants ?? {}).find(([id]) => {
+        const other = itemById.get(id);
+        return other && wornIds(equipped, other.slot).includes(id) && !outfitCovering(equipped, other.slot);
+      });
+      const img = await loadImage(variant ? variant[1] : item.image);
       if (!img || isBlank(img)) continue;
       if (BODY[item.replaces]) hidden.add(item.replaces);
       show(slot, item.tint ? tinted(img, item.tint) : img);

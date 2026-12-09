@@ -24,9 +24,10 @@ export class WardrobeScene extends ItemBrowserScene {
     const entries = [];
     // gli slot che possono restare vuoti (oggetti, accessori, outfit) hanno la card "niente"
     if (canBeEmpty(slot)) entries.push({ key: `none:${slot}`, slot, item: null });
-    for (const item of getItems()) {
-      if (item.slot === slot && isOwned(item.id)) entries.push({ key: item.id, slot, item });
-    }
+    // poi gli oggetti posseduti, dal meno caro al più caro (come nel negozio)
+    const price = (item) => (Number.isFinite(item.price) ? item.price : Infinity);
+    const owned = getItems().filter((item) => item.slot === slot && isOwned(item.id));
+    for (const item of owned.sort((a, b) => price(a) - price(b))) entries.push({ key: item.id, slot, item });
     return entries;
   }
 

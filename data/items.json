@@ -56,6 +56,7 @@
     "image": "assets/ayo/items/testa_ casco moto_ayo_1.png",
     "replaces": "head",
     "excludes": ["glasses_fast"],
+    "variants": { "shirt_north_face": "assets/ayo/items/testa_ casco moto north face_ayo_1.png" },
     "price": 5000
   },
   {
@@ -87,6 +88,14 @@
     "slot": "shirt",
     "image": "assets/ayo/items/maglia_ addominali_ayo_1.png",
     "price": 15000
+  },
+  {
+    "id": "shirt_north_face",
+    "name": "Giacca North Face",
+    "slot": "shirt",
+    "image": "assets/ayo/items/maglia_ giacca north face_ayo_1.png",
+    "excludes": ["necklace_trap"],
+    "price": 14000
   },
   {
     "id": "pants_cargo_black",
@@ -128,6 +137,13 @@
     "price": 8000
   },
   {
+    "id": "shoes_clean",
+    "name": "Scarpe clean",
+    "slot": "shoes",
+    "image": "assets/ayo/items/scarpe_ scarpe clean_ayo_1.png",
+    "price": 7500
+  },
+  {
     "id": "outfit_volleyball",
     "name": "Pallavolo",
     "slot": "outfit",
@@ -149,6 +165,18 @@
     },
     "price": 20000,
     "description": "Ho ho ho!"
+  },
+  {
+    "id": "outfit_super_ayo",
+    "name": "Super Ayo",
+    "slot": "outfit",
+    "parts": {
+      "shirt": "assets/ayo/items/outfit_ super ayo_ayo_1.png"
+    },
+    "replaces": "arms",
+    "covers": ["held"],
+    "price": 30000,
+    "description": "Il supereroe di Pescarola"
   },
   {
     "id": "background_sky",

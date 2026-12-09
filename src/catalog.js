@@ -13,8 +13,9 @@ export const itemTextureKey = (imagePath) => `item:${imagePath}`;
 export function imagePathsOf(item) {
   const paths = [];
   if (typeof item?.image === 'string') paths.push(item.image);
-  if (item?.parts && typeof item.parts === 'object') {
-    for (const path of Object.values(item.parts)) if (typeof path === 'string') paths.push(path);
+  for (const field of ['parts', 'variants']) {
+    if (!item?.[field] || typeof item[field] !== 'object') continue;
+    for (const path of Object.values(item[field])) if (typeof path === 'string') paths.push(path);
   }
   return paths;
 }
@@ -109,12 +110,30 @@ function clash(a, b) {
   return Boolean(a.excludes?.includes(b.id) || b.excludes?.includes(a.id));
 }
 
-// L'oggetto indossato che vieta di mettere `id` (es. il casco per gli occhiali), oppure null.
-// Uno che sostituisce lo stesso livello del corpo non vieta niente: viene semplicemente tolto.
+// L'oggetto indossato che vieta di mettere `id` (es. il casco per gli occhiali, la Giacca North Face
+// per la Collana Trap), oppure null. Vale anche tra schede diverse. Non contano gli oggetti che si
+// vedono sotto l'outfit né quello che `id` andrebbe a sostituire (stessa scheda, un oggetto solo);
+// uno che sostituisce lo stesso livello del corpo non vieta niente: viene semplicemente tolto.
 export function blockedBy(equipped, slot, id) {
   const item = getItem(id);
-  if (!item || !isMultiSlot(slot)) return null;
-  return wornItems(equipped, slot).find((other) => other.excludes?.includes(item.id)) ?? null;
+  if (!item) return null;
+  for (const other of SLOTS) {
+    if ((other === slot && !isMultiSlot(slot)) || outfitCovering(equipped, other)) continue;
+    const blocker = wornItems(equipped, other).find((worn) => worn.excludes?.includes(item.id));
+    if (blocker) return blocker;
+  }
+  return null;
+}
+
+// L'immagine di un oggetto addosso ad Ayo: di solito `image`, ma con `variants` ({ id: immagine })
+// un'altra immagine quando Ayo indossa anche quell'oggetto e si vede (es. il casco moto con la
+// Giacca North Face, il cui collo alto copre il fondo del casco).
+export function wornImage(item, equipped) {
+  for (const [id, path] of Object.entries(item?.variants ?? {})) {
+    const other = getItem(id);
+    if (other && wornIds(equipped, other.slot).includes(id) && !outfitCovering(equipped, other.slot)) return path;
+  }
+  return item?.image ?? null;
 }
 
 // L'outfit indossato, se impedisce di scegliere qualcosa in `slot` (accessori e scarpe, OUTFIT_LOCKS).
@@ -124,21 +143,25 @@ export function outfitLocking(equipped, slot) {
 
 // Nuovo stato "indossati" dopo aver messo `id` nello slot (null = svuota lo slot).
 // - Negli slot multipli l'oggetto si aggiunge agli altri, togliendo quelli con cui non sta
-//   insieme (`clash`: mettendo il casco si tolgono balaklava e occhiali). Che un oggetto sia
+//   insieme (`clash`: mettendo il casco si tolgono balaklava e occhiali). Anche un oggetto di
+//   un'altra scheda toglie gli accessori che vieta (la Giacca North Face toglie la collana). Che un oggetto sia
 //   vietato (`blockedBy`) lo controlla prima chi lo indossa; l'anteprima del negozio lo mostra
 //   comunque, togliendo ciò che lo vieta.
 // - Scegliere un capo in uno slot coperto dall'outfit toglie l'outfit:
 //   gli altri slot tornano a mostrare i capi scelti prima.
 export function wearItem(equipped, slot, id) {
   const next = copyEquipped(equipped);
+  const item = getItem(id);
   if (isMultiSlot(slot)) {
-    const item = getItem(id);
     next[slot] = id === null ? [] : [
       ...wornIds(equipped, slot).filter((other) => other !== id && !clash(item, getItem(other))),
       id,
     ];
   } else {
     next[slot] = id;
+  }
+  for (const other of MULTI_SLOTS) {
+    if (other !== slot && item) next[other] = wornIds(next, other).filter((worn) => !clash(item, getItem(worn)));
   }
   if (slot !== 'outfit' && id !== null && outfitCovering(equipped, slot)) next.outfit = null;
   return next;
