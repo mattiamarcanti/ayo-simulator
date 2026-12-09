@@ -1,14 +1,15 @@
 // Personaggi: il catalogo, come un negozio. Per ogni personaggio si vedono il nome, la descrizione,
-// le statistiche (divise per minigioco, vedi STAT_GROUPS in characters.js) e il prezzo in monete per sbloccarlo.
+// le statistiche (divise per minigioco, vedi STAT_GROUPS in characters.js), lo stile di guida (KART, solo
+// una scritta: quello di Ayo si sceglie con le frecce) e il prezzo in monete per sbloccarlo.
 // Ayo c'è sempre ed è già sbloccato. Le squadre si formano poi nei minigiochi (es. Ayo Volley).
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import {
   AYO_ID, CHARACTER_OUTFIT, STAT_GROUPS, armsLayerTexture, bodyLayerTexture, characterName, faceTexture,
-  ayoGroupBonus, getCharacter, getCharacters, headLayerTexture, statValues, unlockLevel,
+  ayoGroupBonus, characterDriving, getCharacter, getCharacters, headLayerTexture, statValues, unlockLevel,
 } from '../characters.js';
 import { AyoSprite } from '../components/AyoSprite.js';
-import { buyCharacter, canPlayCharacter, getEquipped, getPoints } from '../save.js';
+import { buyCharacter, canPlayCharacter, cycleDrivingStyle, getDrivingStyle, getEquipped, getPoints } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { openCoinShop } from '../ui/coinShop.js';
 import { PointsPill } from '../ui/PointsPill.js';
@@ -24,7 +25,7 @@ import { enterScene, goTo, restartOnResize } from './nav.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
-const SHOW_H = 272; // riquadro del personaggio scelto
+const SHOW_H = 300; // riquadro del personaggio scelto (statistiche, poi KART con lo stile di guida)
 const CARD_H = 96;
 const MIN_CARD_W = 80;
 const GAP = 8;
@@ -226,6 +227,24 @@ export class CharactersScene extends Phaser.Scene {
       y += 6;
     }
 
+    // KART: lo stile di guida, solo una scritta che non cambia niente nel gioco. Quello di Ayo si
+    // sceglie con le frecce (DRIVING_STYLES), quello degli altri è nel catalogo ("driving").
+    this.show.add(pixelText(this, x, y, 'KART', { size: TEXT_SIZE.small, color: COLORS.gold, add: false }));
+    y += 16;
+    if (id === AYO_ID) {
+      this.show.add(pixelText(this, x, y, 'Stile di guida', { size: TEXT_SIZE.small, add: false }));
+      this.drivingPicker(x, y + 24, maxW);
+    } else {
+      const value = characterDriving(id);
+      // sugli schermi stretti l'etichetta si accorcia
+      const label = 'Stile di guida'.length * TEXT_SIZE.small + 8 + value.length * TEXT_SIZE.small <= maxW ? 'Stile di guida' : 'Guida';
+      const labelText = pixelText(this, x, y, label, { size: TEXT_SIZE.small, add: false });
+      this.show.add([
+        labelText,
+        pixelText(this, x + labelText.width + 8, y, value, { size: TEXT_SIZE.small, color: COLORS.mist, add: false }),
+      ]);
+    }
+
     if (!owned && Number.isFinite(c?.price)) {
       this.show.add(new PixelButton(this, L.right - 58, top + SHOW_H - 30, {
         width: 100,
@@ -256,6 +275,30 @@ export class CharactersScene extends Phaser.Scene {
       pixelText(this, bx + barW + 6, y, bonus > 0 ? `${value} (+${bonus})` : String(value), { size: TEXT_SIZE.small, color, add: false }),
     ]);
     return y + 15;
+  }
+
+  // Lo stile di guida di Ayo tra due frecce, centrato sulla riga cy: ogni freccia passa allo stile
+  // prima o dopo (cycleDrivingStyle in save.js, che lo salva). Le frecce si toccano in un riquadro 44×32.
+  drivingPicker(x, cy, maxW) {
+    const g = new Phaser.GameObjects.Graphics(this);
+    g.fillStyle(hex(COLORS.ink), 0.6).fillRoundedRect(x, cy - 10, maxW, 20, 4);
+    const word = pixelText(this, x + maxW / 2, cy + 1, getDrivingStyle(), { size: TEXT_SIZE.small, color: COLORS.white, add: false })
+      .setOrigin(0.5);
+    this.show.add([g, word]);
+    for (const step of [-1, 1]) {
+      const ax = step < 0 ? x + 10 : x + maxW - 10;
+      const arrow = new Phaser.GameObjects.Graphics(this);
+      arrow.fillStyle(hex(COLORS.gold)).fillTriangle(-4 * step, -6, -4 * step, 6, 4 * step, 0);
+      arrow.setPosition(ax, cy);
+      const zone = new Phaser.GameObjects.Zone(this, ax, cy, 44, 32).setInteractive({ useHandCursor: true });
+      zone.on('pointerdown', () => {
+        word.setText(cycleDrivingStyle(step));
+        playSfx('tick');
+        this.tweens.add({ targets: arrow, x: ax + 3 * step, duration: 70, yoyo: true });
+        this.tweens.add({ targets: word, scale: 1.15, duration: 70, yoyo: true });
+      });
+      this.show.add([arrow, zone]);
+    }
   }
 
   shortText(text, maxW) {

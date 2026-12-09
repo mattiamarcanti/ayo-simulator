@@ -7,6 +7,7 @@
     "model": "assets/characters/Morad.vrm",
     "price": 400,
     "description": "Grinta da vendere, non molla una palla",
+    "driving": "Aggressivo",
     "stats": {
       "traits": { "wow": 65, "aura": 71 },
       "volley": { "serve": 74, "receive": 76, "set": 79, "attack": 79 }
@@ -21,6 +22,7 @@
     "price": null,
     "unlockLevel": 7,
     "description": "Il più giovane in campo, ma che talento",
+    "driving": "Fulmineo",
     "stats": {
       "traits": { "wow": 71, "aura": 88 },
       "volley": { "serve": 79, "receive": 72, "set": 95, "attack": 81 }
@@ -36,6 +38,7 @@
     "price": null,
     "unlockLevel": 9,
     "description": "Sempre sorridente, anche dopo un punto perso",
+    "driving": "Elegante",
     "stats": {
       "traits": { "wow": 98, "aura": 71 },
       "volley": { "serve": 74, "receive": 80, "set": 77, "attack": 78 }
@@ -49,6 +52,7 @@
     "price": null,
     "unlockLevel": 3,
     "description": "Sempre pronto a tuffarsi",
+    "driving": "Norvegese",
     "stats": {
       "traits": { "wow": 78, "aura": 93 },
       "volley": { "serve": 76, "receive": 72, "set": 77, "attack": 81 }
@@ -62,6 +66,7 @@
     "model": "assets/characters/Capo Plaza.vrm",
     "price": 400,
     "description": "Batte forte e non sbaglia un tempo",
+    "driving": "Tamarro",
     "stats": {
       "traits": { "wow": 81, "aura": 80 },
       "volley": { "serve": 82, "receive": 81, "set": 81, "attack": 79 }
@@ -77,6 +82,7 @@
     "price": null,
     "unlockLevel": 5,
     "description": "Da Hollywood al campo di pallavolo",
+    "driving": "Provocante",
     "stats": {
       "traits": { "wow": 99, "aura": 81 },
       "volley": { "serve": 77, "receive": 90, "set": 76, "attack": 75 }
@@ -90,6 +96,7 @@
     "price": null,
     "unlockLevel": 8,
     "description": "Mullet perfetto anche dopo un tuffo",
+    "driving": "Pazzo",
     "stats": {
       "traits": { "wow": 80, "aura": 85 },
       "volley": { "serve": 81, "receive": 79, "set": 88, "attack": 79 }
@@ -104,6 +111,7 @@
     "model": "assets/characters/Olise.vrm",
     "price": 500,
     "description": "Tocco morbido: alza come un regista",
+    "driving": "Bizzarro",
     "stats": {
       "traits": { "wow": 71, "aura": 93 },
       "volley": { "serve": 80, "receive": 80, "set": 80, "attack": 91 }
@@ -117,6 +125,7 @@
     "model": "assets/characters/Baby Gang.vrm",
     "price": 400,
     "description": "Schiaccia senza pensarci due volte",
+    "driving": "Sbruffone",
     "stats": {
       "traits": { "wow": 73, "aura": 78 },
       "volley": { "serve": 83, "receive": 81, "set": 84, "attack": 82 }
@@ -132,6 +141,7 @@
     "model": "assets/characters/Elisa True Crime.vrm",
     "price": 300,
     "description": "Indaga su ogni pallone e lo trova sempre",
+    "driving": "Criminale",
     "stats": {
       "traits": { "wow": 95, "aura": 87 },
       "volley": { "serve": 87, "receive": 95, "set": 87, "attack": 82 }
@@ -144,6 +154,7 @@
     "model": "assets/characters/Nucchio.vrm",
     "price": 1000000,
     "description": "Il jolly della squadra: sa fare un po' di tutto",
+    "driving": "Leggendario",
     "stats": {
       "traits": { "wow": 99, "aura": 99 },
       "volley": { "serve": 99, "receive": 99, "set": 99, "attack": 99 }
