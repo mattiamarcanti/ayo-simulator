@@ -18,13 +18,18 @@
 // - vehicle: la tavola di Ayo (vedi BOARDS in art.js)
 // - gravity / jumpScale: lo spazio è più "leggero" ma i salti restano alti uguali
 // - shooter: 'drone' (vola e mira), 'turret' (da terra, in orizzontale), 'mortar' (fuochi ad arco)
-// - special: nemico tipico dello scenario ('meteor', 'shark', 'roller')
+// - special: nemico tipico dello scenario ('meteor' cade dall'alto, 'shark' salta fuori dall'acqua,
+//   'roller' rotola verso Ayo); il disegno è il ruolo 'special' in ZONE_ART
 // - noGaps: niente buchi nel terreno (in mare si galleggia sempre)
-// - weather: particelle in primo piano
+// - waves: il terreno è acqua che scorre (mare, fognature)
+// - weather: particelle in primo piano ('rain', 'snow', 'dust', 'drips', 'sparks')
 // - tratti speciali (giro della morte, volo, jetpack, discesa, muro, sottosopra): in tutti gli scenari,
 //   vedi SPECIALS in LevelGenerator.js
 // - pillar: colori delle colonne del tratto in volo [corpo, luce, ombra, dettaglio]
 // - wall: il muro da sfondare toccando veloce (stile e colori [corpo, luce, ombra, dettaglio])
+// - underground: scenario sotto terra; si può mettere sullo scenario principale e vale per tutti i suoi
+//   secondari (come gli altri campi scritti lì). Entrando Ayo scende in un buco nel terreno e cade giù
+//   nella terra, uscendo sale da una scala e salta fuori da un tombino (al posto del portale)
 
 export const ZONE_LENGTH = 4200; // pixel da percorrere in ogni scenario prima del passaggio al successivo
 
@@ -84,6 +89,7 @@ export const SCENARIOS = [
         shooter: 'turret',
         special: 'shark',
         noGaps: true,
+        waves: true,
         weather: null,
         pillar: ['#4a5866', '#62727f', '#2e3a46', '#3fbf6a'],
         wall: { style: 'rock', colors: ['#4a5866', '#62727f', '#2e3a46', '#ffffff'] },
@@ -103,8 +109,93 @@ export const SCENARIOS = [
     ],
   },
   {
-    title: 'DOLOMITI',
-    id: 'dolomiti',
+    title: 'SOTTOTERRA',
+    underground: true, // si entra scendendo in un buco nel terreno e si esce risalendo (vedi undergroundPassage)
+    areas: [
+      {
+        id: 'roman',
+        area: 'Resti romani',
+        vehicle: 'skate',
+        gravity: 2000,
+        jumpScale: 1,
+        shooter: 'mortar',
+        special: null,
+        weather: 'dust',
+        pillar: ['#c9b48e', '#e6d6b4', '#8f7a58', '#b8442e'],
+        wall: { style: 'bricks', colors: ['#b0553a', '#d27a58', '#6e3222', '#e6d6b4'] },
+      },
+      {
+        id: 'metro',
+        area: 'Metropolitana',
+        vehicle: 'skate',
+        gravity: 2000,
+        jumpScale: 1,
+        shooter: 'turret',
+        special: null,
+        weather: null,
+        pillar: ['#e8e8e0', '#ffffff', '#a8a8a0', '#e53b3b'],
+        wall: { style: 'shutter', colors: ['#8a93a3', '#b8c0cc', '#5a6170', '#e53b3b'] },
+      },
+      {
+        id: 'sewer',
+        area: 'Fognature',
+        vehicle: 'surf',
+        gravity: 2000,
+        jumpScale: 1,
+        shooter: 'turret',
+        special: 'shark',
+        noGaps: true,
+        waves: true,
+        weather: 'drips',
+        pillar: ['#4a6a4e', '#6a8a64', '#2e4430', '#9adf4a'],
+        wall: { style: 'bricks', colors: ['#4e6a4a', '#6e8a62', '#2c3e2c', '#9adf4a'] },
+      },
+    ],
+  },
+  {
+    title: 'NEW ANCORVIS',
+    areas: [
+      {
+        id: 'production',
+        area: 'Produzione',
+        vehicle: 'skate',
+        gravity: 2000,
+        jumpScale: 1,
+        shooter: 'turret',
+        special: null,
+        weather: null,
+        pillar: ['#dfe6ee', '#ffffff', '#9aa8b8', '#1f7ae0'],
+        wall: { style: 'shutter', colors: ['#c8d2de', '#eef2f6', '#8a96a6', '#1f7ae0'] },
+      },
+      {
+        id: 'testing',
+        area: 'Collaudo',
+        vehicle: 'skate',
+        gravity: 2000,
+        jumpScale: 1,
+        shooter: 'drone',
+        special: null,
+        weather: null,
+        pillar: ['#f2f6fa', '#ffffff', '#b4c2d0', '#2fc46a'],
+        wall: { style: 'hazard', colors: ['#d8e0ea', '#f4f8fc', '#9aa8b8', '#2fc46a'] },
+      },
+      {
+        id: 'lasermelt',
+        area: 'Laser melting',
+        vehicle: 'skate',
+        gravity: 2000,
+        jumpScale: 1,
+        shooter: 'turret',
+        special: 'meteor',
+        weather: 'sparks',
+        pillar: ['#4a505c', '#6a7280', '#2c3038', '#ff7a1c'],
+        wall: { style: 'hazard', colors: ['#4a505c', '#6a7280', '#2c3038', '#ffd23f'] },
+      },
+    ],
+  },
+  {
+    title: 'MONTAGNA',
+    id: 'dolomiti', // si chiamava Dolomiti: l'id resta quello, è nelle statistiche delle partite
     vehicle: 'snow',
     gravity: 2000,
     jumpScale: 1,
@@ -130,7 +221,7 @@ export const SCENARIOS = [
 
 // Gli scenari che si giocano davvero, uno per voce: location = titolo, area = sottotitolo (o null).
 export const ZONES = SCENARIOS.flatMap(({ title, areas, ...main }) => (areas
-  ? areas.map((zone) => ({ ...zone, location: title, length: ZONE_LENGTH }))
+  ? areas.map((zone) => ({ ...main, ...zone, location: title, length: ZONE_LENGTH }))
   : [{ ...main, location: title, area: null, length: ZONE_LENGTH }]));
 
 function shuffle(list) {

@@ -1,11 +1,12 @@
 // Super Ayo World: Ayo corre da solo sulla sua tavola; un tocco = salto (fino a 3 di fila).
-// Gli scenari (Pescarola - Via Agucchi, Tunisia - Mare, Dolomiti...) arrivano in ordine casuale,
+// Gli scenari (Pescarola - Via Agucchi, Tunisia - Mare, Montagna...) arrivano in ordine casuale,
 // collegati da portali (vedi zones.js). Lungo la strada: giri della morte, tratti in volo, tratti col jetpack,
 // discese a corsie, muri da sfondare e un bonus che capovolge il mondo.
 // I poteri escono dai blocchi arcobaleno e finiscono nel riquadro in alto: si usano toccandolo.
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
-import { formatMultiplier, getHappinessLevel, getRecord, getScoreMultiplier, multiplyScore } from '../../save.js';
+import { AyoSprite } from '../../components/AyoSprite.js';
+import { formatMultiplier, getEquipped, getHappinessLevel, getRecord, getScoreMultiplier, multiplyScore } from '../../save.js';
 import { enterScene, goTo } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { getSafeArea } from '../../ui/safeArea.js';
@@ -70,6 +71,12 @@ const PIT_COLORS = {
   sea: '#0f3a66',
   dolomiti: '#1c2a44',
   sport: '#1a2418',
+  roman: '#140e0a',
+  metro: '#0e0e12',
+  sewer: '#1a2614',
+  production: '#1c2430',
+  testing: '#1c2430',
+  lasermelt: '#0c0a0a',
 };
 // giro della morte
 const LOOP_APPROACH = 190; // pixel prima dell'entrata in cui il tocco non fa saltare
@@ -90,6 +97,7 @@ const BURSTS = {
   brick: { tint: [0xb07a4a, 0x8a5a34, 0x5a6170, 0x9aa3ad], speed: [120, 320], lifespan: 650, gravityY: 900, texture: 'saw:dot3' },
   water: { tint: [0xffffff, 0xbfe8ff, 0x4fb8ee], speed: [120, 320], lifespan: 600, gravityY: 900, angle: [210, 330] },
   snow: { tint: [0xffffff, 0xdfeaff], speed: [30, 120], lifespan: 400, gravityY: 300 },
+  earth: { tint: [0x6e4a2c, 0x5a3a22, 0x8a6440, 0x3e2614], speed: [80, 280], lifespan: 600, gravityY: 900, texture: 'saw:dot3', angle: [200, 340] },
   magic: { tint: [0xc34dff, 0xff6bd6, 0x4ee8ff, 0xffffff], speed: [60, 260], lifespan: 700, gravityY: 0, texture: 'saw:spark' },
 };
 
@@ -277,7 +285,9 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     const index = this.route[0];
     const zone = ZONES[index];
     const newLap = this.routeNewLap;
-    return { index, zone, newLap, portal: newLap || zone.location !== this.zone.location };
+    // entrando o uscendo da sotto terra niente portale: si scende in un buco o si risale (undergroundPassage)
+    const passage = !!zone.underground === !!this.zone.underground ? null : (zone.underground ? 'down' : 'up');
+    return { index, zone, newLap, passage, portal: !passage && (newLap || zone.location !== this.zone.location) };
   }
 
   // Giro della morte di una forma, adattato alla larghezza dello schermo.
@@ -349,6 +359,32 @@ export class SuperAyoWorldScene extends Phaser.Scene {
         frequency: 80,
         tint: 0xf8e2b0,
         alpha: 0.6,
+      },
+      // gocce che cadono dal soffitto delle fognature
+      drips: {
+        texture: 'saw:streak',
+        x: { min: 0, max: L.W + 200 },
+        y: L.hudBottom,
+        speedX: { min: -30, max: -10 },
+        speedY: { min: 420, max: 520 },
+        lifespan: Math.round(((L.groundY - L.hudBottom) / 470) * 1000),
+        frequency: 160,
+        tint: 0x9adf4a,
+        alpha: 0.7,
+        scaleY: 0.6,
+      },
+      // scintille del laser che volano e ricadono
+      sparks: {
+        texture: 'saw:dot',
+        x: { min: 0, max: L.W + 200 },
+        y: { min: L.hudBottom + 40, max: L.groundY - 60 },
+        speedX: { min: -220, max: -80 },
+        speedY: { min: -120, max: 20 },
+        gravityY: 300,
+        lifespan: 900,
+        frequency: 70,
+        tint: [0xffd23f, 0xff7a1c, 0xfff3b0],
+        alpha: { start: 1, end: 0 },
       },
     };
     const config = configs[kind];
@@ -1239,7 +1275,9 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     r.release();
     r.invulnerable = 0;
 
-    if (next.portal) {
+    if (next.passage) {
+      this.undergroundPassage(next);
+    } else if (next.portal) {
       const px = this.generator.endX;
       r.body.enable = false;
       r.solid = false;
@@ -1266,19 +1304,161 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const { r, g, b } = Phaser.Display.Color.IntegerToRGB(color);
     cam.once('camerafadeoutcomplete', () => {
-      this.route.shift();
-      this.lapStart = next.newLap;
-      if (next.newLap) {
-        this.lap += 1;
-        this.routeNewLap = false;
-      }
-      this.loadZone(next.index);
-      this.state = 'run';
+      this.enterZone(next);
       cam.fadeIn(380, r, g, b);
-      this.showZoneBanner();
-      playSfx('zone');
     });
     cam.fadeOut(next.portal ? 220 : 380, r, g, b);
+  }
+
+  enterZone(next) {
+    this.route.shift();
+    this.lapStart = next.newLap;
+    if (next.newLap) {
+      this.lap += 1;
+      this.routeNewLap = false;
+    }
+    this.loadZone(next.index);
+    this.state = 'run';
+    this.showZoneBanner();
+    playSfx('zone');
+  }
+
+  // ------------------------------------------------------------------ sotto terra
+
+  // Al posto del portale. Giù: Ayo salta nel buco e sparisce nel terreno. Su: sale lungo la scala
+  // ed esce dall'alto dello schermo. Poi la terra in sezione scorre (tunnelRide).
+  undergroundPassage(next) {
+    const r = this.rider;
+    const px = this.generator.endX;
+    const view = this.viewRect;
+    r.body.enable = false;
+    r.solid = false;
+    r.flip = null;
+    r.trail.emitting = false;
+    r.shadow.setVisible(false);
+    r.view.setRotation(0).setAlpha(1);
+    if (next.passage === 'down') {
+      r.view.setDepth(DEPTH.ground + 1); // davanti al buco
+      playSfx('fall');
+      this.tweens.chain({
+        targets: r.view,
+        tweens: [
+          { x: px, y: r.view.y - 46, duration: 220, ease: 'Quad.easeOut' },
+          {
+            y: view.bottom + BODY_H * r.scale,
+            duration: 520,
+            ease: 'Quad.easeIn',
+            onStart: () => this.burst('earth', px, GROUND, 18),
+          },
+        ],
+        onComplete: () => this.tunnelRide(next),
+      });
+    } else {
+      playSfx('spring');
+      this.tweens.add({
+        targets: r.view,
+        x: px,
+        y: view.top - BODY_H * r.scale,
+        duration: 620,
+        ease: 'Quad.easeIn',
+        onComplete: () => this.tunnelRide(next),
+      });
+    }
+  }
+
+  // La terra scorre davanti allo schermo con Ayo che ci cade dentro (o ci risale), poi lo scenario nuovo.
+  tunnelRide(next) {
+    const down = next.passage === 'down';
+    const L = this.layout;
+    const r = this.rider;
+    const depth = DEPTH.hud - 5;
+    const earth = this.add.tileSprite(0, 0, L.W, L.H, 'saw:earth').setOrigin(0).setScrollFactor(0)
+      .setTileScale(2).setDepth(depth).setAlpha(0);
+    const box = this.add.container(Math.round(L.W / 2), down ? -20 : L.H + BODY_H * 2).setDepth(depth + 1);
+    const board = this.add.image(0, 0, r.board.texture.key).setOrigin(0.5, 1);
+    const ayo = new AyoSprite(this, 0, r.ayo.y, getEquipped(), { scale: 1 });
+    box.add([board, ayo]).setScale(2);
+    fixToScreen(box);
+    const dir = down ? 1 : -1;
+    const middle = Math.round(L.H * 0.56);
+    const offscreen = down ? L.H + BODY_H * 2 + 20 : -20;
+    const RIDE = 1500;
+
+    playSfx('whoosh');
+    this.tweens.add({ targets: earth, alpha: 1, duration: 160 });
+    this.tweens.addCounter({
+      from: 0,
+      to: 1500,
+      duration: RIDE,
+      ease: 'Sine.easeIn',
+      onUpdate: (tw) => { earth.tilePositionY = Math.round(dir * tw.getValue()); },
+    });
+    this.tweens.add({ targets: box, angle: { from: -8, to: 8 }, duration: 180, yoyo: true, repeat: -1 });
+    this.tweens.chain({
+      targets: box,
+      tweens: [
+        { y: middle, duration: 420, ease: 'Quad.easeOut' },
+        { y: middle + 8 * dir, duration: 600, ease: 'Sine.easeInOut' },
+        { y: offscreen, duration: 360, ease: 'Quad.easeIn' },
+      ],
+    });
+    this.time.delayedCall(RIDE, () => {
+      this.tweens.killTweensOf(box);
+      box.destroy();
+      this.enterZone(next);
+      this.rider.view.setDepth(DEPTH.rider);
+      if (down) this.dropFromCeiling();
+      else this.popOutOfManhole();
+      this.tweens.add({ targets: earth, alpha: 0, duration: 260, onComplete: () => earth.destroy() });
+    });
+  }
+
+  // Sotto terra si arriva dall'alto: Ayo cade dal soffitto tra i calcinacci e atterra.
+  dropFromCeiling() {
+    const r = this.rider;
+    const top = this.viewRect.top + this.layout.hudBottom;
+    r.place(r.centerX, top + BODY_H * r.scale);
+    r.body.setVelocityY(0);
+    r.syncView(0, (x) => this.generator.groundAt(x));
+    this.burst('earth', r.centerX, top + 10, 20);
+  }
+
+  // In superficie si esce da un tombino: il coperchio salta via e Ayo spunta fuori dal buco.
+  popOutOfManhole() {
+    const r = this.rider;
+    const x = r.centerX;
+    const { cover } = this.generator.passageHole(x);
+    this.state = 'transition';
+    r.body.enable = false;
+    r.solid = false;
+    r.view.setDepth(DEPTH.ground + 1).setPosition(x, this.viewRect.bottom + BODY_H * r.scale);
+    cover.setPosition(x, GROUND + 1);
+    playSfx('spring');
+    this.burst('earth', x, GROUND, 16);
+    this.tweens.chain({
+      targets: cover,
+      tweens: [
+        { y: GROUND - 150, angle: 360, duration: 380, ease: 'Quad.easeOut' },
+        { x: x + 64, y: GROUND + 1, angle: 720, duration: 420, ease: 'Quad.easeIn', onComplete: () => playSfx('bump') },
+      ],
+    });
+    this.tweens.chain({
+      targets: r.view,
+      tweens: [
+        { y: GROUND - BODY_H / 2 - 140, duration: 420, ease: 'Quad.easeOut' },
+        { y: GROUND - (BODY_H / 2) * r.scale, duration: 340, ease: 'Quad.easeIn' },
+      ],
+      onComplete: () => {
+        r.view.setDepth(DEPTH.rider);
+        r.place(x, GROUND);
+        r.body.setVelocity(0, 0);
+        r.body.enable = true;
+        r.solid = true;
+        this.lastX = r.centerX;
+        if (this.state === 'transition') this.state = 'run';
+        this.burst('dust', x, GROUND - 2, 10);
+      },
+    });
   }
 
   // ------------------------------------------------------------------ inizio e fine partita

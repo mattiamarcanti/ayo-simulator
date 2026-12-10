@@ -1,6 +1,6 @@
 // Sprite di Super Ayo World, disegnati nel codice alla stessa scala dei pixel di Ayo (1×).
 // Le texture si creano una volta sola e restano per tutta la sessione.
-import { makeFromRows, makeSheet } from '../../pixel.js';
+import { PixelCanvas, makeFromRows, makeRng, makeSheet } from '../../pixel.js';
 
 const OUT = '#1b1326'; // contorno scuro comune
 
@@ -30,6 +30,7 @@ export function createCommonTextures(scene) {
   drawBoards(scene);
   drawPortal(scene);
   drawSign(scene);
+  drawPassage(scene);
   drawIcons(scene);
   drawBooster(scene);
   drawLaneProps(scene);
@@ -140,6 +141,82 @@ function drawSign(scene) {
     p.rect(2, 4, 40, 18, '#b07a4a').rect(2, 4, 40, 2, '#d09a68').rect(2, 20, 40, 2, '#8a5a34');
     p.rect(9, 12, 18, 2, '#f4f1ea').poly([[26, 7.5], [34, 13], [26, 18.5]], '#f4f1ea');
   }, { outline: OUT });
+}
+
+// ---------------------------------------------------------------- passaggio sotto terra
+
+// Freccia (verso il basso; capovolta indica di salire), tombino, pioli della scala
+// e la terra vista in sezione che scorre mentre Ayo scende o sale.
+function drawPassage(scene) {
+  makeSheet(scene, 'saw:arrow', 22, 24, 1, (p) => {
+    p.rect(7, 0, 8, 12, '#ffd23f').rect(7, 0, 2, 12, '#fff08a');
+    p.poly([[0, 11], [22, 11], [11, 23]], '#ffd23f').rect(3, 12, 4, 2, '#fff08a');
+  }, { outline: OUT });
+  makeSheet(scene, 'saw:cover', 44, 10, 1, (p) => {
+    p.ellipse(22, 5, 20, 4, '#4a4e5c').ellipse(22, 4, 18, 3, '#6a7080');
+    for (let x = 10; x < 36; x += 5) p.rect(x, 3, 3, 1, '#4a4e5c');
+    p.rect(19, 5, 6, 1, '#8a93a3');
+  }, { outline: OUT });
+  makeSheet(scene, 'saw:ladder', 28, 12, 1, (p) => {
+    p.rect(2, 0, 4, 12, '#8a6440').rect(2, 0, 1, 12, '#b08a5c').rect(22, 0, 4, 12, '#8a6440').rect(22, 0, 1, 12, '#b08a5c');
+    p.rect(6, 5, 16, 3, '#a8794a').rect(6, 5, 16, 1, '#c89a68');
+  });
+
+  // terra in sezione: si ripete in alto e in basso (niente tocca i bordi tranne il tubo, che è largo quanto tutto)
+  if (scene.textures.exists('saw:earth')) return;
+  const W = 128;
+  const H = 256;
+  const p = new PixelCanvas(W, H);
+  const rng = makeRng(21);
+  p.rect(0, 0, W, H, '#5a3a22');
+  p.rect(0, 50, W, 34, '#4a2e1a').dither(0, 49, W, 1, '#4a2e1a').dither(0, 84, W, 1, '#4a2e1a', 1);
+  p.rect(0, 170, W, 22, '#6a4630').dither(0, 169, W, 1, '#6a4630').dither(0, 192, W, 1, '#6a4630', 1);
+  for (let i = 0; i < 260; i++) p.px(rng.int(0, W - 1), rng.int(0, H - 1), rng.pick(['#3e2614', '#6e4a2c', '#4a2e1a']));
+  // tubo che attraversa la terra
+  p.rect(0, 118, W, 10, '#6a7080').rect(0, 118, W, 2, '#9aa3b4').rect(0, 126, W, 2, '#4a4e5c');
+  for (const x of [20, 84]) p.rect(x, 116, 6, 14, '#5a6170').rect(x, 116, 6, 1, '#8a93a3');
+  // sassi
+  for (let i = 0; i < 9; i++) {
+    const x = rng.int(10, W - 12);
+    const y = rng.pick([rng.int(8, 40), rng.int(94, 108), rng.int(140, 160), rng.int(200, 244)]);
+    const rx = rng.int(3, 7);
+    const ry = rng.int(2, 4);
+    p.ellipse(x, y, rx, ry, '#7a7480').ellipse(x - 1, y - 1, rx - 1, ry - 1, '#9a94a0').px(x - rx + 2, y - 1, '#c8c2cc');
+  }
+  // osso, conchiglia fossile, lombrico e una moneta sepolta
+  p.rect(30, 22, 14, 3, '#e8e0d0').circle(29, 22, 2, '#e8e0d0').circle(29, 25, 2, '#e8e0d0').circle(45, 22, 2, '#e8e0d0').circle(45, 25, 2, '#e8e0d0');
+  p.ellipse(96, 150, 8, 6, '#c8b494').ring(96, 150, 2, 3, '#8a7454').line(92, 146, 100, 154, '#8a7454');
+  for (let k = 0; k < 7; k++) p.rect(60 + k * 2, 210 + Math.round(Math.sin(k) * 2), 2, 2, '#e88a9a');
+  p.circle(110, 66, 3, '#f7b733').px(109, 65, '#fff1a8');
+  // radici in alto
+  for (const x of [14, 70, 112]) {
+    let rx = x;
+    for (let y = 0; y < 30; y++) {
+      rx += rng.int(-1, 1);
+      p.px(rx, y, '#3a2414');
+    }
+  }
+  scene.textures.addCanvas('saw:earth', p.canvas);
+}
+
+// Buco nel terreno: pozzo buio con le pareti di terra, alto quanto il terreno (depth).
+export function shaftTexture(scene, depth) {
+  const key = `saw:shaft:${depth}`;
+  if (scene.textures.exists(key)) return key;
+  const p = new PixelCanvas(76, depth);
+  const rng = makeRng(4);
+  for (let y = 0; y < depth; y++) {
+    const jagL = 4 + Math.round(Math.sin(y * 0.4) * 2 + rng() * 2);
+    const jagR = 4 + Math.round(Math.cos(y * 0.35) * 2 + rng() * 2);
+    p.rect(0, y, jagL + 4, 1, '#4a2e1a').rect(76 - jagR - 4, y, jagR + 4, 1, '#3a2414');
+    p.rect(jagL + 4, y, 68 - jagL - jagR, 1, y < 40 ? '#1a0e08' : '#0a0604');
+  }
+  p.dither(10, 0, 56, 30, '#2a1a0e');
+  for (let i = 0; i < 30; i++) p.px(rng.int(0, 8), rng.int(0, depth - 1), '#6e4a2c').px(rng.int(67, 75), rng.int(0, depth - 1), '#5a3a22');
+  // bordo rotto in cima
+  p.rect(0, 0, 76, 3, '#2a1a0e').rect(0, 0, 10, 2, '#5a3a22').rect(66, 0, 10, 2, '#5a3a22');
+  scene.textures.addCanvas(key, p.canvas);
+  return key;
 }
 
 // ---------------------------------------------------------------- monete, cuori, blocchi
@@ -723,6 +800,308 @@ const ZONE_ART = {
       p.circle(5, 5, 4, '#d4f04a').line(2, 2, 4, 6, '#ffffff').line(5, 7, 8, 4, '#ffffff');
     }],
   },
+
+  // Sottoterra, Resti romani
+  roman: {
+    walker: [22, 28, 2, (p, i) => { // legionario in miniatura con lo scudo
+      p.poly([[10, 0], [14, 0], [16, 4], [8, 4]], '#d83a2e'); // cresta
+      p.ellipse(12, 7, 5, 4, '#d8b04a').rect(7, 7, 10, 2, '#b08a30');
+      p.rect(8, 9, 7, 4, '#f0c8a0').px(9, 10, OUT).rect(9, 12, 3, 1, '#b07a5a');
+      p.rect(8, 13, 9, 8, '#c83a2e').rect(8, 13, 9, 2, '#d8b04a').rect(8, 18, 9, 1, '#b08a30');
+      p.rect(1, 11, 8, 12, '#c83a2e').rect(1, 11, 8, 1, '#d8b04a').rect(1, 22, 8, 1, '#d8b04a');
+      p.circle(5, 17, 2, '#d8b04a');
+      const lx = i ? [9, 14] : [10, 13];
+      p.rect(lx[0], 21, 2, 5, '#f0c8a0').rect(lx[1], 21, 2, 5, '#f0c8a0');
+      p.rect(lx[0], 26, 3, 2, '#6a4a2c').rect(lx[1], 26, 3, 2, '#6a4a2c');
+    }],
+    flyer: [26, 16, 2, (p, i) => { // pipistrello (contorno chiaro: le grotte sono buie)
+      p.ellipse(13, 8, 4, 4, '#3a2a3e').poly([[10, 4], [10, 1], [12, 4]], '#3a2a3e').poly([[14, 4], [16, 1], [16, 4]], '#3a2a3e');
+      p.px(11, 7, '#ff3b3b').px(14, 7, '#ff3b3b').px(12, 10, '#ffffff').px(14, 10, '#ffffff');
+      if (i === 0) {
+        p.poly([[9, 6], [0, 1], [2, 6], [0, 10], [9, 10]], '#5a4060');
+        p.poly([[17, 6], [26, 1], [24, 6], [26, 10], [17, 10]], '#5a4060');
+      } else {
+        p.poly([[9, 7], [1, 14], [4, 12], [6, 15], [9, 11]], '#5a4060');
+        p.poly([[17, 7], [25, 14], [22, 12], [20, 15], [17, 11]], '#5a4060');
+      }
+    }, { outline: '#a89ab0' }],
+    shooter: [34, 26, 2, (p, i) => { // catapulta romana
+      p.rect(2, 18, 30, 4, '#8a5a34').rect(2, 18, 30, 1, '#a8774f');
+      p.circle(7, 22, 3, '#5a3a22').circle(27, 22, 3, '#5a3a22').px(7, 22, '#a8774f').px(27, 22, '#a8774f');
+      p.rect(20, 8, 3, 11, '#6e4a2c').rect(16, 8, 11, 2, '#6e4a2c');
+      if (i) {
+        p.line(21, 17, 6, 3, '#a8774f').line(22, 17, 7, 3, '#a8774f');
+        p.ellipse(5, 3, 4, 2, '#6e4a2c');
+      } else {
+        p.line(21, 17, 30, 6, '#a8774f').line(22, 17, 31, 6, '#a8774f');
+        p.ellipse(31, 6, 3, 2, '#6e4a2c').circle(31, 4, 2, '#9a9088');
+      }
+    }],
+    obstacle: [24, 28, 2, (p, i) => {
+      if (i === 0) { // colonna spezzata
+        p.rect(5, 8, 14, 18, '#e6d6b4');
+        for (let x = 7; x < 18; x += 3) p.rect(x, 8, 1, 18, '#c9b48e');
+        p.poly([[5, 8], [8, 3], [12, 6], [15, 2], [19, 8]], '#e6d6b4');
+        p.rect(3, 24, 18, 4, '#c9b48e').rect(3, 24, 18, 1, '#f4ead4');
+      } else { // busto di marmo
+        p.rect(6, 22, 12, 6, '#c9b48e').rect(6, 22, 12, 1, '#f4ead4');
+        p.ellipse(12, 18, 8, 4, '#f4ead4');
+        p.circle(12, 9, 6, '#f4ead4').rect(8, 3, 9, 3, '#e6d6b4');
+        for (const x of [7, 10, 13, 16]) p.circle(x, 4, 1, '#c9b48e');
+        p.px(10, 9, '#c9b48e').px(14, 9, '#c9b48e').rect(11, 13, 3, 1, '#c9b48e').rect(17, 8, 1, 4, '#c9b48e');
+      }
+    }],
+    explosive: [20, 26, 1, (p) => { // orcio d'olio con la fiamma
+      p.ellipse(10, 16, 8, 9, '#c4622d').rect(7, 4, 6, 4, '#c4622d').rect(6, 3, 8, 2, '#a84e22');
+      p.rect(4, 13, 12, 2, '#3a2a20').rect(5, 10, 2, 10, '#e07a40');
+      p.ellipse(10, 2, 2, 2, '#ff9a3c').px(10, 0, '#ffd23f');
+    }],
+    bullet: [10, 10, 1, (p) => p.circle(5, 5, 4, '#9a9088').circle(4, 4, 2, '#c8beb4')], // palla di pietra
+  },
+
+  // Sottoterra, Metropolitana
+  metro: {
+    walker: [24, 24, 2, (p, i) => { // valigia col trolley che corre
+      p.rect(9, 0, 2, 8, '#5a6170').rect(15, 0, 2, 8, '#5a6170').rect(9, 0, 8, 2, '#3a404c');
+      p.rect(4, 7, 18, 13, '#2f6fd6').rect(4, 7, 18, 2, '#5a94f0').rect(4, 13, 18, 1, '#1a4aa0');
+      p.rect(7, 10, 4, 2, '#ffffff').rect(14, 10, 4, 2, '#ffffff').px(7, 10, OUT).px(14, 10, OUT);
+      p.line(7, 8, 10, 9, OUT).line(18, 8, 15, 9, OUT).rect(10, 16, 6, 1, OUT);
+      p.circle(i ? 7 : 8, 21, 2, '#2a2a38').circle(i ? 19 : 18, 21, 2, '#2a2a38');
+    }],
+    flyer: [24, 18, 2, (p, i) => { // giornale che svolazza
+      const y = i ? 2 : 0;
+      p.poly([[2, 6 - y], [12, 3 + y], [22, 6 - y], [22, 16 - y], [12, 13 + y], [2, 16 - y]], '#ece8dc');
+      p.line(12, 3 + y, 12, 13 + y, '#b8b4a8');
+      p.rect(4, 7 - y, 6, 2, '#2a2a38').rect(14, 6 + y, 6, 2, '#2a2a38');
+      for (let k = 0; k < 3; k++) p.rect(4, 10 - y + k * 2, 6, 1, '#9a968a').rect(14, 9 + y + k * 2, 6, 1, '#9a968a');
+    }, { outline: '#8a8a96' }],
+    shooter: [24, 32, 2, (p, i) => { // obliteratrice che spara biglietti
+      p.rect(5, 26, 14, 6, '#3a404c');
+      p.rect(7, 12, 10, 14, '#8a93a3');
+      p.rect(2, 2, 20, 12, '#e8b830').rect(2, 2, 20, 2, '#ffd860').rect(2, 12, 20, 2, '#b08a20');
+      p.rect(5, 5, 9, 5, '#1d2a1d').rect(6, 6, 2, 1, '#7dff6b').rect(9, 6, 4, 1, '#7dff6b').rect(6, 8, 6, 1, '#7dff6b');
+      p.rect(0, 7, 3, 3, '#2a2a38');
+      p.circle(18, 7, 2, i ? '#ff3048' : '#7dff6b');
+    }],
+    obstacle: [24, 28, 2, (p, i) => {
+      if (i === 0) { // cartello "pavimento bagnato"
+        p.poly([[12, 1], [4, 27], [6, 27], [12, 6], [18, 27], [20, 27]], '#ffd23f');
+        p.poly([[12, 2], [5, 25], [19, 25]], '#ffd23f');
+        p.poly([[12, 9], [8, 21], [16, 21]], '#2a2a38').poly([[12, 12], [10, 19], [14, 19]], '#ffd23f');
+        p.rect(11, 13, 2, 4, '#2a2a38').px(11, 18, '#2a2a38');
+      } else { // cestino con le cartacce
+        p.rect(5, 8, 14, 19, '#6a7080').rect(5, 8, 14, 2, '#9aa3b4');
+        for (let x = 7; x < 18; x += 3) p.rect(x, 11, 1, 15, '#4a5060');
+        p.circle(9, 6, 3, '#ece8dc').circle(15, 5, 2, '#e53b3b').rect(11, 3, 3, 4, '#ece8dc');
+      }
+    }],
+    explosive: [16, 28, 1, (p) => { // estintore
+      p.rect(3, 8, 10, 19, '#e53b3b').ellipse(8, 8, 5, 3, '#e53b3b').rect(3, 8, 3, 19, '#ff7a7a');
+      p.rect(5, 1, 5, 5, '#2a2a38').rect(9, 2, 6, 2, '#2a2a38').line(14, 4, 15, 14, '#2a2a38');
+      p.rect(4, 14, 8, 6, '#f4f4f4').rect(6, 16, 4, 2, '#e53b3b');
+    }],
+    bullet: [14, 8, 1, (p) => { // biglietto
+      p.rect(0, 1, 14, 6, '#ece8dc').rect(0, 1, 14, 1, '#ffffff').rect(2, 3, 6, 1, '#2f6fd6').rect(9, 3, 1, 3, '#9a968a');
+    }],
+  },
+
+  // Sottoterra, Fognature (si va col surf sull'acqua verde)
+  sewer: {
+    walker: [24, 18, 2, (p, i) => { // melma che striscia
+      const s = i ? 1 : 0;
+      p.ellipse(12, 12 + s, 10 + s, 5 - s, '#6abf3a').ellipse(12, 10 + s, 7, 3 - s, '#9adf4a');
+      p.rect(2, 15, 20, 2, '#4a8f2a');
+      p.circle(8, 9 + s, 2, '#ffffff').circle(15, 9 + s, 2, '#ffffff').px(7, 9 + s, OUT).px(14, 9 + s, OUT);
+      p.rect(9, 13 + s, 5, 1, '#2a5a1a').px(19, 6, '#9adf4a').px(4, 7 + s, '#c8f08a');
+    }],
+    flyer: [22, 16, 2, (p, i) => { // mosca
+      p.ellipse(12, 10, 6, 3, '#2a3a2a').rect(8, 8, 8, 1, '#3f5a3f').rect(8, 11, 8, 1, '#3f5a3f');
+      p.circle(6, 9, 3, '#2a3a2a').circle(5, 8, 2, '#c43a3a').px(4, 7, '#ff8a8a');
+      p.line(8, 13, 7, 15, '#2a3a2a').line(12, 13, 12, 15, '#2a3a2a');
+      if (i === 0) p.ellipse(13, 4, 5, 3, 'rgba(220,240,255,0.85)');
+      else p.ellipse(15, 6, 6, 2, 'rgba(220,240,255,0.85)');
+    }, { outline: '#c8e0a8' }],
+    shooter: [28, 30, 2, (p, i) => { // tubo che sputa la melma
+      p.rect(16, 0, 8, 22, '#7a8494').rect(16, 0, 2, 22, '#9aa3b4').rect(22, 0, 2, 22, '#5c6474');
+      p.rect(4, 14, 18, 8, '#7a8494').rect(4, 14, 18, 2, '#9aa3b4').rect(4, 20, 18, 2, '#5c6474');
+      p.rect(0, 12, 6, 12, '#5c6474').rect(0, 12, 6, 2, '#7a8494');
+      p.rect(14, 22, 12, 8, '#4a5060');
+      for (const [x, y] of [[18, 4], [18, 16], [8, 16]]) p.px(x, y, '#3a404c');
+      p.rect(0, 15, 2, 6, '#2a3a2a');
+      if (i) p.circle(0, 18, 3, '#9adf4a');
+      else p.rect(1, 22, 2, 4, '#9adf4a');
+    }],
+    obstacle: [26, 24, 2, (p, i) => {
+      if (i === 0) { // copertone
+        p.ellipse(13, 15, 12, 8, '#2a2a30').ellipse(13, 15, 6, 4, '#4a6a4e');
+        p.ellipse(13, 12, 11, 4, '#3a3a42');
+        for (let k = 0; k < 6; k++) p.rect(3 + k * 4, 9, 2, 2, '#4a4a54');
+        p.rect(1, 21, 24, 2, '#9adf4a');
+      } else { // cassa di legno che galleggia
+        p.rect(3, 6, 20, 15, '#8a5a34').rect(3, 6, 20, 2, '#a8774f');
+        p.line(3, 8, 22, 20, '#6e4a2c').line(3, 20, 22, 8, '#6e4a2c');
+        p.rect(3, 13, 20, 1, '#6e4a2c').rect(1, 20, 24, 3, '#6abf3a').rect(1, 20, 24, 1, '#9adf4a');
+      }
+    }],
+    explosive: [20, 26, 1, (p) => { // bidone tossico
+      p.rect(2, 4, 16, 21, '#e8c020').rect(2, 4, 3, 21, '#ffe060');
+      p.rect(2, 8, 16, 1, '#a88a10').rect(2, 20, 16, 1, '#a88a10');
+      p.circle(10, 14, 4, '#2a2a38').circle(10, 14, 2, '#e8c020').px(10, 14, '#2a2a38');
+      p.rect(4, 0, 6, 5, '#9adf4a').ellipse(7, 1, 3, 1, '#c8f08a');
+    }],
+    bullet: [10, 10, 1, (p) => p.circle(5, 5, 4, '#6abf3a').circle(4, 4, 2, '#c8f08a')], // spruzzo di melma
+    special: [46, 22, 1, (p) => { // alligatore delle fogne
+      p.ellipse(26, 13, 16, 6, '#4a7a3a').ellipse(26, 16, 13, 3, '#b8c88a');
+      p.poly([[40, 10], [46, 14], [40, 17]], '#4a7a3a');
+      p.rect(1, 9, 14, 5, '#4a7a3a').rect(1, 14, 14, 3, '#3a6a2a');
+      for (let x = 2; x < 14; x += 3) p.px(x, 14, '#ffffff').px(x + 1, 13, '#ffffff');
+      p.circle(13, 7, 2, '#4a7a3a').px(12, 6, '#ffd23f').px(13, 6, OUT);
+      for (let x = 18; x < 40; x += 4) p.rect(x, 7, 2, 2, '#3a6a2a');
+      p.rect(18, 18, 3, 3, '#3a6a2a').rect(32, 18, 3, 3, '#3a6a2a');
+    }],
+  },
+
+  // New Ancorvis, Produzione (il laboratorio delle protesi dentali)
+  production: {
+    walker: [20, 26, 2, (p, i) => { // dente arrabbiato che cammina
+      p.ellipse(10, 9, 9, 8, '#f8f8f4').rect(1, 9, 19, 6, '#f8f8f4');
+      p.poly([[2, 14], [9, 14], [6, 21]], '#f8f8f4').poly([[11, 14], [18, 14], [14, 21]], '#f8f8f4');
+      p.rect(15, 3, 3, 8, '#ffffff').rect(3, 12, 14, 1, '#dcdcd4');
+      p.rect(4, 7, 3, 3, OUT).rect(11, 7, 3, 3, OUT).px(4, 7, '#ffffff').px(11, 7, '#ffffff');
+      p.line(3, 5, 7, 6, OUT).line(10, 6, 14, 5, OUT).rect(7, 11, 5, 1, OUT);
+      const lx = i ? [4, 13] : [5, 12];
+      p.rect(lx[0], 21, 2, 3, '#2a2a38').rect(lx[1], 21, 2, 3, '#2a2a38');
+      p.rect(lx[0] - 1, 24, 4, 2, '#1f7ae0').rect(lx[1] - 1, 24, 4, 2, '#1f7ae0');
+    }],
+    flyer: [30, 16, 2, (p, i) => { // manipolo (il trapano del dentista) con l'elica
+      p.rect(8, 6, 18, 5, '#c8d0dc').rect(8, 6, 18, 1, '#ffffff').rect(8, 10, 18, 1, '#8a96a6');
+      p.rect(22, 6, 2, 5, '#1f7ae0').rect(4, 5, 5, 7, '#9aa8b8').rect(4, 5, 5, 1, '#dfe6ee');
+      p.rect(0, 10, 5, 2, '#9aa8b8').rect(0, 12, 2, 3, '#ffd23f');
+      p.rect(15, 2, 2, 4, '#5a6170');
+      if (i) p.rect(9, 1, 14, 1, '#3a404c');
+      else p.rect(13, 1, 6, 1, '#3a404c').px(11, 0, '#3a404c').px(20, 2, '#3a404c');
+    }],
+    shooter: [30, 30, 2, (p, i) => { // fresatrice che spara corone
+      p.rect(2, 24, 26, 6, '#5a6170');
+      p.rect(4, 4, 22, 20, '#dfe6ee').rect(4, 4, 22, 2, '#ffffff').rect(24, 4, 2, 20, '#9aa8b8');
+      p.rect(7, 8, 12, 12, '#2a3442').rect(8, 9, 10, 10, 'rgba(150,210,255,0.35)');
+      p.rect(12, 9, 2, 6, '#c8d0dc').rect(12, 15, 2, 2, '#ffd23f').rect(9, 17, 8, 2, '#f8f8f4');
+      p.rect(0, 12, 5, 5, '#9aa8b8').rect(0, 13, 2, 3, '#2a2a38');
+      p.rect(20, 8, 4, 2, '#1f7ae0').circle(22, 14, 1, i ? '#ff3048' : '#2fc46a');
+    }],
+    obstacle: [26, 26, 2, (p, i) => {
+      if (i === 0) { // scatola con il logo
+        p.rect(2, 8, 22, 17, '#c8965a').rect(2, 8, 22, 3, '#dcae74').rect(12, 8, 2, 6, '#e8d8b0');
+        p.ellipse(13, 18, 5, 4, '#ffffff').poly([[8, 18], [11, 18], [10, 23]], '#ffffff').poly([[15, 18], [18, 18], [16, 23]], '#ffffff');
+        p.rect(4, 14, 3, 1, '#1f7ae0');
+      } else { // modello in gesso della dentatura
+        p.rect(3, 20, 20, 5, '#e8e0d0').rect(3, 20, 20, 1, '#f8f4ea');
+        p.ellipse(13, 17, 10, 4, '#e88a9a').ellipse(13, 15, 9, 3, '#f4a8b4');
+        for (let x = 5; x < 22; x += 3) p.rect(x, 10, 2, 5, '#ffffff').px(x, 10, '#e8e8e0');
+      }
+    }],
+    explosive: [18, 26, 1, (p) => { // tanica di resina infiammabile
+      p.rect(2, 6, 14, 19, '#f0f0ea').rect(2, 6, 3, 19, '#ffffff').rect(2, 23, 14, 2, '#c8c8c0');
+      p.rect(6, 1, 6, 5, '#1f7ae0').rect(6, 1, 6, 1, '#5aa8ff');
+      p.poly([[9, 11], [5, 19], [13, 19]], '#ff7a1c').poly([[9, 14], [7, 18], [11, 18]], '#ffd23f');
+    }],
+    bullet: [10, 10, 1, (p) => { // corona dentale
+      p.ellipse(5, 4, 4, 3, '#f8f8f4').rect(2, 5, 6, 3, '#f8f8f4').px(3, 1, '#ffffff').rect(2, 8, 6, 1, '#ffd23f');
+    }],
+  },
+
+  // New Ancorvis, Collaudo
+  testing: {
+    walker: [24, 20, 2, (p, i) => { // dentiera a molla che saltella
+      const o = i ? 3 : 1;
+      p.ellipse(12, 15, 10, 3, '#f4a8b4').rect(2, 12, 21, 3, '#e88a9a');
+      for (let x = 4; x < 21; x += 3) p.rect(x, 10, 2, 3, '#ffffff');
+      p.ellipse(12, 6 - o, 10, 3, '#f4a8b4').rect(2, 7 - o, 21, 3, '#e88a9a');
+      for (let x = 4; x < 21; x += 3) p.rect(x, 9 - o, 2, 3, '#ffffff');
+      p.rect(22, 6, 2, 2, '#9aa3ad').rect(23, 3, 1, 8, '#9aa3ad');
+      p.rect(5, 18, 4, 2, '#ff9a3c').rect(15, 18, 4, 2, '#ff9a3c');
+    }],
+    flyer: [24, 24, 2, (p, i) => { // lente d'ingrandimento con l'occhio
+      p.line(16, 16, 22, 22, '#6a4a2c').line(17, 16, 23, 22, '#6a4a2c').line(16, 17, 22, 23, '#6a4a2c');
+      p.circle(10, 10, 9, '#5a6170').circle(10, 10, 7, '#cfe8ff');
+      p.circle(10, 10, 4, '#ffffff').circle(i ? 9 : 10, 10, 2, '#2fc46a').px(i ? 9 : 10, 10, OUT);
+      p.rect(5, 5, 3, 2, '#ffffff');
+    }],
+    shooter: [34, 18, 2, (p, i) => { // drone ispettore con lo scanner
+      p.rect(10, 7, 14, 7, '#f2f6fa').rect(10, 7, 14, 1, '#ffffff').rect(10, 13, 14, 1, '#b4c2d0');
+      p.rect(3, 5, 28, 2, '#5a6170').rect(5, 3, 2, 3, '#5a6170').rect(27, 3, 2, 3, '#5a6170');
+      p.rect(i ? 2 : 0, 2, i ? 5 : 9, 1, '#c8d0dc').rect(i ? 27 : 25, 2, i ? 5 : 9, 1, '#c8d0dc');
+      p.circle(12, 11, 2, '#2fc46a').px(11, 10, '#c8ffd8');
+      p.rect(17, 9, 5, 2, '#2fc46a').rect(15, 14, 4, 2, '#5a6170');
+    }],
+    obstacle: [24, 28, 2, (p, i) => {
+      if (i === 0) { // microscopio
+        p.rect(3, 24, 18, 4, '#3a404c').rect(3, 24, 18, 1, '#5a6170');
+        p.rect(14, 8, 4, 16, '#dfe6ee').rect(14, 8, 1, 16, '#ffffff');
+        p.rect(6, 16, 12, 2, '#9aa8b8');
+        p.poly([[6, 4], [10, 1], [16, 10], [12, 13]], '#f2f6fa').line(10, 1, 16, 10, '#ffffff');
+        p.rect(9, 13, 3, 3, '#3a404c').rect(4, 2, 4, 3, '#3a404c');
+      } else { // cassetta degli scarti col bollino
+        p.rect(2, 10, 20, 17, '#c43a3a').rect(2, 10, 20, 2, '#e85a5a').rect(2, 25, 20, 2, '#8a2424');
+        p.rect(6, 15, 12, 6, '#ffffff').rect(8, 17, 2, 2, '#c43a3a').rect(11, 17, 2, 2, '#c43a3a').rect(14, 17, 2, 2, '#c43a3a');
+        p.rect(4, 6, 6, 4, '#f8f8f4').rect(13, 7, 5, 3, '#f8f8f4');
+      }
+    }],
+    explosive: [20, 26, 1, (p) => { // serbatoio dell'aria compressa
+      p.rect(3, 6, 14, 18, '#2f8a4a').ellipse(10, 6, 7, 3, '#2f8a4a').rect(3, 6, 3, 18, '#5ec06c');
+      p.rect(7, 0, 6, 4, '#9aa3ad').circle(10, 1, 2, '#f4f4f4').px(10, 0, '#e53b3b');
+      p.rect(5, 12, 10, 6, '#f4f4f4').rect(7, 14, 6, 2, '#2f8a4a').rect(3, 22, 14, 2, '#1f5a30');
+    }],
+    bullet: [14, 4, 1, (p) => p.rect(0, 0, 14, 4, '#2fc46a').rect(1, 1, 12, 2, '#c8ffd8')], // raggio dello scanner
+  },
+
+  // New Ancorvis, Laser melting (le stampanti 3D che fondono la polvere di metallo)
+  lasermelt: {
+    walker: [26, 20, 2, (p, i) => { // carrello robot che porta la polvere
+      p.rect(3, 6, 20, 9, '#ffd23f').rect(3, 6, 20, 2, '#fff08a').rect(3, 13, 20, 2, '#c89a10');
+      for (let x = 5; x < 22; x += 6) p.poly([[x, 13], [x + 3, 8], [x + 5, 8], [x + 2, 13]], '#2a2a38');
+      p.rect(2, 3, 6, 4, '#3a404c').circle(4, 5, 1, i ? '#ff3048' : '#ff9a3c');
+      p.rect(10, 2, 10, 4, '#9aa3ad').rect(10, 2, 10, 1, '#c8d0dc');
+      p.rect(3, 15, 20, 3, '#2a2a38');
+      for (let x = 5; x < 22; x += 4) p.circle(x + (i ? 1 : 0), 17, 1, '#5a6170');
+    }],
+    flyer: [20, 20, 2, (p, i) => { // scintilla viva
+      const r = i ? 6 : 5;
+      p.circle(10, 10, r + 2, 'rgba(255,154,60,0.4)').circle(10, 10, r, '#ff7a1c').circle(10, 9, r - 2, '#ffd23f');
+      p.px(8, 9, OUT).px(12, 9, OUT).rect(9, 12, 3, 1, '#a83a10');
+      const tips = i ? [[10, 0], [0, 10], [19, 10], [10, 19]] : [[3, 3], [16, 3], [3, 16], [16, 16]];
+      for (const [x, y] of tips) p.rect(x, y, 2, 2, '#fff3b0');
+    }],
+    shooter: [24, 32, 2, (p, i) => { // testa laser che spara
+      p.rect(4, 26, 16, 6, '#2c3038').rect(10, 14, 4, 12, '#6a7280');
+      p.rect(4, 4, 18, 11, '#4a505c').rect(4, 4, 18, 2, '#6a7280').rect(20, 4, 2, 11, '#2c3038');
+      p.rect(0, 7, 5, 5, '#2c3038').rect(0, 8, 2, 3, i ? '#ffffff' : '#ff3048');
+      p.rect(8, 8, 10, 2, '#ffd23f').rect(8, 8, 2, 2, '#2c3038').rect(12, 8, 2, 2, '#2c3038').rect(16, 8, 2, 2, '#2c3038');
+      if (i) p.circle(1, 9, 3, 'rgba(255,80,80,0.6)');
+    }],
+    obstacle: [26, 24, 2, (p, i) => {
+      if (i === 0) { // piatto di stampa con le corone sui supporti
+        p.rect(1, 18, 24, 6, '#9aa3ad').rect(1, 18, 24, 1, '#dfe6ee').rect(1, 22, 24, 2, '#6a7280');
+        for (let x = 3; x < 24; x += 7) {
+          for (let k = 0; k < 4; k++) p.px(x + k, 14 + (k % 2), '#c8d0dc').px(x + k, 16 + ((k + 1) % 2), '#c8d0dc');
+          p.ellipse(x + 2, 11, 3, 3, '#c8ccd4').px(x + 1, 9, '#ffffff');
+        }
+      } else { // contenitore della polvere di metallo
+        p.rect(4, 6, 18, 18, '#6a7280').rect(4, 6, 4, 18, '#9aa3ad').rect(4, 4, 18, 3, '#2c3038');
+        p.rect(8, 11, 10, 7, '#ffd23f').rect(9, 13, 3, 3, '#2c3038').rect(13, 13, 4, 1, '#2c3038').rect(13, 15, 3, 1, '#2c3038');
+      }
+    }],
+    explosive: [18, 28, 1, (p) => { // bombola di argon
+      p.rect(3, 8, 12, 19, '#9aa3ad').ellipse(9, 8, 6, 3, '#4a8a4a').rect(3, 8, 3, 19, '#c8d0dc');
+      p.rect(7, 1, 4, 4, '#3a404c').rect(5, 2, 8, 1, '#3a404c');
+      p.rect(5, 14, 8, 6, '#2f6a38').rect(6, 16, 2, 2, '#ffffff').rect(9, 16, 2, 2, '#ffffff');
+    }],
+    bullet: [16, 4, 1, (p) => p.rect(0, 0, 16, 4, '#ff3048').rect(1, 1, 14, 2, '#ffd0d6')], // colpo laser
+    special: [24, 24, 1, (p) => { // goccia di metallo fuso
+      p.circle(12, 13, 9, '#ff7a1c').circle(12, 13, 6, '#ffb04a').circle(11, 12, 3, '#fff3b0');
+      p.poly([[8, 6], [12, 0], [16, 6]], '#ff7a1c').rect(11, 3, 2, 3, '#ffb04a');
+    }],
+  },
 };
 
 // Ruoli presenti in ogni zona: walker, flyer, shooter, obstacle, explosive, bullet, special.
@@ -773,6 +1152,27 @@ function drawWall(p, i, style, [body, light, dark, accent]) {
     p.rect(35, 20, 2, 108, dark).rect(8, 36, 3, 92, light);
     for (let y = 44; y < 124; y += 14) for (const x of [16, 28, 44, 56]) p.rect(x, y, 3, 3, accent);
     p.circle(30, 84, 3, accent).circle(42, 84, 3, accent);
+  } else if (style === 'bricks') {
+    // muro di mattoni (rovine romane, fognature)
+    p.rect(0, 0, 72, 128, dark);
+    for (let y = 0, row = 0; y < 128; y += 8, row++) {
+      for (let x = row % 2 ? -8 : 0; x < 72; x += 16) {
+        p.rect(Math.max(0, x + 1), y + 1, Math.min(14, 71 - x, x + 15), 6, (row + x) % 3 ? body : light);
+      }
+    }
+    p.rect(0, 0, 72, 4, accent).rect(0, 120, 72, 8, dark);
+  } else if (style === 'hazard') {
+    // portone industriale con le strisce di sicurezza
+    p.rect(0, 0, 72, 128, dark).rect(4, 14, 64, 114, body);
+    for (let y = 18; y < 120; y += 14) p.rect(4, y, 64, 2, light).rect(4, y + 2, 64, 1, dark);
+    p.rect(0, 120, 72, 8, '#2a2a38');
+    // strisce oblique pixel per pixel, così non sconfinano nei fotogrammi accanto
+    for (const top of [0, 120]) {
+      for (let y = 0; y < (top ? 8 : 12); y++) {
+        for (let x = 0; x < 72; x++) if ((x - y + 120) % 12 < 6) p.px(x, top + y, accent);
+      }
+    }
+    p.rect(0, 12, 72, 2, dark).rect(28, 60, 16, 10, dark).rect(30, 62, 12, 6, accent);
   } else if (style === 'ice') {
     // blocco di ghiaccio
     p.rect(2, 4, 68, 124, body).rect(2, 4, 68, 6, light).rect(2, 4, 6, 124, light).rect(64, 4, 6, 124, dark);

@@ -83,6 +83,51 @@ const THEMES = {
     decor: [['saw:pine', 0, 1], ['saw:pine', 0, 1], ['saw:dolomiti:obstacle', 1, 2]],
     flags: true,
   },
+  roman: {
+    // strada romana di basoli tra la terra della grotta
+    bg: '#3a2618',
+    specks: ['#4a3424', '#2a1c12', '#5a4230'],
+    track: '#8f8478',
+    edge: '#e6d6b4',
+    line: '#b8442e',
+  },
+  metro: {
+    // binari: massicciata grigia, traversine e rotaie
+    bg: '#2a2a34',
+    specks: ['#3a3a44', '#1e1e26', '#5a5a64'],
+    track: '#5a4a3e',
+    edge: '#c8ccd4',
+    line: '#ffd23f',
+  },
+  sewer: {
+    // canale d'acqua verde tra i mattoni
+    bg: '#2a3a28',
+    specks: ['#3a4a34', '#1e2a1c'],
+    track: '#3f7a2e',
+    edge: '#9adf4a',
+    line: '#6abf3a',
+  },
+  production: {
+    bg: '#9aa8b8',
+    specks: ['#8a96a6', '#b4c2d0'],
+    track: '#dfe6ee',
+    edge: '#1f7ae0',
+    line: '#ffffff',
+  },
+  testing: {
+    bg: '#8aa098',
+    specks: ['#7a9088', '#9ab0a8'],
+    track: '#3a404c',
+    edge: '#2fc46a',
+    line: '#9aa3ad',
+  },
+  lasermelt: {
+    bg: '#1e2028',
+    specks: ['#2c3038', '#3a3e48', '#ff7a1c'],
+    track: '#4a505c',
+    edge: '#ffd23f',
+    line: '#ff3048',
+  },
 };
 
 // Le zone senza un tema proprio usano i colori delle colonne (zones.js).

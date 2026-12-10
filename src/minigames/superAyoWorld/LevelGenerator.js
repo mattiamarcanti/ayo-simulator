@@ -1,7 +1,7 @@
 // Costruisce il percorso a pezzi davanti alla telecamera e distrugge quello che resta indietro.
 // Si occupa anche del movimento di nemici, proiettili, monete ed effetti.
 import { playSfx } from '../../audio/sfx.js';
-import { POWERUPS, hasRole, zoneKey } from './art.js';
+import { POWERUPS, hasRole, shaftTexture, zoneKey } from './art.js';
 import { COIN_WORDS, WORD_ROWS, wordCells } from './coinWords.js';
 import { LOOP_IDS } from './loops.js';
 
@@ -165,7 +165,20 @@ export class LevelGenerator {
     this.endPlaced = true;
     this.cursor = x + 1800;
 
-    if (next.portal) {
+    if (next.passage === 'down') {
+      // si scende sotto terra: un buco nel terreno con la freccia
+      this.passageHole(px);
+      this.passageArrow(px, GROUND - 96, false);
+      this.label(px, GROUND - 120, next.zone.location);
+    } else if (next.passage === 'up') {
+      // si torna in superficie: una scala che sale verso la luce
+      const top = GROUND - 1200;
+      const light = this.scene.add.rectangle(px, GROUND, 84, GROUND - top, 0xfff3b0, 0.16).setOrigin(0.5, 1).setDepth(DEPTH.decor - 1);
+      const ladder = this.scene.add.tileSprite(px, GROUND, 28, GROUND - top, 'saw:ladder').setOrigin(0.5, 1).setDepth(DEPTH.decor);
+      this.decor.push(light, ladder);
+      this.passageArrow(px + 40, GROUND - 120, true);
+      this.label(px, GROUND - 150, next.zone.location);
+    } else if (next.portal) {
       const portal = this.scene.add.sprite(px, GROUND, 'saw:portal', 0).setOrigin(0.5, 1).setDepth(DEPTH.decor);
       const glow = this.scene.add.image(px, GROUND - 46, 'saw:glow').setScale(5).setDepth(DEPTH.decor - 1)
         .setTint(0xc34dff).setAlpha(0.8);
@@ -177,6 +190,22 @@ export class LevelGenerator {
       this.decor.push(sign);
       this.label(px - 80, GROUND - 66, (next.zone.area ?? next.zone.location).toUpperCase());
     }
+  }
+
+  // Buco nel terreno (sopra il terreno, che altrimenti lo coprirebbe) col tombino appoggiato accanto.
+  passageHole(x) {
+    const key = shaftTexture(this.scene, this.scenery.groundDepth);
+    const hole = this.scene.add.image(x, GROUND - 1, key).setOrigin(0.5, 0).setDepth(DEPTH.ground + 0.5);
+    const cover = this.scene.add.image(x + 64, GROUND + 1, 'saw:cover').setOrigin(0.5, 1).setDepth(DEPTH.ground + 0.6);
+    this.decor.push(hole, cover);
+    return { hole, cover };
+  }
+
+  // Freccia che saltella (verso il basso, o verso l'alto con up).
+  passageArrow(x, y, up) {
+    const arrow = this.scene.add.image(x, y, 'saw:arrow').setFlipY(up).setDepth(DEPTH.decor);
+    arrow.animate = (t) => arrow.setY(y + Math.round(Math.sin(t * 7) * 4));
+    this.decor.push(arrow);
   }
 
   label(x, y, text, color) {
@@ -433,7 +462,7 @@ export class LevelGenerator {
       if (s.isRainbow && !s.used) s.setFrame(rainbowFrame);
     }
 
-    if (this.zone.id === 'sea') {
+    if (this.zone.waves) {
       const wave = Math.round(this.time * 24);
       for (const g of this.grounds) g.sprite.tilePositionX = g.sprite.baseTileX + wave;
     }

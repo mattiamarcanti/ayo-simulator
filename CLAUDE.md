@@ -315,11 +315,19 @@ Contratto comune:
 | --- | --- | --- |
 | Pescarola | Via Agucchi, Centro Sportivo | `pescarola`, `sport` |
 | Tunisia | Città, Mare, Deserto | `medina`, `sea`, `desert` |
-| Dolomiti | nessuno | `dolomiti` |
+| Sottoterra | Resti romani, Metropolitana, Fognature | `roman`, `metro`, `sewer` |
+| New Ancorvis | Produzione, Collaudo, Laser melting | `production`, `testing`, `lasermelt` |
+| Montagna | nessuno | `dolomiti` |
 | Spazio | nessuno | `space` |
 
+- **Entrare e uscire da Sottoterra** (`underground: true` sullo scenario principale in `zones.js`; vale per i suoi secondari): al posto del portale c'è un passaggio (`passage` di `nextZone`, `undergroundPassage` in `SuperAyoWorldScene.js`). Scendendo: alla fine dello scenario c'è un buco nel terreno con la freccia (`passageHole`, `passageArrow` in `LevelGenerator.js`; texture `shaftTexture` in `art.js`), Ayo ci salta dentro e sparisce; poi davanti allo schermo scorre la terra in sezione (`saw:earth`: sassi, ossa, tubi, lombrichi) con Ayo che cade (`tunnelRide`), e nello scenario nuovo Ayo cade dal soffitto tra i calcinacci (`dropFromCeiling`). Risalendo: alla fine c'è una scala che sale verso la luce, Ayo vola su fuori dallo schermo, la terra scorre al contrario e in superficie il coperchio del tombino salta via e Ayo esce dal buco (`popOutOfManhole`). Tra due scenari sotto terra resta il cartello.
+- **Montagna** si chiamava Dolomiti: l'id è rimasto `dolomiti`, perché finisce nelle statistiche delle partite.
+- **Sottoterra**: Resti romani (grotta con l'acquedotto, colonne, torce, pavimento a mosaico; legionari, pipistrelli, catapulta), Metropolitana (banchina con le piastrelle bianche e la M rossa; valigie, giornali, obliteratrice che spara biglietti), Fognature (col surf sull'acqua verde che scorre, gocce dal soffitto; melma, mosche, tubo che sputa, e l'alligatore delle fogne che salta fuori come lo squalo del Mare).
+- **New Ancorvis** è il posto di lavoro di Ayo, un laboratorio di protesi dentali: Produzione (logo sul muro, banconi, fresatrici, forni; denti che camminano, manipoli volanti, fresatrice che spara corone), Collaudo (cartello, tabellone, nastro con le dentiere, scanner; dentiere a molla, lenti con l'occhio, drone ispettore), Laser melting (stampanti 3D per il metallo col laser, scintille; carrelli robot, scintille vive, testa laser, gocce di metallo fuso che cadono come le meteore).
+- Nuovi tipi di muro (`wall.style` in `drawWall` di `art.js`): `bricks` (mattoni) e `hazard` (portone a strisce). Nuovo meteo: `drips` (gocce) e `sparks` (scintille), in `createWeather`. `waves: true` in uno scenario fa scorrere il terreno come acqua (Mare, Fognature).
+
 - Durante la partita capitano tutti gli scenari secondari, più gli scenari principali che non ne hanno.
-- Uno scenario secondario mostra il titolo del suo principale e, come sottotitolo, il proprio nome (es. "PESCAROLA" / "Centro Sportivo"). Uno scenario principale senza secondari mostra solo il titolo (es. "DOLOMITI").
+- Uno scenario secondario mostra il titolo del suo principale e, come sottotitolo, il proprio nome (es. "PESCAROLA" / "Centro Sportivo"). Uno scenario principale senza secondari mostra solo il titolo (es. "MONTAGNA").
 - L'ordine è casuale: ogni "giro" li attraversa tutti una volta, mescolati, e il giro nuovo non comincia con lo scenario appena finito.
 - Si può passare da uno scenario a qualunque altro, anche di un principale diverso: tra principali diversi c'è un portale, tra secondari dello stesso principale un cartello.
 - Tutti gli scenari durano uguale: `ZONE_LENGTH` in `zones.js`.
