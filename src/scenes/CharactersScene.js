@@ -25,7 +25,9 @@ import { enterScene, goTo, restartOnResize } from './nav.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
-const SHOW_H = 300; // riquadro del personaggio scelto (statistiche, poi KART con lo stile di guida)
+const SHOW_H = 300; // riquadro del personaggio scelto (statistiche, poi KART con lo stile di guida); almeno:
+                    // con le descrizioni lunghe cresce (`showHeight`)
+const AYO_DESCRIPTION = "Il protagonista del gioco. È bellissimo e tutte lo vogliono. Ha un'ottima intesa con Lello.";
 const CARD_H = 96;
 const MIN_CARD_W = 80;
 const GAP = 8;
@@ -69,16 +71,36 @@ export class CharactersScene extends Phaser.Scene {
     const right = W - safe.right - MARGIN;
     const headerBottom = safe.top + HEADER_H;
     const showTop = headerBottom + 10;
-    const gridTop = showTop + SHOW_H + 34;
+    const showH = this.showHeight(right - (left + 124) - 10);
+    const gridTop = showTop + showH + 34;
     const bottom = H - safe.bottom - 12;
     const width = right - left;
     const cols = Math.max(3, Math.floor((width + GAP) / (MIN_CARD_W + GAP)));
     const cardW = evenDown((width - GAP * (cols - 1)) / cols);
     const gridW = cols * cardW + GAP * (cols - 1);
     return {
-      W, H, safe, left, right, headerBottom, showTop, gridTop, cols, cardW,
+      W, H, safe, left, right, headerBottom, showTop, showH, gridTop, cols, cardW,
       gridLeft: left + Math.floor((width - gridW) / 2), gridW, gridH: Math.max(CARD_H, bottom - gridTop),
     };
+  }
+
+  // Altezza del riquadro del personaggio scelto: quanto basta per la descrizione più lunga, con
+  // sotto le statistiche e KART (lo stile di guida; quello di Ayo con le frecce, più alto) e, per
+  // chi si compra, il pulsante col prezzo in basso a destra.
+  // È la stessa per tutti, così la griglia sotto non si sposta cambiando personaggio.
+  showHeight(maxW) {
+    const statsH = Object.values(STAT_GROUPS).reduce((h, info) => h + 16 + info.stats.length * 15 + 6, 0);
+    let height = SHOW_H;
+    for (const id of this.ids()) {
+      const c = getCharacter(id);
+      const desc = pixelText(this, 0, 0, characterDescription(id), { size: TEXT_SIZE.small, wrapWidth: maxW, add: false });
+      // fine della riga KART: scritta alta 8, le frecce di Ayo arrivano 34 sotto l'etichetta
+      const end = 56 + Math.max(14, Math.ceil(desc.height)) + 8 + statsH + 16 + (id === AYO_ID ? 34 : 8);
+      desc.destroy();
+      const buyable = !canPlayCharacter(id) && Number.isFinite(c?.price);
+      height = Math.max(height, end + (buyable ? 56 : 12));
+    }
+    return height;
   }
 
   // Ayo e poi tutti i personaggi del catalogo.
@@ -164,12 +186,12 @@ export class CharactersScene extends Phaser.Scene {
     const top = L.showTop;
 
     const g = new Phaser.GameObjects.Graphics(this);
-    g.fillStyle(hex(COLORS.slate)).fillRoundedRect(L.left, top, L.right - L.left, SHOW_H, 8);
+    g.fillStyle(hex(COLORS.slate)).fillRoundedRect(L.left, top, L.right - L.left, L.showH, 8);
     // un pezzo di campo sotto al personaggio
-    g.fillStyle(hex('#2f6fd6')).fillRoundedRect(L.left + 8, top + 8, 104, SHOW_H - 16, 6);
+    g.fillStyle(hex('#2f6fd6')).fillRoundedRect(L.left + 8, top + 8, 104, L.showH - 16, 6);
     g.fillStyle(hex('#2c68cc'));
-    for (let y = top + 12; y < top + SHOW_H - 12; y += 16) g.fillRect(L.left + 8, y, 104, 8);
-    g.fillStyle(hex('#f4f4f4')).fillRect(L.left + 8, top + SHOW_H - 48, 104, 2);
+    for (let y = top + 12; y < top + L.showH - 12; y += 16) g.fillRect(L.left + 8, y, 104, 8);
+    g.fillStyle(hex('#f4f4f4')).fillRect(L.left + 8, top + L.showH - 48, 104, 2);
     this.show.add(g);
 
     // il personaggio in piedi (grande se c'è posto): Ayo vestito come nel guardaroba, gli altri con la
@@ -177,8 +199,8 @@ export class CharactersScene extends Phaser.Scene {
     // se ce l'hanno (le ragazze: "torso" e "legs" nel catalogo)
     const S = L.W >= 360 ? 2 : 1;
     this.player = id === AYO_ID
-      ? new AyoSprite(this, L.left + 60, top + SHOW_H - 14, this.equipped, { scale: S })
-      : new AyoSprite(this, L.left + 60, top + SHOW_H - 14, CHARACTER_OUTFIT, {
+      ? new AyoSprite(this, L.left + 60, top + L.showH - 14, this.equipped, { scale: S })
+      : new AyoSprite(this, L.left + 60, top + L.showH - 14, CHARACTER_OUTFIT, {
         scale: S,
         head: headLayerTexture(this, id),
         arms: armsLayerTexture(this, id),
@@ -208,8 +230,7 @@ export class CharactersScene extends Phaser.Scene {
       if (statusText.width <= maxW) break;
       statusText.setText(text);
     }
-    const description = id === AYO_ID ? 'Il protagonista. Vestilo nel Guardaroba!' : c?.description ?? '';
-    const desc = pixelText(this, x, top + 50, description, { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: maxW, add: false });
+    const desc = pixelText(this, x, top + 50, characterDescription(id), { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: maxW, add: false });
     this.show.add([name, statusText, desc]);
 
     // statistiche per minigioco
@@ -246,7 +267,7 @@ export class CharactersScene extends Phaser.Scene {
     }
 
     if (!owned && Number.isFinite(c?.price)) {
-      this.show.add(new PixelButton(this, L.right - 58, top + SHOW_H - 30, {
+      this.show.add(new PixelButton(this, L.right - 58, top + L.showH - 30, {
         width: 100,
         height: 44,
         label: `${c.price}`,
@@ -337,4 +358,9 @@ export class CharactersScene extends Phaser.Scene {
     const maxWidth = L.right - (heading.x + heading.width + 8);
     this.pill = new PointsPill(this, L.right, midY, getPoints(), { maxWidth, onTap: openCoinShop }).setDepth(11);
   }
+}
+
+// Descrizione nella sezione Personaggi: quella di Ayo è qui, le altre nel catalogo.
+function characterDescription(id) {
+  return id === AYO_ID ? AYO_DESCRIPTION : getCharacter(id)?.description ?? '';
 }

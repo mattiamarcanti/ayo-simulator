@@ -6,7 +6,7 @@
     "face": "assets/characters/Morad.png",
     "model": "assets/characters/Morad.vrm",
     "price": 400,
-    "description": "Grinta da vendere, non molla una palla",
+    "description": "Dalle cuffiette bluetooth di Ayo al campo da gioco. Ha un'ottima intesa con Baby Gang.",
     "driving": "Aggressivo",
     "stats": {
       "traits": { "wow": 65, "aura": 71 },
@@ -21,7 +21,7 @@
     "model": "assets/characters/Yamal.vrm",
     "price": null,
     "unlockLevel": 7,
-    "description": "Il più giovane in campo, ma che talento",
+    "description": "Il più giovane in assoluto ma un talento incredibile. Ha un'ottima intesa con Olise.",
     "driving": "Fulmineo",
     "stats": {
       "traits": { "wow": 71, "aura": 88 },
@@ -37,7 +37,7 @@
     "model": "assets/characters/Alessia Lanza.vrm",
     "price": null,
     "unlockLevel": 9,
-    "description": "Sempre sorridente, anche dopo un punto perso",
+    "description": "Il viso angelico del gioco. Tutti la soffrono. Può conquistare chiunque con facilità.",
     "driving": "Elegante",
     "stats": {
       "traits": { "wow": 98, "aura": 71 },
@@ -51,7 +51,7 @@
     "model": "assets/characters/Lello.vrm",
     "price": null,
     "unlockLevel": 3,
-    "description": "Sempre pronto a tuffarsi",
+    "description": "Aura, divertimento, bustine del thè, scegli tu. Ha un'ottima intesa con Ayo.",
     "driving": "Norvegese",
     "stats": {
       "traits": { "wow": 78, "aura": 93 },
@@ -65,7 +65,7 @@
     "face": "assets/characters/Capo Plaza.png",
     "model": "assets/characters/Capo Plaza.vrm",
     "price": 400,
-    "description": "Batte forte e non sbaglia un tempo",
+    "description": "Ayo lo ha visto al concerto e lo ha invitato nel gioco. Sicuro non vorrà deludere.",
     "driving": "Tamarro",
     "stats": {
       "traits": { "wow": 81, "aura": 80 },
@@ -81,7 +81,7 @@
     "model": "assets/characters/Sydney Sweeney.vrm",
     "price": null,
     "unlockLevel": 5,
-    "description": "Da Hollywood al campo di pallavolo",
+    "description": "Bella e provocante. Non si stanca di tutte le attenzioni.",
     "driving": "Provocante",
     "stats": {
       "traits": { "wow": 99, "aura": 81 },
@@ -95,7 +95,7 @@
     "model": "assets/characters/tota.vrm",
     "price": null,
     "unlockLevel": 8,
-    "description": "Mullet perfetto anche dopo un tuffo",
+    "description": "Non è molto comprensibile, ma è simpaticissimo.",
     "driving": "Pazzo",
     "stats": {
       "traits": { "wow": 80, "aura": 85 },
@@ -110,7 +110,7 @@
     "arms": "assets/characters/braccia molto scure.png",
     "model": "assets/characters/Olise.vrm",
     "price": 500,
-    "description": "Tocco morbido: alza come un regista",
+    "description": "Classe ed eleganza. È sempre difficile batterlo. Ha un'ottima intesa con Yamal.",
     "driving": "Bizzarro",
     "stats": {
       "traits": { "wow": 71, "aura": 93 },
@@ -124,7 +124,7 @@
     "face": "assets/characters/Baby Gang.png",
     "model": "assets/characters/Baby Gang.vrm",
     "price": 400,
-    "description": "Schiaccia senza pensarci due volte",
+    "description": "Quando non è in carcere puoi anche giocare assieme. Ha un'ottima intesa con Morad.",
     "driving": "Sbruffone",
     "stats": {
       "traits": { "wow": 73, "aura": 78 },
@@ -140,7 +140,7 @@
     "legs": "assets/characters/corpo donna sotto.png",
     "model": "assets/characters/Elisa True Crime.vrm",
     "price": 300,
-    "description": "Indaga su ogni pallone e lo trova sempre",
+    "description": "Voce sensuale e ipnotica. È bravissima in tutto quello che fa.",
     "driving": "Criminale",
     "stats": {
       "traits": { "wow": 95, "aura": 87 },
@@ -153,7 +153,7 @@
     "face": "assets/characters/Nucchio.png",
     "model": "assets/characters/Nucchio.vrm",
     "price": 1000000,
-    "description": "Il jolly della squadra: sa fare un po' di tutto",
+    "description": "Ha fatto tantissimi soldi col trading, il suo valore è schizzato alle stelle. Ha un'ottima intesa con tutti.",
     "driving": "Leggendario",
     "stats": {
       "traits": { "wow": 99, "aura": 99 },

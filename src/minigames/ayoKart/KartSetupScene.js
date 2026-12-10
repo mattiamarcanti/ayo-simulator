@@ -1,7 +1,7 @@
 // Schermata iniziale di Ayo Kart: la scelta del circuito (visto dall'alto: Circuito di Ayolandia coi kart,
 // Circuito di Ayolandia Beach con le moto d'acqua, Circuito di Ayoplanet con le navicelle spaziali), i 12
-// piloti (Ayo e tutti i personaggi), i comandi e il pulsante "Gioca!". Intanto che si guarda si scaricano
-// three.js e i piloti 3D.
+// piloti (Ayo e tutti i personaggi), i comandi e i pulsanti "Poteri" (riquadro con la spiegazione dei poteri
+// dei cubi arcobaleno, `showPowers`) e "Gioca!". Intanto che si guarda si scaricano three.js e i piloti 3D.
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { faceTexture, modelPath } from '../../characters.js';
 import { enterScene, goTo, restartOnResize } from '../../scenes/nav.js';
@@ -14,12 +14,15 @@ import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { loadThree, preloadModel } from '../ayoVolley/three.js';
 import { MINIGAME_ID, loadKartModels, racerIds } from './AyoKartScene.js';
-import { createKartTextures } from './art.js';
+import { ITEM_FRAME, createKartTextures } from './art.js';
+import { HELP_ORDER, ITEMS } from './items.js';
 import { CIRCUITS, CIRCUIT_IDS, VEHICLE_NAMES, getCircuit } from './track.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
 const CARD_H = 156;
+const POWERS_W = 104; // pulsante "Poteri" accanto a "Gioca!"
+const POWERS_INTRO = 'Passa sui cubi arcobaleno per prendere un potere e usalo col pulsante OGGETTO. Chi è più indietro trova poteri più forti.';
 
 const HELP = [
   ['STERZO', 'la striscia in basso: appoggia il pollice e spostalo a destra o a sinistra'],
@@ -82,8 +85,19 @@ export class KartSetupScene extends Phaser.Scene {
     y = this.createCircuits(y);
     y = this.createRacers(y + 12);
     this.createHelp(y + 12, L.playY - 44);
-    this.playButton = new PixelButton(this, L.W / 2, L.playY, {
-      width: evenDown(Math.min(300, L.right - L.left)),
+    // "Poteri" a sinistra e "Gioca!" nel resto della riga (larga al massimo 300 come prima)
+    const rowW = evenDown(Math.min(300 + POWERS_W + 8, L.right - L.left));
+    const rowLeft = Math.round(L.W / 2 - rowW / 2);
+    const playW = rowW - POWERS_W - 8;
+    this.powersButton = new PixelButton(this, rowLeft + POWERS_W / 2, L.playY, {
+      width: POWERS_W,
+      height: 56,
+      label: 'Poteri',
+      fontSize: TEXT_SIZE.small,
+      onClick: () => this.showPowers(),
+    });
+    this.playButton = new PixelButton(this, rowLeft + POWERS_W + 8 + playW / 2, L.playY, {
+      width: playW,
       height: 56,
       label: 'Gioca!',
       fontSize: TEXT_SIZE.normal,
@@ -253,11 +267,63 @@ export class KartSetupScene extends Phaser.Scene {
     }
   }
 
+  // Riquadro POTERI sopra la schermata: per ogni potere icona, nome e spiegazione (ITEMS e HELP_ORDER in
+  // items.js). Si chiude toccando ovunque; il velo ferma i tocchi per i pulsanti sotto.
+  showPowers() {
+    if (this.starting || this.powersLayer) return;
+    const { L } = this;
+    const layer = this.add.container(0, 0).setDepth(100);
+    this.powersLayer = layer;
+    const close = () => {
+      layer.destroy();
+      this.powersLayer = null;
+    };
+    const veil = this.add.rectangle(0, 0, L.W, L.H, hex(COLORS.ink), 0.85).setOrigin(0).setInteractive();
+    veil.on('pointerup', close);
+    const panel = this.add.graphics();
+    layer.add([veil, panel]);
+
+    const left = L.left;
+    const width = L.right - L.left;
+    const textX = left + 14 + ITEM_FRAME + 12;
+    const wrap = left + width - 12 - textX;
+    const top = L.safe.top + 16;
+    let y = top + 14;
+    const title = pixelText(this, L.W / 2, y, 'POTERI', { size: TEXT_SIZE.normal, color: COLORS.gold }).setOrigin(0.5, 0);
+    y += 26;
+    const intro = pixelText(this, left + 14, y, POWERS_INTRO, { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: width - 28, lineSpacing: 4 });
+    layer.add([title, intro]);
+    y += Math.ceil(intro.height) + 14;
+    for (const id of HELP_ORDER) {
+      const item = ITEMS[id];
+      const icon = this.add.image(left + 14 + ITEM_FRAME / 2, y + ITEM_FRAME / 2 - 2, 'kart:items', item.frame);
+      const name = pixelText(this, textX, y, item.name, { size: TEXT_SIZE.small, color: COLORS.white });
+      const help = pixelText(this, textX, y + 13, item.help, { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: wrap, lineSpacing: 4 });
+      layer.add([icon, name, help]);
+      y += Math.max(ITEM_FRAME, 13 + Math.ceil(help.height)) + 10;
+    }
+    const hint = pixelText(this, L.W / 2, y + 4, 'Tocca per chiudere', { size: TEXT_SIZE.small, color: COLORS.gold }).setOrigin(0.5, 0);
+    layer.add(hint);
+    this.tweens.add({ targets: hint, alpha: 0.3, duration: 520, yoyo: true, repeat: -1 });
+    y += 26;
+    panel.fillStyle(hex(COLORS.slate)).fillRoundedRect(left, top, width, y - top, 8);
+    panel.lineStyle(2, hex(COLORS.slateLight)).strokeRoundedRect(left, top, width, y - top, 8);
+    // sugli schermi bassi il riquadro si rimpicciolisce intorno al centro per stare tutto dentro
+    const room = L.H - L.safe.bottom - 16 - top;
+    if (y - top > room) {
+      const k = room / (y - top);
+      layer.setScale(k).setPosition((1 - k) * L.W / 2, (1 - k) * top);
+      veil.setScale(1 / k).setPosition(-((1 - k) * L.W / 2) / k, -((1 - k) * top) / k);
+    }
+  }
+
   play() {
     if (this.starting) return;
     this.starting = true;
     const L = this.L;
     this.playButton.setVisible(false);
+    this.powersButton.setVisible(false);
+    this.powersLayer?.destroy();
     const bar = createProgressBar(this, L.W / 2, L.playY, Math.min(300, L.right - L.left));
     loadKartModels(racerIds(), (v) => bar.set(v))
       .then((models) => {
@@ -268,6 +334,7 @@ export class KartSetupScene extends Phaser.Scene {
         bar.destroy();
         this.starting = false;
         this.playButton.setVisible(true);
+        this.powersButton.setVisible(true);
         pixelText(this, L.W / 2, L.playY - 40, 'Errore nel caricamento, riprova', { size: TEXT_SIZE.small, color: COLORS.orange }).setOrigin(0.5);
       });
   }

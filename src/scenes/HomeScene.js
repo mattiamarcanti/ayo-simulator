@@ -3,7 +3,7 @@ import { AyoSprite } from '../components/AyoSprite.js';
 import { backgroundCardColors, createBackground } from '../backgrounds.js';
 import { getItem } from '../catalog.js';
 import { statLabel } from '../characters.js';
-import { track } from '../cloud/cloud.js';
+import { getPlayer, track } from '../cloud/cloud.js';
 import { MINIGAMES } from '../minigames/registry.js';
 import {
   HAPPINESS_DAYS, expireHandshakes, getAura, getEquipped, getHappiness, getHappinessLevel, getPoints, getRecord, canHandshake, todayKey,
@@ -114,6 +114,8 @@ export class HomeScene extends Phaser.Scene {
     const rect = { x: 0, y: L.headerBottom, w: L.W, h: L.barTop - L.headerBottom };
     this.background = this.add.existing(createBackground(this, item, rect, L.groundY));
     this.cardColors = backgroundCardColors(this, item);
+    // "lightText" nel catalogo: sfondo con la terra scura (Dark Ayo), la scritta MINIGIOCHI va chiara
+    this.labelColor = item?.lightText ? COLORS.mist : COLORS.ink;
   }
 
   createAyo(L) {
@@ -139,8 +141,9 @@ export class HomeScene extends Phaser.Scene {
   sayQuote() {
     const L = this.L;
     const s = L.ayoScale;
-    const quote = pickRandom(this.registry.get('quotes') ?? ['Ciao!'], this.lastQuote);
-    this.lastQuote = quote;
+    const template = pickRandom(this.registry.get('quotes') ?? ['Ciao!'], this.lastQuote);
+    this.lastQuote = template;
+    const quote = fillQuote(template);
     track('ayo_tap', { quote });
     this.bubble.say(quote, {
       anchorX: L.ayoX + s,
@@ -274,7 +277,7 @@ export class HomeScene extends Phaser.Scene {
   }
 
   createMinigameList(L) {
-    pixelText(this, L.left, L.listTop, 'MINIGIOCHI', { size: TEXT_SIZE.small, color: COLORS.ink });
+    pixelText(this, L.left, L.listTop, 'MINIGIOCHI', { size: TEXT_SIZE.small, color: this.labelColor ?? COLORS.ink });
 
     const cardW = even(L.right - L.left);
     const x = Math.round(L.left + cardW / 2);
@@ -378,4 +381,11 @@ export class HomeScene extends Phaser.Scene {
   update(time, delta) {
     this.background.animate(delta);
   }
+}
+
+// Le frasi di Ayo (data/quotes.json) possono contenere {nome}: il nome del giocatore nel gioco online.
+// Senza nome (gioco online spento, in locale, o nome non ancora scelto) {nome} sparisce con lo spazio davanti.
+function fillQuote(text) {
+  const name = getPlayer()?.name;
+  return name ? text.replaceAll('{nome}', name) : text.replace(/\s*\{nome\}/g, '');
 }

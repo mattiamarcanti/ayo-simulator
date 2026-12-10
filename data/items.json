@@ -65,8 +65,7 @@
     "slot": "shirt",
     "image": "assets/ayo/items/maglia_ maglietta bianca_ayo_1.png",
     "price": 0,
-    "default": true,
-    "description": "Un classico intramontabile"
+    "default": true
   },
   {
     "id": "sweatshirt_maranza",
@@ -103,8 +102,7 @@
     "slot": "pants",
     "image": "assets/ayo/items/pantaloni_ cargo neri_ayo_1.png",
     "price": 0,
-    "default": true,
-    "description": "Tasche per tutto"
+    "default": true
   },
   {
     "id": "pants_jeans_baggy",
@@ -126,8 +124,7 @@
     "slot": "shoes",
     "image": "assets/ayo/items/scarpe_ scarpe nere_ayo_1.png",
     "price": 0,
-    "default": true,
-    "description": "Comode e senza pretese"
+    "default": true
   },
   {
     "id": "shoes_jordan_1",
@@ -163,8 +160,7 @@
       "pants": "assets/ayo/items/pantaloni_ babbo natale_ayo_1.png",
       "accessory": "assets/ayo/items/accessori_ cappello babbo natale_ayo_1.png"
     },
-    "price": 20000,
-    "description": "Ho ho ho!"
+    "price": 20000
   },
   {
     "id": "outfit_super_ayo",
@@ -175,8 +171,7 @@
     },
     "replaces": "arms",
     "covers": ["held"],
-    "price": 30000,
-    "description": "Il supereroe di Pescarola"
+    "price": 30000
   },
   {
     "id": "background_sky",
@@ -184,8 +179,7 @@
     "slot": "background",
     "builtin": "sky",
     "price": 0,
-    "default": true,
-    "description": "Prato verde e nuvole"
+    "default": true
   },
   {
     "id": "background_miami_sunset",
@@ -193,8 +187,7 @@
     "slot": "background",
     "image": "assets/backgrounds/tramonto_miami.png",
     "ground": 108,
-    "price": 8000,
-    "description": "Palme, grattacieli e cielo rosa"
+    "price": 8000
   },
   {
     "id": "background_christmas",
@@ -203,7 +196,35 @@
     "image": "assets/backgrounds/natale.png",
     "ground": 108,
     "cardColor": "#b8323d",
-    "price": 1000,
-    "description": "Neve, albero e pupazzo di neve"
+    "price": 1000
+  },
+  {
+    "id": "background_post_instagram",
+    "name": "Post Instagram",
+    "slot": "background",
+    "image": "assets/backgrounds/post_instagram.png",
+    "ground": 108,
+    "cardColor": "#a8306f",
+    "price": 5000
+  },
+  {
+    "id": "background_dark_ayo",
+    "name": "Dark Ayo",
+    "slot": "background",
+    "image": "assets/backgrounds/dark_ayo.png",
+    "ground": 108,
+    "cardColor": "#000000",
+    "lightText": true,
+    "price": 6000
+  },
+  {
+    "id": "background_cyberpunk",
+    "name": "Cyberpunk",
+    "slot": "background",
+    "image": "assets/backgrounds/cyberpunk.png",
+    "ground": 108,
+    "cardColor": "#5a1e8c",
+    "lightText": true,
+    "price": 7000
   }
 ]

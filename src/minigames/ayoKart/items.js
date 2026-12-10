@@ -5,7 +5,7 @@
 // - Schiacciata infuocata: un pallone infuocato che insegue chi ti sta subito davanti e lo ribalta.
 // - Aura suprema: per qualche secondo sei invincibile, più veloce, l'erba non ti rallenta e chi tocchi gira.
 // - Lacca per mullet in faccia: una spruzzata a tutti quelli davanti a te, che per qualche secondo
-//   vedono lo schermo coperto di chiazze bianche (il computer sbanda).
+//   vedono lo schermo coperto di chiazze di lacca colorata (il computer sbanda).
 // - Monete: un sacchetto con 3 monete.
 // - Bomba: esplode intorno a te; chi è vicino resta stordito come colpito dalla schiacciata (BOMB).
 // Chi è indietro trova oggetti più forti (ROLL): così la gara resta aperta.
@@ -17,17 +17,20 @@ import { C } from './particles.js';
 // Colori della spruzzata della lacca in faccia (come le chiazze sullo schermo, LACCA_COLORS)
 const SPRAY_COLORS = [[1.6, 0.45, 0.9], [1.1, 0.45, 1.7], [0.35, 1.1, 1.7], [0.45, 1.5, 0.55], [1.6, 1.25, 0.3], [1.6, 0.7, 0.3]];
 
+// `help`: la spiegazione nel riquadro POTERI della schermata iniziale (KartSetupScene), al massimo due righe.
 export const ITEMS = {
-  lacca: { name: 'Turbo', frame: 0 },
-  lacca3: { name: 'Triplo turbo', frame: 1, uses: 3 },
-  pallone: { name: 'Pallonata', frame: 2 },
-  tartare: { name: 'Tartare', frame: 3 },
-  schiacciata: { name: 'Schiacciata infuocata', frame: 4 },
-  aura: { name: 'Aura suprema', frame: 5 },
-  flash: { name: 'Lacca per mullet in faccia', frame: 6 },
-  monete: { name: 'Monete', frame: 7 },
-  bomba: { name: 'Bomba', frame: 8 },
+  lacca: { name: 'Turbo', frame: 0, help: 'Una spinta improvvisa e parti a razzo.' },
+  lacca3: { name: 'Triplo turbo', frame: 1, uses: 3, help: 'Tre turbo, da usare quando vuoi.' },
+  pallone: { name: 'Pallonata', frame: 2, help: 'Tiro dritto che rimbalza sui muretti: chi lo prende gira.' },
+  tartare: { name: 'Tartare', frame: 3, help: 'Lasciala dietro di te: chi ci passa sopra scivola e gira.' },
+  schiacciata: { name: 'Schiacciata infuocata', frame: 4, help: 'Un pallone infuocato insegue chi ti sta davanti e lo ribalta.' },
+  aura: { name: 'Aura suprema', frame: 5, help: 'Per un po\' sei invincibile e più veloce: chi tocchi gira.' },
+  flash: { name: 'Lacca per mullet in faccia', frame: 6, help: 'Chi è davanti a te non vede più niente per un po\'.' },
+  monete: { name: 'Monete', frame: 7, help: '+3 monete.' },
+  bomba: { name: 'Bomba', frame: 8, help: 'Esplode intorno a te: chi è vicino resta stordito.' },
 };
+// Ordine del riquadro POTERI: prima quelli per andare veloce, poi gli attacchi, poi il resto.
+export const HELP_ORDER = ['lacca', 'lacca3', 'pallone', 'schiacciata', 'tartare', 'bomba', 'flash', 'aura', 'monete'];
 export const ITEM_ORDER = Object.keys(ITEMS);
 
 // Probabilità (pesi) secondo la posizione: davanti, a metà, dietro.

@@ -1,7 +1,7 @@
 // Scritte fatte di monete nel tratto col jetpack.
 // Per aggiungerne una basta scriverla qui sotto (lettere A-Z, numeri, spazi, ! e ?).
 // Le lettere accentate valgono come quelle senza accento; le parole lunghe vengono larghe, ma si possono usare.
-export const COIN_WORDS = ['AYO', 'AURA', 'ZABBORA', 'NUCCHIO'];
+export const COIN_WORDS = ['AYO', 'AURA', 'ZABBORA', 'NUCCHIO', 'BABUSHKA', 'GANG', 'I GIVE UP BRO', 'MY FRIENDJI'];
 
 // Alfabeto a griglia: ogni '#' è una moneta. Tutte le lettere sono alte 5 righe.
 const FONT = {

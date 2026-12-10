@@ -1848,15 +1848,15 @@ export class AyoVolleyScene extends Phaser.Scene {
     const tap = add(pixelText(this, L.cx, y, this.resume ? 'Tocca per continuare' : 'Tocca per iniziare').setOrigin(0.5));
     this.tweens.add({ targets: tap, alpha: 0.25, duration: 520, yoyo: true, repeat: -1 });
     y += 36;
+    // spiegazione scritta dall'autore
     const hints = [
-      'La tua squadra è quella vicina, gli avversari sono di là dalla rete.',
-      'Ricezione: tocca quando il cerchio a terra si chiude.',
-      'Secondo tocco: palleggio. Tocca il compagno a cui alzarla.',
-      'Terzo tocco: schiacciata! Tocca un punto del campo avversario.',
-      'Poi ferma la barra: rosso sbagliato, giallo buono, verde perfetto! Il verde cambia posto ogni volta.',
-      'Con giallo e verde la palla va sempre di là: sbagli solo col rosso. Il muro può fermare la schiacciata gialla, mai la verde!',
-      'Puoi trascinare i tuoi giocatori col dito per metterli dove vuoi.',
-      `Vince chi arriva a ${WIN_POINTS} punti con 2 di vantaggio.`,
+      `Vince la prima squadra che arriva a ${WIN_POINTS}. Il gioco si compone di più fasi:`,
+      "Battuta e schiacciata: tocca dove vuoi indirizzare la palla e ferma l'indicatore.",
+      "Palleggio: tocca il compagno a cui alzare per la schiacciata e ferma l'indicatore.",
+      "Ricezione: subito dopo l'attacco avversario sii veloce e ferma l'indicatore in tempo.",
+      "Ogni indicatore ha una linea bianca mobile e una fissa: l'obiettivo è fermarle il più vicino possibile.",
+      'Gli attacchi perfetti sono più difficili da difendere.',
+      'Se fai primo, secondo e terzo tocco perfetti farai la combo perfetta.',
     ];
     for (const hint of hints) {
       const t = add(pixelText(this, L.cx, y, hint, { size: TEXT_SIZE.small, align: 'center', wrapWidth: L.W - 48 }).setOrigin(0.5, 0));

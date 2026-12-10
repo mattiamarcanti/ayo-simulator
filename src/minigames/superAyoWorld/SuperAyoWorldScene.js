@@ -34,6 +34,16 @@ const POWER_NAMES = {
   heart: '+1 VITA!',
   flip: 'SOTTOSOPRA!',
 };
+// Riquadro POTERI della schermata iniziale (`showPowersInfo`): nome e spiegazione dei poteri dei blocchi
+// arcobaleno, nell'ordine di BLOCK_POWERS (un potere nuovo va aggiunto anche qui).
+const POWER_HELP = {
+  giant: ['Ayo gigante', `Per ${POWER_TIME.giant} secondi Ayo diventa enorme: sfonda i blocchi, non si fa male e prende tutte le monete. In volo non si può usare.`],
+  magnet: ['Calamita', `Per ${POWER_TIME.magnet} secondi le monete vicine arrivano da sole.`],
+  heart: ['Cuore', `+1 vita (al massimo ${MAX_LIVES}). Con le vite piene vale 800 punti.`],
+  tiny: ['Mini Ayo', `Per ${POWER_TIME.tiny} secondi Ayo diventa piccolissimo.`],
+  star: ['Stella', `Per ${POWER_TIME.star} secondi sei invincibile.`],
+};
+const POWERS_INTRO = 'Prendi i blocchi arcobaleno: il potere va nel riquadro in alto, toccalo quando vuoi usarlo. I blocchi gialli danno monete.';
 // riquadro del potere (in alto, stile Mario Kart)
 const SLOT_SPIN = 1.1; // secondi di "roulette" prima di scoprire il potere
 const SLOT_TICK = 0.07;
@@ -148,6 +158,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.bgObjects = [];
     this.powerHud = [];
     this.overlayObjects = [];
+    this.powersInfo = null;
     this.layout = this.computeLayout();
 
     // ordine casuale delle location
@@ -1660,6 +1671,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
   clearOverlay() {
     this.overlayObjects.forEach((o) => o.destroy());
     this.overlayObjects = [];
+    this.powersInfo = null;
   }
 
   showStartOverlay() {
@@ -1677,12 +1689,13 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     tap.forEach(add);
     this.tweens.add({ targets: tap, alpha: 0.2, duration: 520, yoyo: true, repeat: -1 });
     y += 40;
+    // spiegazione scritta dall'autore
     const hints = [
-      'Tocca per saltare, ancora in aria per il salto doppio e triplo!',
-      'Tieni premuto per saltare più in alto.',
-      'Nei giri della morte tieni premuto fino in fondo!',
-      'Blocchi arcobaleno: il potere va nel riquadro in alto, toccalo quando vuoi usarlo!',
-      'Se ti colpiscono lampeggi: un altro colpo e perdi una vita.',
+      'Evita gli ostacoli in tutti gli scenari del gioco.',
+      'Tocca una volta per saltare, due e tre volte per il salto doppio o triplo.',
+      'Se cambia momentaneamente il gioco, tieni premuto per volare oppure, nella discesa, scorri il dito a destra e a sinistra.',
+      'Il blocco arcobaleno ti dà un potere: tocca in alto per usarlo.',
+      'Se ti colpiscono una volta lampeggi: un altro colpo e perdi una vita.',
     ];
     for (const hint of hints) {
       const text = pixelText(this, cx, y, hint, {
@@ -1704,6 +1717,65 @@ export class SuperAyoWorldScene extends Phaser.Scene {
         color: getHappinessLevel().color,
       }).setOrigin(0.5, 0));
     }
+    // pulsante POTERI in basso: un tocco su un pulsante non fa partire la partita (setupInput)
+    add(new PixelButton(this, cx, L.H - L.safe.bottom - 40, {
+      width: 140,
+      height: 52,
+      label: 'Poteri',
+      onClick: () => this.showPowersInfo(),
+    }));
+  }
+
+  // Riquadro con icona, nome e spiegazione dei poteri dei blocchi arcobaleno (POWER_HELP), sopra la
+  // schermata iniziale. Si chiude toccando ovunque: il velo prende il tocco, quindi la partita non parte.
+  showPowersInfo() {
+    if (this.state !== 'ready' || this.powersInfo) return;
+    const L = this.layout;
+    const box = new Phaser.GameObjects.Container(this, 0, 0);
+    const close = () => {
+      this.overlayObjects = this.overlayObjects.filter((o) => o !== box);
+      box.destroy();
+      this.powersInfo = null;
+    };
+    const veil = new Phaser.GameObjects.Rectangle(this, 0, 0, L.W, L.H, hex(COLORS.ink), 0.85).setOrigin(0).setInteractive();
+    veil.on('pointerup', close);
+    const panel = new Phaser.GameObjects.Graphics(this);
+    box.add([veil, panel]);
+    const left = L.left;
+    const width = L.right - L.left;
+    const ICON = 40; // icone 20×20 ingrandite 2 volte
+    const textX = left + 14 + ICON + 12;
+    const wrap = left + width - 12 - textX;
+    const top = L.safe.top + 24;
+    let y = top + 14;
+    box.add(pixelText(this, L.W / 2, y, 'POTERI', { size: TEXT_SIZE.normal, color: COLORS.gold, add: false }).setOrigin(0.5, 0));
+    y += 26;
+    const intro = pixelText(this, left + 14, y, POWERS_INTRO, { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: width - 28, lineSpacing: 4, add: false });
+    box.add(intro);
+    y += Math.ceil(intro.height) + 16;
+    for (const kind of BLOCK_POWERS) {
+      const [name, help] = POWER_HELP[kind] ?? [POWER_NAMES[kind], ''];
+      const text = pixelText(this, textX, y + 13, help, { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: wrap, lineSpacing: 4, add: false });
+      box.add([
+        new Phaser.GameObjects.Image(this, left + 14 + ICON / 2, y + ICON / 2 - 4, 'saw:powerups', POWERUPS.indexOf(kind)).setScale(2),
+        pixelText(this, textX, y, name, { size: TEXT_SIZE.small, add: false }),
+        text,
+      ]);
+      y += Math.max(ICON, 13 + Math.ceil(text.height)) + 12;
+    }
+    const note = pixelText(this, left + 14, y, `Se hai già un potere pronto, un altro blocco arcobaleno vale ${SLOT_FULL_BONUS} punti.`, {
+      size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: width - 28, lineSpacing: 4, add: false,
+    });
+    box.add(note);
+    y += Math.ceil(note.height) + 14;
+    const hint = pixelText(this, L.W / 2, y, 'Tocca per chiudere', { size: TEXT_SIZE.small, color: COLORS.gold, add: false }).setOrigin(0.5, 0);
+    box.add(hint);
+    this.tweens.add({ targets: hint, alpha: 0.3, duration: 520, yoyo: true, repeat: -1 });
+    y += 24;
+    panel.fillStyle(hex(COLORS.slate)).fillRoundedRect(left, top, width, y - top, 8);
+    panel.lineStyle(2, hex(COLORS.slateLight)).strokeRoundedRect(left, top, width, y - top, 8);
+    this.powersInfo = box;
+    this.addOverlayObject(box);
   }
 
   pauseGame() {
