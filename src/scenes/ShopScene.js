@@ -115,7 +115,7 @@ export class ShopScene extends ItemBrowserScene {
       onDisabledClick: () => {
         if (owned) this.toast('Lo trovi nel guardaroba');
         else if (!hasPrice) this.toast('Prezzo non ancora deciso');
-        else this.toast(`Ti mancano ${missing} monete`);
+        else this.toast(`Ti mancano ${missing} Ayocoins`);
       },
     });
     button.setEnabled(!owned && hasPrice && missing <= 0);
@@ -123,7 +123,7 @@ export class ShopScene extends ItemBrowserScene {
 
   askToBuy(item) {
     confirmDialog(this, {
-      message: `Comprare ${item.name} per ${item.price} monete?`,
+      message: `Comprare ${item.name} per ${item.price} Ayocoins?`,
       confirmLabel: 'Compra',
       onConfirm: () => this.buy(item),
     });
@@ -135,7 +135,7 @@ export class ShopScene extends ItemBrowserScene {
       const reasons = {
         owned: 'Lo hai già',
         'no-price': 'Prezzo non ancora deciso',
-        points: 'Monete insufficienti',
+        points: 'Ayocoins insufficienti',
       };
       this.toast(reasons[result.reason] ?? 'Acquisto non riuscito');
       return;

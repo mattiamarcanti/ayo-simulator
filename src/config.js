@@ -84,9 +84,9 @@ export const TEST_MODE = {
   repeatHandshake: LOCAL,
 };
 
-// Sito esterno con la guida e le informazioni sul gioco (Impostazioni → "Guida e info" → "Vai al sito").
-// null = la pagina non c'è ancora: il pulsante dice "Guida in arrivo!".
-export const GUIDE_URL = null;
+// Pagina con la guida e le informazioni sul gioco (Impostazioni → "Guida e info" → "Vai al sito"):
+// guida/index.html, pubblicata insieme al gioco. null = il pulsante dice "Guida in arrivo!".
+export const GUIDE_URL = './guida/';
 
 // Monete con soldi veri (scheda "Compra monete", toccando il saldo): si paga col PayPal.me di Ayo,
 // il prezzo del pacchetto è già scritto nel link. Le monete non arrivano da sole: l'admin vede il

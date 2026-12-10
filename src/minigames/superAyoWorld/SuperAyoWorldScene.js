@@ -37,13 +37,13 @@ const POWER_NAMES = {
 // Riquadro POTERI della schermata iniziale (`showPowersInfo`): nome e spiegazione dei poteri dei blocchi
 // arcobaleno, nell'ordine di BLOCK_POWERS (un potere nuovo va aggiunto anche qui).
 const POWER_HELP = {
-  giant: ['Ayo gigante', `Per ${POWER_TIME.giant} secondi Ayo diventa enorme: sfonda i blocchi, non si fa male e prende tutte le monete. In volo non si può usare.`],
-  magnet: ['Calamita', `Per ${POWER_TIME.magnet} secondi le monete vicine arrivano da sole.`],
+  giant: ['Ayo gigante', `Per ${POWER_TIME.giant} secondi Ayo diventa enorme: sfonda i blocchi, non si fa male e prende tutti gli Ayocoins. In volo non si può usare.`],
+  magnet: ['Calamita', `Per ${POWER_TIME.magnet} secondi gli Ayocoins vicini arrivano da soli.`],
   heart: ['Cuore', `+1 vita (al massimo ${MAX_LIVES}). Con le vite piene vale 800 punti.`],
   tiny: ['Mini Ayo', `Per ${POWER_TIME.tiny} secondi Ayo diventa piccolissimo.`],
   star: ['Stella', `Per ${POWER_TIME.star} secondi sei invincibile.`],
 };
-const POWERS_INTRO = 'Prendi i blocchi arcobaleno: il potere va nel riquadro in alto, toccalo quando vuoi usarlo. I blocchi gialli danno monete.';
+const POWERS_INTRO = 'Prendi i blocchi arcobaleno: il potere va nel riquadro in alto, toccalo quando vuoi usarlo. I blocchi gialli danno Ayocoins.';
 // riquadro del potere (in alto, stile Mario Kart)
 const SLOT_SPIN = 1.1; // secondi di "roulette" prima di scoprire il potere
 const SLOT_TICK = 0.07;
@@ -1838,7 +1838,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
       onClick: () => this.quitRun(),
     }));
     y += 56;
-    add(pixelText(this, cx, y, 'Punti e monete raccolti finora\nvengono salvati.', {
+    add(pixelText(this, cx, y, 'Punti e Ayocoins raccolti finora\nvengono salvati.', {
       size: TEXT_SIZE.small,
       color: COLORS.mist,
       align: 'center',

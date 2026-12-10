@@ -9,8 +9,10 @@ import { nameStep, recoverStep, renameStep } from '../ui/accountForms.js';
 import { PixelButton } from '../ui/Button.js';
 import { openPanel } from '../ui/htmlPanel.js';
 import { iconKey } from '../ui/icons.js';
+import { createGtaBanner } from '../ui/gtaBanner.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { pixelText } from '../ui/text.js';
+import { ScrollArea } from '../ui/ScrollArea.js';
 import { showToast } from '../ui/toast.js';
 import { even, hex } from '../utils.js';
 import { enterScene, goTo, restartOnResize } from './nav.js';
@@ -30,7 +32,7 @@ export class SettingsScene extends Phaser.Scene {
     super('Settings');
   }
 
-  create() {
+  create(data = {}) {
     const W = this.scale.width;
     const safe = getSafeArea();
     this.left = safe.left + MARGIN;
@@ -44,10 +46,22 @@ export class SettingsScene extends Phaser.Scene {
     new PixelButton(this, this.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Home') });
     pixelText(this, Math.round(W / 2), midY, 'IMPOSTAZIONI').setOrigin(0.5);
 
-    let y = headerBottom + 20;
+    // Il contenuto scorre sotto l'intestazione (con la pubblicità non sta in uno schermo piccolo).
+    // Si disegna in coordinate della scena e poi si sposta nel riquadro che scorre.
+    const top = headerBottom + 2;
+    this.scrollTop = top;
+    this.scroll = new ScrollArea(this, 0, top, this.right + 2, this.scale.height - top - safe.bottom);
+    const before = new Set(this.children.list);
+    let y = top + 18;
     y = this.drawAccount(y);
+    y = this.drawAd(y + SECTION_GAP);
     y = this.drawGame(y + SECTION_GAP);
-    this.drawInfo(y + SECTION_GAP);
+    y = this.drawInfo(y + SECTION_GAP);
+    const content = this.children.list.filter((o) => !before.has(o));
+    for (const o of content) o.y -= top;
+    this.scroll.add(content);
+    this.scroll.setContentHeight(y - top + 24);
+    this.scroll.setScroll(data.scroll ?? 0); // ricostruita dopo un cambio: resta dove era
 
     this.panel = null;
     this.events.once('shutdown', () => this.panel?.close());
@@ -79,14 +93,14 @@ export class SettingsScene extends Phaser.Scene {
     const text = pixelText(this, x, 0, value, { size, color: valueColor, wrapWidth: room });
     const h = Math.max(44, Math.ceil(text.height));
     text.setY(Math.round(lineY + (h - text.height) / 2));
-    new PixelButton(this, xr - SIDE_BUTTON_W / 2, lineY + h / 2, { width: SIDE_BUTTON_W, height: 44, label: buttonLabel, onClick });
+    new PixelButton(this, xr - SIDE_BUTTON_W / 2, lineY + h / 2, { width: SIDE_BUTTON_W, height: 44, label: buttonLabel, onClick: this.visibleOnly(onClick) });
     return lineY + h;
   }
 
   wideButton(y, label, onClick, { face = COLORS.slateLight, light = COLORS.mist, textColor = COLORS.white } = {}) {
     const w = even(this.right - this.left - PAD * 2);
     new PixelButton(this, Math.round((this.left + this.right) / 2), y + BUTTON_H / 2, {
-      width: w, height: BUTTON_H, label, face, faceLight: light, textColor, onClick,
+      width: w, height: BUTTON_H, label, face, faceLight: light, textColor, onClick: this.visibleOnly(onClick),
     });
     return y + BUTTON_H;
   }
@@ -94,6 +108,32 @@ export class SettingsScene extends Phaser.Scene {
   note(y, text, color = COLORS.mist) {
     const t = pixelText(this, this.left + PAD, y, text, { size: TEXT_SIZE.small, color, wrapWidth: this.right - this.left - PAD * 2 });
     return { text: t, bottom: y + Math.ceil(t.height) };
+  }
+
+  // I pulsanti stanno nel riquadro che scorre: uno nascosto sotto l'intestazione non deve rispondere.
+  visibleOnly(onClick) {
+    return (pointer) => {
+      if (this.scroll.contains(pointer)) onClick?.(pointer);
+    };
+  }
+
+  // Pubblicità del prossimo gioco di Ayo: titolo, "Presto disponibile" e il banner (gtaBanner.js).
+  drawAd(y) {
+    return this.section('PROSSIMAMENTE', y, (top) => {
+      const x = this.left + PAD;
+      const width = this.right - this.left - PAD * 2;
+      const title = pixelText(this, x, top, 'Grand Theft Ayo:\nla storia', { wrapWidth: width });
+      let cy = top + Math.ceil(title.height) + 8;
+      cy = this.note(cy, 'Presto disponibile', COLORS.gold).bottom + 12;
+      const banner = createGtaBanner(this, x, cy, width);
+      // centrato nel riquadro (la larghezza è un multiplo dell'ingrandimento)
+      const shift = Math.floor((width - banner.width) / 2);
+      for (const o of banner.objects) {
+        o.x += shift;
+        this.add.existing(o);
+      }
+      return cy + banner.height;
+    });
   }
 
   drawAccount(y) {
@@ -153,7 +193,7 @@ export class SettingsScene extends Phaser.Scene {
   closeForm(changed) {
     this.panel?.close();
     this.panel = null;
-    if (changed) this.scene.restart();
+    if (changed) this.scene.restart({ scroll: this.scroll.scrollY });
   }
 
   drawGame(y) {
@@ -163,7 +203,7 @@ export class SettingsScene extends Phaser.Scene {
       const on = isSoundOn();
       return this.row(guideBottom + 14, 'SUONO', on ? 'Acceso' : 'Spento', on ? 'Spegni' : 'Accendi', () => {
         setSound(!isSoundOn());
-        this.scene.restart();
+        this.scene.restart({ scroll: this.scroll.scrollY });
       }, { valueColor: on ? COLORS.grassLight : COLORS.mist });
     });
   }
@@ -172,19 +212,20 @@ export class SettingsScene extends Phaser.Scene {
   openGuide() {
     if (!GUIDE_URL) {
       // sotto la riga, sul riquadro chiaro (il fondo del messaggio è scuro come lo sfondo della scena)
-      showToast(this, 'Guida in arrivo!', (this.left + this.right) / 2, this.guideBottom + 6, { maxWidth: this.right - this.left });
+      showToast(this, 'Guida in arrivo!', (this.left + this.right) / 2, this.guideBottom - this.scroll.scrollY + 6, { maxWidth: this.right - this.left });
       return;
     }
     window.open(GUIDE_URL, '_blank', 'noopener');
   }
 
-  // Versione, data dell'ultimo aggiornamento e commit pubblicato: li scrive la GitHub Action che pubblica il
-  // gioco (data/version.json, letto da gameInfo.js). In locale il file non c'è: "sviluppo".
+  // Versione (l'ultima release su GitHub), minor (v + numero di commit), data dell'ultimo aggiornamento e
+  // commit pubblicato: li scrive la GitHub Action che pubblica il gioco (data/version.json, letto da
+  // gameInfo.js). In locale il file non c'è: "sviluppo".
   drawInfo(y) {
     const values = {};
     const bottom = this.section('INFORMAZIONI SUL GIOCO', y, (top) => {
       let cy = top;
-      for (const [key, label] of [['version', 'VERSIONE'], ['date', 'AGGIORNAMENTO'], ['sha', 'COMMIT']]) {
+      for (const [key, label] of [['version', 'VERSIONE'], ['minor', 'MINOR'], ['date', 'AGGIORNAMENTO'], ['sha', 'COMMIT']]) {
         pixelText(this, this.left + PAD, cy, label, { size: TEXT_SIZE.small, color: COLORS.mist });
         values[key] = pixelText(this, this.right - PAD, cy, '…', { size: TEXT_SIZE.small }).setOrigin(1, 0);
         cy += INFO_ROW_H;
@@ -195,6 +236,7 @@ export class SettingsScene extends Phaser.Scene {
     const show = (info) => {
       if (!this.sys.isActive() || !values.sha.active) return;
       values.version.setText(info?.version ?? (LOCAL ? 'sviluppo' : '—'));
+      values.minor.setText(info?.minor ?? '—');
       values.date.setText(info ? formatInfoDate(info.date) : '—');
       values.sha.setText(info?.sha ? info.sha.slice(0, 7) : '—');
     };

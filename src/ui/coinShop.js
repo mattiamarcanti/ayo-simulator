@@ -1,4 +1,4 @@
-// Scheda "Compra monete" (si apre toccando il saldo delle monete): pacchetti di monete da pagare col
+// Scheda "Compra Ayocoins" (si apre toccando il saldo degli Ayocoins): pacchetti di Ayocoins da pagare col
 // PayPal.me di Ayo (COIN_SHOP in config.js). Il pagamento non torna al gioco: le monete le aggiunge
 // l'admin dal pannello, quando vede il pagamento su PayPal col nome del giocatore nella nota.
 // Ogni pacchetto scelto finisce nello storico online (evento coin_request), così l'admin sa chi aspettarsi.
@@ -27,7 +27,7 @@ function paraWith(before, highlight, after = '') {
 function nameNote(name) {
   return name
     ? paraWith('Nella nota del pagamento scrivi il tuo nome nel gioco: ', name, '.')
-    : para('Nella nota del pagamento scrivi il nome con cui giochi, così sappiamo a chi dare le monete.');
+    : para('Nella nota del pagamento scrivi il nome con cui giochi, così sappiamo a chi dare gli Ayocoins.');
 }
 
 export function openCoinShop() {
@@ -37,13 +37,13 @@ export function openCoinShop() {
   track('coin_shop_open');
 
   const choose = () => panel.set(
-    title('Compra monete'),
+    title('Compra Ayocoins'),
     // testo scelto dall'autore
     para('Ayoub pensa solo ai soldi e accetta solo pagamenti con Paypal.'),
     para('Nella descrizione del pagamento inserisci il tuo nome utente con cui giochi ad Ayo Simulator.'),
     para('I soldi verranno caricati nel giro di 24 ore!'),
     ...COIN_SHOP.packs.map((pack) => linkButton(
-      `${thousands(pack.coins)} monete - ${money(pack.price)}`,
+      `${thousands(pack.coins)} Ayocoins - ${money(pack.price)}`,
       payLink(pack),
       // il link si apre da solo; la schermata cambia subito dopo, quando il tocco è già passato
       () => {
@@ -57,7 +57,7 @@ export function openCoinShop() {
 
   const thanks = (pack) => panel.set(
     title('Grazie!'),
-    para(`Le ${thousands(pack.coins)} monete verranno caricate nel giro di 24 ore dal pagamento di ${money(pack.price)}.`),
+    para(`I ${thousands(pack.coins)} Ayocoins verranno caricati nel giro di 24 ore dal pagamento di ${money(pack.price)}.`),
     nameNote(name),
     button('Chiudi', () => panel.close()),
     button('Torna ai pacchetti', choose, 'link'),

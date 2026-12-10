@@ -490,11 +490,11 @@ function describe(row) {
         if (s.track) extra.push(s.track);
         if (s.position !== undefined) extra.push(`${s.position}° su ${s.racers ?? 12}`);
         if (s.timeMs) extra.push(`tempo ${Math.floor(s.timeMs / 60000)}:${((s.timeMs % 60000) / 1000).toFixed(2).padStart(5, '0')}`);
-        if (s.coins !== undefined) extra.push(`${fmt(s.coins)} monete prese`);
+        if (s.coins !== undefined) extra.push(`${fmt(s.coins)} Ayocoins presi`);
       } else if (d.minigame_id === 'super_ayo_world') {
         if (s.distance !== undefined) extra.push(`${fmt(s.distance)} m`);
         if (s.zonesCleared !== undefined) extra.push(`${s.zonesCleared} scenari`);
-        if (s.coins !== undefined) extra.push(`${fmt(s.coins)} monete raccolte`);
+        if (s.coins !== undefined) extra.push(`${fmt(s.coins)} Ayocoins raccolti`);
         if (s.location) extra.push(`fine: ${[s.location, s.area].filter(Boolean).join(' / ')}`);
       }
       return {
@@ -502,7 +502,7 @@ function describe(row) {
         text: `${MINIGAMES[d.minigame_id] ?? d.minigame_id}: ${fmt(d.final_score)} punti${d.is_record ? ' — RECORD!' : ''}`,
         meta: [
           Number(d.multiplier) > 1 ? `base ${fmt(d.base_score)} ×${Number(d.multiplier).toFixed(1)}` : null,
-          `+${fmt(d.coins)} monete`, `+${fmt(d.aura)} aura`, duration(d.duration_ms), ...extra,
+          `+${fmt(d.coins)} Ayocoins`, `+${fmt(d.aura)} aura`, duration(d.duration_ms), ...extra,
         ],
       };
     }
@@ -510,17 +510,17 @@ function describe(row) {
       return { ico: '🚪', text: `Ha lasciato ${MINIGAMES[d.minigame_id] ?? d.minigame_id} a metà`, meta: [duration(d.duration_ms)] };
     case 'purchase':
       return d.kind === 'character'
-        ? { ico: '🧑', text: `Ha sbloccato il personaggio ${characterName(d.target_id)}`, meta: [`${fmt(d.price)} monete`, d.coins_after != null ? `restano ${fmt(d.coins_after)}` : null] }
-        : { ico: '🛒', text: `Ha comprato ${itemName(d.target_id)}`, meta: [`${fmt(d.price)} monete`, d.coins_after != null ? `restano ${fmt(d.coins_after)}` : null] };
+        ? { ico: '🧑', text: `Ha sbloccato il personaggio ${characterName(d.target_id)}`, meta: [`${fmt(d.price)} Ayocoins`, d.coins_after != null ? `restano ${fmt(d.coins_after)}` : null] }
+        : { ico: '🛒', text: `Ha comprato ${itemName(d.target_id)}`, meta: [`${fmt(d.price)} Ayocoins`, d.coins_after != null ? `restano ${fmt(d.coins_after)}` : null] };
     case 'coin_request':
       return {
         ico: '💶',
-        text: `Vuole comprare ${fmt(d.coins)} monete con PayPal`,
-        meta: [`${String(d.price).replace('.', ',')} ${d.currency === 'EUR' ? '€' : d.currency ?? ''}`, 'controlla PayPal e aggiungi le monete da Modifica'],
+        text: `Vuole comprare ${fmt(d.coins)} Ayocoins con PayPal`,
+        meta: [`${String(d.price).replace('.', ',')} ${d.currency === 'EUR' ? '€' : d.currency ?? ''}`, 'controlla PayPal e aggiungi gli Ayocoins da Modifica'],
         cls: 'warn',
       };
     case 'coin_shop_open':
-      return { ico: '🪙', text: 'Ha aperto Compra monete' };
+      return { ico: '🪙', text: 'Ha aperto Compra Ayocoins' };
     case 'level_up':
       return {
         ico: '⭐',
@@ -557,7 +557,7 @@ function describe(row) {
       const b = d.before ?? {};
       const a = d.after ?? {};
       const parts = [
-        b.coins !== a.coins ? `monete ${fmt(b.coins)} → ${fmt(a.coins)}` : null,
+        b.coins !== a.coins ? `Ayocoins ${fmt(b.coins)} → ${fmt(a.coins)}` : null,
         b.level !== a.level ? `livello ${b.level} → ${a.level}` : null,
         b.happiness !== a.happiness ? `felicità ${b.happiness} → ${a.happiness}` : null,
       ].filter(Boolean);
@@ -670,7 +670,7 @@ async function viewOverview() {
       stat(o.active_today, 'attivi oggi'),
       stat(o.games_today, 'partite oggi'),
       stat(o.games, 'partite in tutto'),
-      stat(o.coins_spent, 'monete spese', `${fmt(o.purchases)} acquisti`),
+      stat(o.coins_spent, 'Ayocoins spesi', `${fmt(o.purchases)} acquisti`),
       stat(o.errors_7d, 'errori in 7 giorni', null, o.errors_7d ? 'bad' : null)),
     online.length ? h('div', { class: 'card' }, h('h2', {}, 'Online adesso'),
       h('div', { class: 'tags' }, online.map((p) => h('a', { class: 'tag', href: `#player/${p.id}` }, h('span', { class: 'dot on' }), p.name)))) : null,
@@ -706,7 +706,7 @@ async function viewActivity() {
 const SORTS = {
   seen: ['Ultimo accesso', (a, b) => new Date(b.last_seen ?? 0) - new Date(a.last_seen ?? 0)],
   level: ['Livello', (a, b) => (b.aura ?? 0) - (a.aura ?? 0)],
-  coins: ['Monete', (a, b) => (b.coins ?? 0) - (a.coins ?? 0)],
+  coins: ['Ayocoins', (a, b) => (b.coins ?? 0) - (a.coins ?? 0)],
   games: ['Partite', (a, b) => b.games - a.games],
   name: ['Nome', (a, b) => a.name.localeCompare(b.name, 'it')],
   new: ['Iscrizione', (a, b) => new Date(b.created_at) - new Date(a.created_at)],
@@ -777,12 +777,12 @@ async function viewPlayer(id) {
         isOnline ? 'online adesso' : `ultimo accesso ${ago(p.last_session?.last_active_at)}`,
         ` · iscritto ${when(p.created_at)}`),
       h('div', { class: 'stats', style: 'margin-top:12px' },
-        stat(p.coins ?? save.points, 'monete'),
+        stat(p.coins ?? save.points, 'Ayocoins'),
         stat(p.aura ?? save.aura, 'aura', `${fmt(lv.into)}/${fmt(lv.need)} verso il livello ${lv.level + 1}`),
         stat(p.happiness, 'felicità /10', mood(p.happiness ?? 0)),
         stat(p.minigames.reduce((n, g) => n + g.games, 0), 'partite'),
         stat(p.sessions, 'accessi'),
-        stat(p.coins_spent, 'monete spese'),
+        stat(p.coins_spent, 'Ayocoins spesi'),
         stat(p.handshakes, 'handshake'))),
 
     editCard(p, save),
@@ -814,7 +814,7 @@ async function viewPlayer(id) {
     h('div', { class: 'card' }, h('h2', {}, 'Minigiochi'),
       p.minigames.length || records.length
         ? h('div', { class: 'scroll-x' }, h('table', {},
-          h('tr', {}, h('th', {}, 'Gioco'), h('th', { class: 'num' }, 'Partite'), h('th', { class: 'num' }, 'Record'), h('th', { class: 'num' }, 'Minuti'), h('th', { class: 'num' }, 'Monete'), h('th', { class: 'num' }, 'Aura')),
+          h('tr', {}, h('th', {}, 'Gioco'), h('th', { class: 'num' }, 'Partite'), h('th', { class: 'num' }, 'Record'), h('th', { class: 'num' }, 'Minuti'), h('th', { class: 'num' }, 'Ayocoins'), h('th', { class: 'num' }, 'Aura')),
           [...new Set([...p.minigames.map((g) => g.minigame_id), ...records.map(([k]) => k)])].map((gid) => {
             const g = p.minigames.find((x) => x.minigame_id === gid) ?? {};
             return h('tr', {},
@@ -927,7 +927,7 @@ function editCard(p, save) {
         return;
       }
       const parts = [
-        args.p_coins !== null ? `monete ${fmt(p.coins)} → ${fmt(args.p_coins)}` : null,
+        args.p_coins !== null ? `Ayocoins ${fmt(p.coins)} → ${fmt(args.p_coins)}` : null,
         args.p_level !== null ? `livello ${p.level} → ${args.p_level}` : null,
         args.p_happiness !== null ? `felicità ${p.happiness} → ${args.p_happiness}` : null,
       ].filter(Boolean);
@@ -942,7 +942,7 @@ function editCard(p, save) {
 
   const changes = Array.isArray(p.changes) ? p.changes : [];
   const describeChange = (c) => [
-    c.coins !== null ? `monete ${fmt(c.coins)}` : null,
+    c.coins !== null ? `Ayocoins ${fmt(c.coins)}` : null,
     c.level !== null ? `livello ${c.level}` : null,
     c.happiness !== null ? `felicità ${c.happiness}` : null,
   ].filter(Boolean).join(', ');
@@ -951,7 +951,7 @@ function editCard(p, save) {
 
   return h('div', { class: 'card' }, h('h2', {}, 'Modifica'),
     h('div', { class: 'fields' },
-      h('label', { class: 'field' }, h('span', {}, 'Monete'), coins),
+      h('label', { class: 'field' }, h('span', {}, 'Ayocoins'), coins),
       h('label', { class: 'field' }, h('span', {}, 'Livello'), level),
       h('label', { class: 'field' }, h('span', {}, 'Felicità (0-10)'), happiness)),
     hint,

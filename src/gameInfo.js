@@ -1,11 +1,12 @@
-// Informazioni sul gioco (Impostazioni): versione, data dell'ultimo aggiornamento e commit.
+// Informazioni sul gioco (Impostazioni): versione, minor, data dell'ultimo aggiornamento e commit.
 // Le scrive la GitHub Action che pubblica il gioco (.github/workflows/pages.yml) in data/version.json:
-// { version, date (ISO), sha }. Versione = l'ultimo tag (es. una release "v1.0"), altrimenti "v" + il numero
-// di commit (es. v39). Il file arriva col resto del gioco: il service worker lo salva, quindi si vede anche
-// offline e corrisponde sempre alla versione che il telefono sta usando. In locale il file non c'è.
+// { version, minor, date (ISO), sha }. Versione = l'ultima release pubblicata su GitHub (es. "v1.0"; "—" se
+// non ce n'è ancora), minor = "v" + il numero di commit (es. v53), che cambia a ogni pubblicazione.
+// Il file arriva col resto del gioco: il service worker lo salva, quindi si vede anche offline e corrisponde
+// sempre alla versione che il telefono sta usando. In locale il file non c'è.
 const VERSION_FILE = './data/version.json';
 
-// { version, date, sha } oppure null (in locale, o offline senza copia salvata)
+// { version, minor, date, sha } oppure null (in locale, o offline senza copia salvata)
 export async function fetchGameInfo() {
   try {
     const response = await fetch(VERSION_FILE, { cache: 'no-cache' });

@@ -157,7 +157,7 @@ export class CharactersScene extends Phaser.Scene {
     const rows = Math.ceil(ids.length / L.cols);
     this.scroll.setContentHeight(rows * (CARD_H + GAP) - GAP);
     this.scroll.setScroll(scrollY);
-    this.emptyText.setText(ids.length > 1 ? '' : 'Altri personaggi in arrivo!\nSi sbloccano con le monete.');
+    this.emptyText.setText(ids.length > 1 ? '' : 'Altri personaggi in arrivo!\nSi sbloccano con gli Ayocoins.');
   }
 
   // Riquadro scuro col lucchetto (e il testo, se c'è), con l'angolo in alto a destra in (right, top).
@@ -215,13 +215,13 @@ export class CharactersScene extends Phaser.Scene {
     const name = pixelText(this, x, top + 12, characterName(id), { size: TEXT_SIZE.normal, add: false });
     if (name.width > maxW) name.setFontSize(TEXT_SIZE.small);
     // dalla scritta più lunga alla più corta: la prima che sta nel riquadro (con un prezzo alto,
-    // es. 1000000, "Si sblocca con 1000000 monete" esce dalla card sugli schermi stretti)
+    // es. 1000000, "Si sblocca con 1000000 Ayocoins" esce dalla card sugli schermi stretti)
     let status = ['Sbloccato'];
     let statusColor = COLORS.grassLight;
     if (!owned) {
       const level = unlockLevel(c);
       if (level) status = [`Si sblocca al livello ${level}`, `Sblocco al livello ${level}`, `Livello ${level}`];
-      else if (Number.isFinite(c?.price)) status = [`Si sblocca con ${c.price} monete`, `Sblocca con ${c.price} monete`, `${c.price} monete`];
+      else if (Number.isFinite(c?.price)) status = [`Si sblocca con ${c.price} Ayocoins`, `Sblocca con ${c.price} Ayocoins`, `${c.price} Ayocoins`];
       else status = ['Presto disponibile'];
       statusColor = COLORS.gold;
     }
@@ -329,7 +329,7 @@ export class CharactersScene extends Phaser.Scene {
 
   buy(c) {
     confirmDialog(this, {
-      message: `Sbloccare ${c.name} per ${c.price} monete?`,
+      message: `Sbloccare ${c.name} per ${c.price} Ayocoins?`,
       confirmLabel: 'Sblocca',
       onConfirm: () => {
         const result = buyCharacter(c.id);
@@ -338,7 +338,7 @@ export class CharactersScene extends Phaser.Scene {
           this.pill.setPoints(getPoints());
           this.refresh();
         } else if (result.reason === 'points') {
-          showToast(this, 'Non hai abbastanza monete', this.L.W / 2, this.L.gridTop - 30);
+          showToast(this, 'Non hai abbastanza Ayocoins', this.L.W / 2, this.L.gridTop - 30);
         }
       },
     });

@@ -26,7 +26,7 @@ export const ITEMS = {
   schiacciata: { name: 'Schiacciata infuocata', frame: 4, help: 'Un pallone infuocato insegue chi ti sta davanti e lo ribalta.' },
   aura: { name: 'Aura suprema', frame: 5, help: 'Per un po\' sei invincibile e più veloce: chi tocchi gira.' },
   flash: { name: 'Lacca per mullet in faccia', frame: 6, help: 'Chi è davanti a te non vede più niente per un po\'.' },
-  monete: { name: 'Monete', frame: 7, help: '+3 monete.' },
+  monete: { name: 'Ayocoins', frame: 7, help: '+3 Ayocoins.' },
   bomba: { name: 'Bomba', frame: 8, help: 'Esplode intorno a te: chi è vicino resta stordito.' },
 };
 // Ordine del riquadro POTERI: prima quelli per andare veloce, poi gli attacchi, poi il resto.

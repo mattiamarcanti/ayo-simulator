@@ -25,15 +25,20 @@ jobs:
         with:
           fetch-depth: 0 # tutta la storia e i tag: servono per la versione
 
-      # stessa versione di pages.yml, con il nome del branch (es. "v39-test")
+      # come pages.yml (versione = l'ultima release su GitHub); la minor ha in più il nome del branch (es. "v53-test")
       - name: Scrive data/version.json
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "v$(git rev-list --count HEAD)")
+          VERSION=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          [ -n "$VERSION" ] || VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "—")
+          MINOR="v$(git rev-list --count HEAD)-$GITHUB_REF_NAME"
           jq -n \
-            --arg version "$VERSION-$GITHUB_REF_NAME" \
+            --arg version "$VERSION" \
+            --arg minor "$MINOR" \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg sha "$GITHUB_SHA" \
-            '{version: $version, date: $date, sha: $sha}' > data/version.json
+            '{version: $version, minor: $minor, date: $date, sha: $sha}' > data/version.json
           cat data/version.json
 
       # carica solo i file cambiati dall'ultima volta (lo stato è in .ftp-deploy-sync-state.json sul server)

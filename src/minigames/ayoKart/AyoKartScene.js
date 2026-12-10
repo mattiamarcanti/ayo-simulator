@@ -60,7 +60,7 @@ const ITEM_SHOUTS = {
   tartare: () => ['TARTARE!', '#ff9a7a', 1, 'Lasciata dietro di te'],
   schiacciata: () => ['SCHIACCIATA INFUOCATA!', '#ff7a1a', 1.1, 'Insegue chi ti sta davanti'],
   aura: () => ['AURA SUPREMA!', '#d9a0ff', 1.2, 'Invincibile per qualche secondo'],
-  monete: () => ['MONETE!', '#ffd23f', 1, '+3 monete'],
+  monete: () => ['AYOCOINS!', '#ffd23f', 1, '+3 Ayocoins'],
 };
 
 // Colori della lacca in faccia (chiazze sullo schermo e spruzzata)
@@ -1196,7 +1196,7 @@ export class AyoKartScene extends Phaser.Scene {
       width: w, height: 56, label: 'Esci', fontSize: TEXT_SIZE.normal, face: COLORS.red, faceLight: COLORS.orange, onClick: () => goTo(this, 'Home'),
     }));
     y += 52;
-    layer.add(pixelText(this, L.W / 2, y, 'Uscendo la gara non conta\ne non vinci monete.', { size: TEXT_SIZE.small, color: COLORS.mist, align: 'center' }).setOrigin(0.5, 0));
+    layer.add(pixelText(this, L.W / 2, y, 'Uscendo la gara non conta\ne non vinci Ayocoins.', { size: TEXT_SIZE.small, color: COLORS.mist, align: 'center' }).setOrigin(0.5, 0));
   }
 
   resumeGame() {

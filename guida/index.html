@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="format-detection" content="telephone=no">
+  <title>Ayo Simulator - Ayopedia</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./guida.css">
+  <script type="module" src="./guida.js"></script>
+</head>
+<body>
+  <!-- Guida e info di Ayo Simulator (Impostazioni → "Guida e info" → "Vai al sito", GUIDE_URL in src/config.js).
+       I testi sono qui; le tabelle di oggetti, sfondi, personaggi e livelli le riempie guida.js leggendo i
+       cataloghi del gioco (../data/items.json, ../data/characters.json), così restano sempre aggiornate. -->
+  <header class="site-header">
+    <a class="logo" href="./" aria-label="Ayopedia, pagina principale">
+      <img src="../icons/icon-192.png" alt="">
+      <span class="wordmark"><b>Ayopedia</b><small>L'enciclopedia di Ayo Simulator</small></span>
+    </a>
+    <form class="search" id="search" role="search">
+      <input type="search" id="search-input" placeholder="Cerca nella guida" aria-label="Cerca nella guida" autocomplete="off">
+      <button type="submit">Cerca</button>
+    </form>
+  </header>
+
+  <main class="page">
+    <nav class="tabs" aria-label="Schede">
+      <div><span class="selected">Voce</span><a href="../">Gioca</a></div>
+      <div><span class="selected">Leggi</span></div>
+    </nav>
+
+    <h1>Ayo Simulator</h1>
+    <p class="tagline">Da Ayopedia, l'enciclopedia di Ayo Simulator.</p>
+    <p class="hatnote">Questa voce è la guida del gioco: spiega come funziona ogni sua parte. Per giocare, apri <a href="../">Ayo Simulator</a>.</p>
+
+    <table class="infobox" aria-label="Scheda del gioco">
+      <tr><th colspan="2" class="title">Ayo Simulator</th></tr>
+      <tr><td colspan="2" class="image">
+        <span class="ayo" id="infobox-ayo" style="width:150px;height:294px"></span>
+      </td></tr>
+      <tr><td colspan="2" class="image-caption">Ayo con i vestiti di partenza: maglietta bianca, cargo neri e scarpe nere</td></tr>
+      <tr><td colspan="2" class="above">Informazioni generali</td></tr>
+      <tr><th>Genere</th><td>Simulatore di vita, minigiochi</td></tr>
+      <tr><th>Protagonista</th><td>Ayo</td></tr>
+      <tr><th>Piattaforma</th><td>iOS e Android, come app sulla schermata Home; anche nel browser</td></tr>
+      <tr><th>Lingua</th><td>Italiano</td></tr>
+      <tr><th>Modalità</th><td>Giocatore singolo, salvataggio online</td></tr>
+      <tr><th>Grafica</th><td>Pixel art; 3D in Ayo Volley e Ayo Kart</td></tr>
+      <tr><th>Valuta</th><td>Ayocoins</td></tr>
+      <tr><td colspan="2" class="above">Contenuti</td></tr>
+      <tr><th>Minigiochi</th><td>3</td></tr>
+      <tr><th>Personaggi</th><td id="info-characters">…</td></tr>
+      <tr><th>Oggetti e sfondi</th><td id="info-items">…</td></tr>
+      <tr><td colspan="2" class="above">Versione</td></tr>
+      <tr><th>Versione</th><td id="info-version">…</td></tr>
+      <tr><th>Minor</th><td id="info-minor">…</td></tr>
+      <tr><th>Aggiornamento</th><td id="info-date">…</td></tr>
+    </table>
+
+    <p><b>Ayo Simulator</b> è un videogioco gratuito per telefoni <a href="#installazione">iOS e Android</a>, nato come regalo per Ayo, il suo protagonista. Si gioca nel browser e si installa sulla schermata Home come un'app vera; dopo la prima apertura funziona anche senza internet.</p>
+    <p>Al centro della schermata principale c'è Ayo, che respira, saltella e parla se lo tocchi. Sotto di lui ci sono i <a href="#minigiochi">minigiochi</a>, ognuno ispirato a una situazione tipica della sua vita: correre sulla tavola tra Pescarola e la Tunisia, giocare a pallavolo, sfidare gli amici sui kart. Le partite danno <a href="#ayocoins">Ayocoins</a>, con cui si comprano <a href="#negozio-e-guardaroba">vestiti, accessori e sfondi</a> e si sbloccano i <a href="#personaggi">personaggi</a>, e <a href="#livello-e-punti-aura">punti aura</a>, che fanno salire Ayo di livello. Una volta al giorno si può fare l'<a href="#felicita-e-handshake">handshake</a> con Ayo: più sei costante, più Ayo è felice e più punti fai.</p>
+
+    <nav class="toc" id="toc" aria-label="Indice">
+      <div class="toc-title">Indice <button type="button" id="toc-toggle">[nascondi]</button></div>
+      <ol id="toc-list"></ol>
+    </nav>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="installazione">
+      <h2>Installazione</h2>
+      <div class="body">
+        <p>Ayo Simulator non si scarica dagli store (App Store o Google Play): è una <i>web app</i>, cioè un sito che si installa sul telefono come un'app vera. Si gioca sia su <b>iOS</b> sia sui telefoni <b>Android</b>. Una volta installato ha la sua icona con la testa di Ayo, si apre a tutto schermo senza la barra del browser e si usa in verticale.</p>
+        <div class="table-wrap"><table class="wikitable">
+          <tr><th></th><th>iOS</th><th>Android</th></tr>
+          <tr><th>Browser consigliato</th><td>Safari</td><td>Chrome</td></tr>
+          <tr><th>Come si installa</th><td>Condividi → <i>Aggiungi alla schermata Home</i></td><td>Menu ⋮ → <i>Installa app</i></td></tr>
+          <tr><th>Dove compare</th><td>Schermata Home</td><td>Schermata Home ed elenco delle app</td></tr>
+          <tr><th>Progressi del browser</th><td>Separati: non passano all'app</td><td>Condivisi con il browser usato per installarla</td></tr>
+        </table></div>
+
+        <h3 id="installazione-ios">iOS</h3>
+        <h4>Con Safari (consigliato)</h4>
+        <ol>
+          <li>Apri il link del gioco in <b>Safari</b>.</li>
+          <li>Tocca il pulsante <b>Condividi</b> (il quadrato con la freccia verso l'alto). Nelle versioni più recenti di iOS può trovarsi nel menu <b>···</b> in basso a destra.</li>
+          <li>Scorri l'elenco e scegli <b>Aggiungi alla schermata Home</b>. Se non lo vedi, tocca <i>Mostra altro</i> o <i>Modifica azioni</i> in fondo all'elenco.</li>
+          <li>Se compare l'opzione <b>Apri come app web</b>, lasciala attiva, poi tocca <b>Aggiungi</b>.</li>
+        </ol>
+        <h4>Con Chrome, Edge o Firefox</h4>
+        <p>Da iOS 16.4 si può installare anche da questi browser: tocca <b>Condividi</b> (in Chrome è l'icona nella barra dell'indirizzo, in alto a destra) e scegli <b>Aggiungi alla schermata Home</b>. Se l'opzione non c'è, apri il link in Safari.</p>
+        <div class="note-box"><b>Attenzione:</b> su iOS l'app sulla Home e il browser hanno spazi separati. I progressi fatti giocando in Safari non si vedono nell'app installata, e viceversa. Conviene giocare sempre dall'app.</div>
+
+        <h3 id="installazione-android">Android</h3>
+        <h4>Con Chrome (consigliato)</h4>
+        <ol>
+          <li>Apri il link del gioco in <b>Chrome</b>.</li>
+          <li>Se in basso compare il messaggio per installare Ayo Simulator, toccalo.</li>
+          <li>Altrimenti tocca il menu <b>⋮</b> in alto a destra e scegli <b>Installa app</b> (in alcune versioni <b>Aggiungi a schermata Home</b> → <b>Installa</b>).</li>
+          <li>Conferma con <b>Installa</b>: l'icona compare nella schermata Home e nell'elenco delle app.</li>
+        </ol>
+        <h4>Con altri browser</h4>
+        <ul>
+          <li><b>Samsung Internet</b>: menu <b>≡</b> in basso → <b>Aggiungi pagina a</b> → <b>Schermata Home</b>.</li>
+          <li><b>Firefox</b>: menu <b>⋮</b> → <b>Installa</b> (o <b>Aggiungi alla schermata Home</b>).</li>
+          <li><b>Edge</b>: menu <b>···</b> in basso → <b>Aggiungi al telefono</b>.</li>
+        </ul>
+        <p>I nomi delle voci possono cambiare un po' da una versione all'altra del browser. Su Android l'app installata usa i dati del browser con cui l'hai installata: i progressi fatti giocando in Chrome si ritrovano nell'app installata da Chrome, ma non in quella di un altro browser.</p>
+
+        <h3 id="giocare-nel-browser">Giocare nel browser</h3>
+        <p>Si può giocare anche senza installare niente, aprendo il link del gioco nel browser del telefono (o del computer). Funziona tutto, ma la barra del browser toglie spazio allo schermo: per giocare spesso conviene installarlo.</p>
+
+        <h3 id="offline-e-aggiornamenti">Offline e aggiornamenti</h3>
+        <p>Alla prima apertura il gioco si salva nel telefono, quindi dopo funziona anche senza internet (i salvataggi online partono appena torna la rete). Gli aggiornamenti arrivano da soli: con internet il gioco scarica sempre l'ultima versione. L'app installata però resta in memoria quando passi ad altro: per vedere una versione nuova chiudila dalle app recenti (su iOS scorri verso l'alto dal fondo dello schermo, su Android apri le app recenti) e riaprila. La versione che stai usando si legge in <a href="#impostazioni">Impostazioni</a>.</p>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="account">
+      <h2>Account e salvataggio</h2>
+      <div class="body">
+        <p>I progressi (Ayocoins, livello, vestiti, personaggi, record) si salvano nel telefono e, quando c'è internet, anche online.</p>
+        <h3>Primo avvio</h3>
+        <p>La prima volta il gioco chiede solo un <b>nome</b> (da 2 a 16 caratteri, unico tra tutti i giocatori). Non servono email né password. Se sei offline puoi giocare lo stesso: il nome verrà chiesto la volta dopo.</p>
+        <h3>Cambiare telefono</h3>
+        <p>Ogni giocatore ha un <b>codice di recupero</b> segreto (es. <code>K7QM-2XPA-H9RD</code>) che non compare mai nel gioco: lo conosce solo l'admin. Se cambi telefono, chiedi il codice all'admin, poi al primo avvio scegli <i>Ho già giocato su un altro telefono</i> (oppure, più tardi, <i>Impostazioni → Recupera progressi</i>) e scrivi nome e codice. Dopo 5 codici sbagliati quel nome si blocca per 15 minuti.</p>
+        <h3>Più dispositivi</h3>
+        <p>Con lo stesso nome e codice puoi giocare su più dispositivi (es. telefono e computer). All'apertura il gioco prende il salvataggio più recente. Gioca su un dispositivo alla volta: giocando su due nello stesso momento vince l'ultimo che salva e i progressi dell'altro si perdono.</p>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="schermata-principale">
+      <h2>Schermata principale</h2>
+      <div class="body">
+        <figure class="thumb">
+          <span class="ayo" id="thumb-home-ayo" style="width:100px;height:196px;display:block;margin:0 auto"></span>
+          <figcaption>Ayo nella schermata principale: toccandolo fa un saltello e dice una frase</figcaption>
+        </figure>
+        <p>La schermata principale (Home) è il punto da cui parte tutto. Dall'alto verso il basso:</p>
+        <dl>
+          <dt>Livello e punti aura</dt>
+          <dd>Il riquadro colorato con <b>LV</b> e il numero è il <a href="#livello-e-punti-aura">livello di Ayo</a>; sotto il titolo, la barra dei punti aura del livello (es. «70/200»). Toccando il riquadro compare quanti punti mancano al livello successivo.</dd>
+          <dt>Ayocoins</dt>
+          <dd>In alto a destra il saldo degli <a href="#ayocoins">Ayocoins</a>. Toccandolo si apre la scheda <a href="#compra-ayocoins">Compra Ayocoins</a>.</dd>
+          <dt>Ayo</dt>
+          <dd>Ayo in grande, vestito come l'hai scelto nel <a href="#negozio-e-guardaroba">guardaroba</a>, davanti allo sfondo scelto. Respira e, se lo tocchi, fa un saltello e dice una frase (alcune col tuo nome).</dd>
+          <dt>Felicità e Handshake</dt>
+          <dd>Sotto Ayo la barra della <a href="#felicita-e-handshake">felicità</a> (10 tacche, col suo umore) e il pulsante <b>Handshake</b>, dorato e pulsante se oggi non l'hai ancora fatto.</dd>
+          <dt>Minigiochi</dt>
+          <dd>Le card dei <a href="#minigiochi">minigiochi</a>, con nome, icona e record personale. Prendono il colore dello sfondo scelto.</dd>
+          <dt>Barra in basso</dt>
+          <dd><b>Negozio</b>, <b>Guardaroba</b>, <b>Personaggi</b> e <b>Opzioni</b> (le <a href="#impostazioni">Impostazioni</a>).</dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="ayocoins">
+      <h2>Ayocoins</h2>
+      <div class="body">
+        <p>Gli <b>Ayocoins</b> sono i soldi del gioco (un tempo si chiamavano semplicemente <i>monete</i>). Si guadagnano nei minigiochi e si spendono nel <a href="#negozio-e-guardaroba">negozio</a> e nella sezione <a href="#personaggi">Personaggi</a>. Da non confondere con i <i>punti</i>, che sono il punteggio delle partite, e con i <i>punti aura</i>, che fanno salire di livello.</p>
+        <div class="table-wrap"><table class="wikitable">
+          <tr><th>Minigioco</th><th>Ayocoins guadagnati</th></tr>
+          <tr><td><a href="#super-ayo-world">Super Ayo World</a></td><td>Uno per ogni Ayocoin raccolto durante la corsa</td></tr>
+          <tr><td><a href="#ayo-volley">Ayo Volley</a></td><td>500 se vinci la partita, 100 se perdi</td></tr>
+          <tr><td><a href="#ayo-kart">Ayo Kart</a></td><td>Dalle 500 del primo posto alle 100 del dodicesimo, più 5 per ogni Ayocoin preso in pista</td></tr>
+        </table></div>
+        <p>La <a href="#felicita-e-handshake">felicità</a> di Ayo aumenta il punteggio e i punti aura, ma non gli Ayocoins.</p>
+
+        <h3 id="compra-ayocoins">Compra Ayocoins</h3>
+        <p>Toccando il saldo degli Ayocoins (nella Home, nel Negozio o in Personaggi) si apre la scheda <b>Compra Ayocoins</b>, con pacchetti di Ayocoins in cambio di soldi veri:</p>
+        <div class="table-wrap"><table class="wikitable" id="coin-packs"></table></div>
+        <p>Ogni pacchetto apre PayPal con l'importo già scritto. Nella descrizione del pagamento scrivi il <b>tuo nome nel gioco</b>: gli Ayocoins non arrivano da soli, li carica a mano l'admin dopo aver visto il pagamento, di solito entro 24 ore.</p>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="livello-e-punti-aura">
+      <h2>Livello e punti aura</h2>
+      <div class="body">
+        <p>Ayo ha un <b>livello</b>, che sale coi <b>punti aura</b> fatti nei minigiochi. Si parte dal livello 1 e non c'è un livello massimo. Per passare dal livello 1 al 2 servono 100 punti aura, e ogni livello ne chiede una volta e mezza il precedente (100, 150, 225, 338, 506…).</p>
+        <p>I punti aura di una partita dipendono dal punteggio <b>già moltiplicato per la felicità</b>: più Ayo è felice, più aura fai.</p>
+        <ul>
+          <li><b>Super Ayo World</b>: punteggio diviso 100.</li>
+          <li><b>Ayo Volley</b> e <b>Ayo Kart</b>: punteggio diviso 10, arrotondato per eccesso.</li>
+        </ul>
+        <p>Il colore del livello cambia salendo: <span style="color:#b45cff">■</span> viola fino al 9, <span style="color:#2e7bff">■</span> blu elettrico dal 10, <span style="color:#e0a800">■</span> oro dal 15 e <span style="color:#b5180f">■</span> rosso infuocato dal 20, con una fiamma animata nel riquadro.</p>
+        <p>Salendo di livello si sbloccano alcuni <a href="#personaggi">personaggi</a>: quando succede compare la finestra «NUOVO PERSONAGGIO».</p>
+        <div class="table-wrap"><table class="wikitable" id="levels-table"><tr><td class="loading">Caricamento…</td></tr></table></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="felicita-e-handshake">
+      <h2>Felicità e handshake</h2>
+      <div class="body">
+        <figure class="thumb">
+          <img src="../assets/handshake/clasp.png" alt="Le braccia di Ayo e del giocatore si stringono la mano" width="220" style="background:#1a1c2c">
+          <figcaption>La stretta del Ciocco, con la felpa nera di Ayo e quella verde del giocatore</figcaption>
+        </figure>
+        <p>Una volta al giorno (da mezzanotte a mezzanotte) si può fare l'<b>handshake</b> con Ayo, col pulsante Handshake della Home. Se l'hai già fatto, il pulsante è spento e dice «Handshake già fatto oggi! Torna domani».</p>
+        <h3>Felicità</h3>
+        <p>La <b>felicità</b> di Ayo è il numero di giorni, tra gli ultimi 10 (oggi compreso), in cui hai fatto l'handshake: va da 0 a 10. Se salti dei giorni scende da sola.</p>
+        <div class="table-wrap"><table class="wikitable" id="happiness-table"></table></div>
+        <p>La felicità <b>moltiplica il punteggio</b> di ogni partita: ×1 con felicità 0, ×1,6 con 6, ×2 con 10 (ogni punto di felicità aggiunge un decimo). Nei Risultati, sotto il punteggio, compare «Felicità ×1.6». Gli Ayocoins invece si calcolano dal punteggio di base e non cambiano.</p>
+        <h3>Statistiche</h3>
+        <p>Ogni handshake dà anche <b>+1 a una statistica di Ayo</b> scelta a caso (Effetto Wow, Aura, Battuta, Ricezione, Palleggio, Schiacciata), tra quelle non ancora a 100. Il +1 dura finché quel giorno resta tra gli ultimi 10: quando esce, la felicità scende di 1 e la statistica perde il suo punto, e nella Home compare un avviso (es. «Ayo è meno felice: -1 Aura»). Nella sezione Personaggi i punti in più si vedono in viola in fondo alla barra, es. «82 (+2)».</p>
+        <h3>Tipi di handshake</h3>
+        <p>A ogni visita capita a caso uno di questi:</p>
+        <dl>
+          <dt>Il Ciocco</dt>
+          <dd>Una tacca corre avanti e indietro su una barra rossa e gialla con una striscia verde stretta. Tocca lo schermo per fermarla: solo sul <b>verde</b> le mani si incontrano in pieno con il «CIOCC!» e l'handshake vale. Sul giallo le mani si sfiorano («No, non va bene!»), sul rosso si mancano («MANCATO!»): il verde si sposta e si riprova finché non esce. Uscendo prima, l'handshake non conta.</dd>
+          <dt>Barça Sign</dt>
+          <dd>Tocca due volte lo schermo per i due «5» a mano aperta («UNO!», «DUE!»), poi <b>scorri il dito verso l'alto</b>: le braccia salgono facendo le pistole con le dita fino alla posa finale, «BANG!». Qui non si sbaglia.</dd>
+        </dl>
+        <p>Fatto l'handshake compare la statistica che è salita, con la barra che si allunga, e «Felicità +1»; poi si torna alla Home e Ayo salta di gioia.</p>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="minigiochi">
+      <h2>Minigiochi</h2>
+      <div class="body">
+        <p>I minigiochi si scelgono dalle card nella Home. Ognuno a fine partita porta alla schermata dei <a href="#risultati">Risultati</a>.</p>
+
+        <h3 id="super-ayo-world">Super Ayo World</h3>
+        <p>Corsa infinita a scorrimento: Ayo va avanti da solo sulla sua tavola attraverso scenari che cambiano, e bisogna arrivare il più lontano possibile raccogliendo Ayocoins.</p>
+        <h4>Comandi</h4>
+        <ul>
+          <li><b>Tocca</b> lo schermo per saltare; tocca due o tre volte di fila per il salto doppio o triplo.</li>
+          <li>Nei tratti in volo e col jetpack <b>tieni premuto</b> per salire.</li>
+          <li>Nella discesa a corsie <b>scorri il dito</b> a destra e a sinistra.</li>
+          <li>Tocca il <b>riquadro del potere</b> in alto per usare il potere che hai preso.</li>
+        </ul>
+        <h4>Vite e colpi</h4>
+        <p>Si parte con 3 vite (al massimo 5). Con un colpo normale Ayo lampeggia: un secondo colpo mentre lampeggia toglie una vita. Il muro «tocca veloce» non sfondato in tempo e il missile del jetpack tolgono subito una vita intera. Finite le vite, la partita è finita.</p>
+        <h4>Blocchi e poteri</h4>
+        <p>I <b>blocchi gialli</b> danno Ayocoins. I <b>blocchi arcobaleno</b> danno un potere, che finisce nel riquadro in alto dopo una breve «roulette»; i tre poteri escono a turno, ognuno una volta ogni tre blocchi:</p>
+        <div class="table-wrap"><table class="wikitable">
+          <tr><th>Potere</th><th>Effetto</th></tr>
+          <tr><td>Ayo gigante</td><td>Per 8 secondi Ayo diventa enorme: sfonda i blocchi, non si fa male e prende tutti gli Ayocoins. In volo non si può usare.</td></tr>
+          <tr><td>Calamita</td><td>Per 10 secondi gli Ayocoins vicini arrivano da soli.</td></tr>
+          <tr><td>Cuore</td><td>+1 vita (al massimo 5). Con le vite piene vale 800 punti.</td></tr>
+        </table></div>
+        <p>Il pulsante <b>Poteri</b> nella schermata iniziale spiega i poteri senza far partire la partita.</p>
+        <h4>Tratti speciali</h4>
+        <ul>
+          <li><b>Giro della morte</b>.</li>
+          <li><b>Volo</b>: si passa tra le colonne tenendo premuto.</li>
+          <li><b>Jetpack</b>: si vola raccogliendo gli Ayocoins che formano delle scritte (AYO, AURA, ZABBORA, NUCCHIO, BABUSHKA, GANG, I GIVE UP BRO, MY FRIENDJI). Una scritta presa tutta vale 500 punti. Attenzione ai missili, annunciati da un cartello.</li>
+          <li><b>Discesa a corsie</b>: si cambia corsia scorrendo il dito.</li>
+          <li><b>Muro</b>: tocca veloce per sfondarlo prima di sbatterci.</li>
+          <li><b>Sottosopra</b>: il mondo si capovolge per un po'.</li>
+        </ul>
+        <h4>Scenari</h4>
+        <p>Gli scenari arrivano in ordine casuale, tutti una volta per giro; tra scenari di luoghi diversi c'è un portale, tra zone dello stesso luogo un cartello. A ogni giro la corsa si fa più veloce.</p>
+        <div class="table-wrap"><table class="wikitable">
+          <tr><th>Luogo</th><th>Scenari</th></tr>
+          <tr><td>Pescarola</td><td>Via Agucchi, Centro Sportivo</td></tr>
+          <tr><td>Tunisia</td><td>Città, Mare, Deserto</td></tr>
+          <tr><td>Dolomiti</td><td>—</td></tr>
+          <tr><td>Spazio</td><td>—</td></tr>
+        </table></div>
+        <p><b>Ayocoins</b>: quelli raccolti. <b>Punti aura</b>: punteggio (moltiplicato per la felicità) diviso 100. Durante la partita il punteggio mostrato è già moltiplicato per la felicità.</p>
+
+        <h3 id="ayo-volley">Ayo Volley</h3>
+        <p>Pallavolo 3 contro 3 in 3D contro il computer, ispirata ai giochi sportivi in stile cartone animato.</p>
+        <h4>Prima della partita</h4>
+        <p>Si sceglie il campo, <b>Indoor</b> (palazzetto) o <b>Beach</b> (sabbia e mare, divise da spiaggia e piedi scalzi), e si formano le due squadre tra i <a href="#personaggi">personaggi</a> sbloccati, guardando le loro statistiche di pallavolo e la media della squadra. Toccando un posto si sceglie chi ci gioca; se era già in un altro posto, i due si scambiano. <b>Ayo gioca sempre nella tua squadra.</b> Le scelte restano per la partita dopo.</p>
+        <h4>Regole</h4>
+        <p>Si vince a <b>11 punti con 2 di vantaggio</b>, al massimo 15. Come nella pallavolo vera, chi fa punto batte; quando una squadra riconquista la battuta ruota, quindi a turno battono tutti. Quando a una squadra manca un solo punto compare «MATCH POINT».</p>
+        <h4>Gli indicatori</h4>
+        <p>Ogni colpo della tua squadra si fa con un <b>indicatore</b>: una barra accanto al giocatore si riempie e si ferma toccando lo schermo. La striscia verde è stretta e cambia posto ogni volta; verde e giallo sono un po' più larghi per chi ha la statistica alta.</p>
+        <div class="table-wrap"><table class="wikitable">
+          <tr><th>Zona</th><th>Esito</th><th>Cosa succede</th></tr>
+          <tr><td><span class="swatch" style="background:#38b764"></span>Verde</td><td>PERFETTO!</td><td>Il colpo migliore. La schiacciata verde non viene mai murata.</td></tr>
+          <tr><td><span class="swatch" style="background:#ffcd75"></span>Giallo</td><td>BUONO</td><td>Il colpo va sempre a segno (in campo, all'alzatore, al compagno), ma è meno preciso e meno forte.</td></tr>
+          <tr><td><span class="swatch" style="background:#b13e53"></span>Rosso</td><td>TROPPO PRESTO / TROPPO TARDI</td><td>L'unico caso in cui si sbaglia: palla persa, in rete o fuori, oppure murata.</td></tr>
+        </table></div>
+        <h4>I quattro colpi</h4>
+        <dl>
+          <dt>Battuta</dt><dd>Tocca un punto del campo avversario, poi ferma l'indicatore.</dd>
+          <dt>Ricezione</dt><dd>Tocca quando il cerchio a terra si chiude (la barra arriva al verde nello stesso momento). Più il colpo avversario è forte, più le zone si stringono.</dd>
+          <dt>Palleggio</dt><dd>Il gioco si ferma: tocca il compagno a cui alzare la palla e ferma l'indicatore. L'alzata va sempre verso la rete; un compagno che sta dietro corre avanti a schiacciare.</dd>
+          <dt>Schiacciata</dt><dd>Tocca un punto del campo avversario e ferma l'indicatore. Il muro avversario può fermare le schiacciate gialle (1 volta su 5) e quelle rosse, mai le verdi.</dd>
+        </dl>
+        <p>Se ricezione, palleggio e schiacciata sono tutti verdi è una <b>COMBO PERFETTA</b>: il punto è praticamente sicuro.</p>
+        <p>Durante la partita, quando non devi colpire, puoi <b>trascinare col dito</b> un giocatore della tua squadra in un altro punto della tua metà campo: resta lì fino alla battuta successiva.</p>
+        <h4>Punteggio</h4>
+        <p>100 punti per ogni punto fatto, 100 per ogni ace, 20 per ogni schiacciata, qualche bonus e 1000 se vinci. <b>Ayocoins</b>: 500 se vinci, 100 se perdi. <b>Punti aura</b>: punteggio (moltiplicato per la felicità) diviso 10.</p>
+
+        <h3 id="ayo-kart">Ayo Kart</h3>
+        <p>Gara in 3D di 3 giri con 12 piloti: Ayo (tu, vestito come nel guardaroba) e tutti i personaggi del gioco, anche quelli non ancora sbloccati, guidati dal computer.</p>
+        <h4>Circuiti</h4>
+        <div class="table-wrap"><table class="wikitable">
+          <tr><th>Circuito</th><th>Mezzo</th><th>Caratteristiche</th></tr>
+          <tr><td>Circuito di Ayolandia</td><td>Kart</td><td>Spiaggia, paese bianco sulla collina, tornante, due trampolini piccoli e un trampolino col <b>deltaplano</b> sopra il lago: chi non arriva dall'altra parte cade in acqua e viene ripescato.</td></tr>
+          <tr><td>Circuito di Ayolandia Beach</td><td>Moto d'acqua</td><td>Laguna tropicale tutta sull'acqua: un canale segnato da boe rosse e verdi, sotto un arco di roccia e un pontile. L'acqua bassa ai lati rallenta.</td></tr>
+          <tr><td>Circuito di Ayoplanet</td><td>Navicella spaziale</td><td>Pista arcobaleno che galleggia nello spazio, passa sopra se stessa e ha un salto nel vuoto. Dove mancano le barriere si può <b>cadere nel vuoto</b>: si ricompare in pista poco più indietro.</td></tr>
+        </table></div>
+        <h4>Comandi</h4>
+        <ul>
+          <li><b>Sterzo</b>: appoggia il pollice nella fascia in basso e spostalo a destra o a sinistra. Il mezzo accelera da solo.</li>
+          <li><b>Oggetto</b>: il pulsante sopra lo sterzo a destra, oppure un colpetto verso l'alto col pollice.</li>
+          <li><b>Partenza razzo</b>: durante il semaforo tocca lo schermo quando compare il <b>2</b>. Troppo presto il motore si ingolfa.</li>
+          <li><b>Pausa</b>: il pulsante «II» (Riprendi, Ricomincia, Esci). Uscendo dall'app la gara va in pausa da sola.</li>
+        </ul>
+        <h4>In pista</h4>
+        <p>Fuori pista (erba o acqua bassa) si rallenta; i <b>pannelli turbo</b> danno una spinta. Ogni <b>Ayocoin</b> preso in pista (al massimo 10) dà +1% di velocità massima; se vieni colpito ne perdi qualcuno. I <b>cubi arcobaleno</b> danno un oggetto, scelto da una «slot machine»: chi è più indietro trova oggetti più forti. Il pulsante <b>Poteri</b> della schermata iniziale li spiega tutti.</p>
+        <div class="table-wrap"><table class="wikitable">
+          <tr><th>Oggetto</th><th>Effetto</th></tr>
+          <tr><td>Turbo</td><td>Una spinta improvvisa e parti a razzo.</td></tr>
+          <tr><td>Triplo turbo</td><td>Tre turbo, da usare quando vuoi.</td></tr>
+          <tr><td>Pallonata</td><td>Tiro dritto che rimbalza sui muretti: chi lo prende gira.</td></tr>
+          <tr><td>Tartare</td><td>Lasciala dietro di te: chi ci passa sopra scivola e gira.</td></tr>
+          <tr><td>Schiacciata infuocata</td><td>Un pallone infuocato insegue chi ti sta davanti e lo ribalta.</td></tr>
+          <tr><td>Aura suprema</td><td>Per un po' sei invincibile e più veloce: chi tocchi gira.</td></tr>
+          <tr><td>Lacca per mullet in faccia</td><td>Chi è davanti a te non vede più niente per un po'. Se la lanciano a te, lo schermo si copre di chiazze colorate.</td></tr>
+          <tr><td>Ayocoins</td><td>+3 Ayocoins.</td></tr>
+          <tr><td>Bomba</td><td>Esplode intorno a te: chi è vicino resta stordito (tranne chi ha l'Aura suprema).</td></tr>
+        </table></div>
+        <p>Al traguardo compare la <b>CLASSIFICA</b> dei 12 piloti (chi non è ancora arrivato ha il tempo stimato, con «~»).</p>
+        <h4>Punteggio</h4>
+        <div class="table-wrap"><table class="wikitable" id="kart-table"></table></div>
+        <p><b>Punteggio</b>: punti della posizione × 200, più 15 per ogni Ayocoin preso. <b>Ayocoins</b>: secondo la posizione, più 5 per ogni Ayocoin preso. <b>Punti aura</b>: punteggio (moltiplicato per la felicità) diviso 10. Esempio: terzo con 14 Ayocoins presi e felicità 6 → punteggio 10 × 200 + 14 × 15 = 2210, che diventa 3536 con la felicità; 400 Ayocoins; 354 punti aura.</p>
+        <p>Per ogni circuito il gioco ricorda il <b>record di tempo</b> di Ayo, mostrato nei Risultati (in oro se l'hai appena battuto).</p>
+
+        <h3 id="risultati">Risultati</h3>
+        <p>A fine partita la schermata dei Risultati mostra il <b>punteggio</b> (che sale da quello di base a quello moltiplicato per la felicità), il <b>record</b> personale (anche lui moltiplicato), gli <b>Ayocoins</b> guadagnati, i <b>punti aura</b> con la barra del livello che si riempie e, se capita, «NUOVO RECORD» e «LIVELLO N!». Poi <b>Rigioca</b> o <b>Home</b>.</p>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="negozio-e-guardaroba">
+      <h2>Negozio e guardaroba</h2>
+      <div class="body">
+        <p>Nel <b>Negozio</b> si comprano con gli Ayocoins gli oggetti che non hai ancora. Toccando un oggetto lo vedi addosso ad Ayo prima di comprarlo; si compra solo con Ayocoins sufficienti, dopo una conferma. Nel <b>Guardaroba</b> ci sono gli oggetti che hai: toccandone uno Ayo lo indossa subito, e la scelta si salva da sola. In tutti e due gli oggetti sono divisi in schede e ordinati dal meno caro al più caro.</p>
+        <div class="table-wrap"><table class="wikitable">
+          <tr><th>Scheda</th><th>Cosa contiene</th></tr>
+          <tr><td>OGGETTI</td><td>L'oggetto in mano. Può anche restare vuoto.</td></tr>
+          <tr><td>ACCESSORI</td><td>Collane, occhiali, caschi… Se ne possono mettere <b>più di uno insieme</b>; la card «nessuno» li toglie tutti.</td></tr>
+          <tr><td>SOPRA</td><td>Magliette, felpe e giacche.</td></tr>
+          <tr><td>SOTTO</td><td>Pantaloni e gonne.</td></tr>
+          <tr><td>SCARPE</td><td>Le scarpe.</td></tr>
+          <tr><td>OUTFIT</td><td>Completi interi. Può restare vuoto.</td></tr>
+          <tr><td>SFONDO</td><td>Lo sfondo della Home dietro ad Ayo.</td></tr>
+        </table></div>
+        <h3>Regole per vestirsi</h3>
+        <ul>
+          <li>Alcuni accessori non vanno insieme: <b>Balaklava</b> e <b>Casco moto</b> prendono il posto della testa, quindi se ne mette uno alla volta; col Casco moto non si mettono gli Occhiali veloci, con la Giacca North Face non si mette la Collana Trap. Nel guardaroba compare il motivo (es. «Non puoi mettere Occhiali veloci con Casco moto»).</li>
+          <li>Con un <b>outfit</b> non si indossano accessori, maglia, pantaloni né scarpe: resta solo l'oggetto in mano (con Super Ayo nemmeno quello). I vestiti scelti prima non si perdono: scegliendo una maglia o dei pantaloni l'outfit si toglie e tornano quelli di prima.</li>
+          <li>Maglietta bianca, cargo neri, scarpe nere e cielo azzurro sono gratis e li hai fin dall'inizio.</li>
+        </ul>
+        <h3 id="catalogo">Catalogo</h3>
+        <p>Tutti gli oggetti del gioco, indossati da Ayo, con il loro prezzo in Ayocoins.</p>
+        <div id="catalog"><p class="loading">Caricamento del catalogo…</p></div>
+        <h3 id="sfondi">Sfondi</h3>
+        <p>Lo sfondo scelto si vede dietro ad Ayo nella Home e nel guardaroba, e colora le card dei minigiochi. Sul telefono si vede soprattutto la parte centrale intorno ad Ayo.</p>
+        <ul class="gallery" id="backgrounds"></ul>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="personaggi">
+      <h2>Personaggi</h2>
+      <div class="body">
+        <p>La sezione <b>Personaggi</b> è il catalogo degli amici di Ayo: per ognuno ci sono descrizione, statistiche e prezzo. I personaggi sbloccati si possono mettere in squadra in <a href="#ayo-volley">Ayo Volley</a>; in <a href="#ayo-kart">Ayo Kart</a> invece corrono tutti. Un personaggio si sblocca in tre modi: c'è <b>fin dall'inizio</b>, si sblocca da solo <b>raggiungendo un livello</b>, oppure si <b>compra</b> con gli Ayocoins. Le card dei personaggi bloccati hanno un lucchetto (con «LV. N» se si sbloccano col livello).</p>
+        <h3>Statistiche</h3>
+        <dl>
+          <dt>DOTI</dt><dd><b>Effetto Wow</b> e <b>Aura</b>. L'Aura rende più bravi i piloti del computer in Ayo Kart.</dd>
+          <dt>VOLLEY</dt><dd><b>Battuta</b>, <b>Ricezione</b>, <b>Palleggio</b> (qualità dell'alzata) e <b>Schiacciata</b> (forza dell'attacco). Allargano le zone verde e gialla degli indicatori e rendono i colpi più forti.</dd>
+          <dt>KART</dt><dd>Lo <b>stile di guida</b>, una parola che descrive il pilota. Quello di Ayo lo scegli tu con le frecce.</dd>
+        </dl>
+        <p>Le statistiche di Ayo crescono con gli <a href="#felicita-e-handshake">handshake</a> (+1 a una statistica per ogni handshake degli ultimi 10 giorni).</p>
+        <div class="table-wrap"><table class="wikitable" id="characters-table"><tr><td class="loading">Caricamento…</td></tr></table></div>
+        <h3>Descrizioni</h3>
+        <dl id="characters-list"></dl>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="impostazioni">
+      <h2>Impostazioni</h2>
+      <div class="body">
+        <dl>
+          <dt>Account</dt>
+          <dd>Il tuo nome (si può cambiare), <b>Recupera progressi</b> col codice dato dall'admin e lo stato del salvataggio online (es. «Salvato online alle 14:32»).</dd>
+          <dt>Prossimamente</dt>
+          <dd>La pubblicità del prossimo gioco di Ayo, <a href="#grand-theft-ayo"><i>Grand Theft Ayo: la storia</i></a>, con la scritta «Presto disponibile» e il manifesto del gioco.</dd>
+          <dt>Gioco</dt>
+          <dd><b>Guida e info</b> apre questa pagina; <b>Suono</b> accende o spegne effetti e musiche.</dd>
+          <dt>Informazioni sul gioco</dt>
+          <dd>
+            <b>Versione</b>: la versione ufficiale del gioco, cioè l'ultima release pubblicata (es. «v1.0»).<br>
+            <b>Minor</b>: il numero della pubblicazione (es. «v53»), che sale a ogni aggiornamento, anche piccolo.<br>
+            <b>Aggiornamento</b>: data e ora della pubblicazione che stai usando.<br>
+            <b>Commit</b>: il codice dell'aggiornamento, utile all'admin per capire quale versione hai.
+          </dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="grand-theft-ayo">
+      <h2>Grand Theft Ayo</h2>
+      <div class="body">
+        <div class="hatnote">Questa sezione parla di un gioco non ancora uscito: le informazioni potrebbero cambiare.</div>
+        <p><b><i>Grand Theft Ayo: la storia</i></b> è il prossimo gioco con Ayo protagonista, annunciato nelle <a href="#impostazioni">Impostazioni</a> di Ayo Simulator, nella sezione <b>Prossimamente</b>, con la scritta «Presto disponibile». Data di uscita e piattaforme non sono ancora state annunciate.</p>
+        <p>Il manifesto mostra una città sul mare al tramonto, tra palme e grattacieli illuminati, con un elicottero della polizia col faro acceso. In primo piano c'è Ayo in versione «strada», in piedi sul marciapiede del lungomare sotto un lampione altissimo e illuminato dalle luci della città: felpa da maranza, jeans baggy, Jordan 1, collana trap, occhiali veloci e il Bastone Nukk. Accanto al logo, le cinque stelle da ricercato.</p>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="citazioni">
+      <h2>Citazioni</h2>
+      <div class="body">
+        <p>Alcune delle frasi che Ayo dice quando lo tocchi nella Home:</p>
+        <div id="quotes"></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="domande-frequenti">
+      <h2>Domande frequenti</h2>
+      <div class="body">
+        <dl>
+          <dt>Funziona anche su Android?</dt>
+          <dd>Sì: si gioca su iOS e su Android. Vedi <a href="#installazione">Installazione</a> per installarlo su entrambi.</dd>
+          <dt>Su iOS non trovo «Aggiungi alla schermata Home».</dt>
+          <dd>Apri il link in Safari, tocca Condividi e scorri l'elenco fino in fondo: se la voce manca, tocca <i>Modifica azioni</i> e aggiungila.</dd>
+          <dt>Non vedo l'ultimo aggiornamento.</dt>
+          <dd>Chiudi l'app dal multitasking e riaprila con internet. In Impostazioni controlla la Minor e la data di aggiornamento.</dd>
+          <dt>Ho comprato Ayocoins ma non sono arrivati.</dt>
+          <dd>Li carica a mano l'admin dopo aver visto il pagamento, di solito entro 24 ore. Controlla di aver scritto il tuo nome nel gioco nella descrizione del pagamento.</dd>
+          <dt>Ho perso i progressi / ho cambiato telefono.</dt>
+          <dd>Chiedi all'admin il codice di recupero e usa <i>Impostazioni → Recupera progressi</i>.</dd>
+          <dt>Non riesco a comprare un oggetto.</dt>
+          <dd>Servono abbastanza Ayocoins. Gli oggetti con il prezzo «--» non sono ancora in vendita.</dd>
+          <dt>Non posso mettere un accessorio o delle scarpe.</dt>
+          <dd>Probabilmente indossi un outfit, oppure un oggetto che non va con quell'accessorio: il guardaroba ti dice quale. Togli prima l'outfit nella scheda OUTFIT.</dd>
+          <dt>Il gioco funziona senza internet?</dt>
+          <dd>Sì, dopo la prima apertura con internet, in cui il gioco si salva tutto nel telefono (personaggi 3D compresi: meglio farla col Wi-Fi).</dd>
+          <dt>Non sento i suoni.</dt>
+          <dd>Controlla che il suono sia acceso in Impostazioni e che il telefono non sia in silenzioso (su iOS, l'interruttore laterale). L'audio parte dopo il primo tocco sullo schermo.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <section class="collapsible" id="collegamenti-esterni">
+      <h2>Collegamenti esterni</h2>
+      <div class="body">
+        <ul>
+          <li><a href="../">Gioca ad Ayo Simulator</a></li>
+        </ul>
+      </div>
+    </section>
+
+    <div class="catlinks">
+      <b>Categorie</b>: <a href="#minigiochi">Minigiochi</a><a href="#personaggi">Personaggi</a><a href="#negozio-e-guardaroba">Moda di Ayo</a><a href="#ayocoins">Valuta</a><a href="#installazione">Giochi per iOS e Android</a><a href="#felicita-e-handshake">Amicizia</a><a href="#grand-theft-ayo">Prossime uscite</a>
+    </div>
+  </main>
+
+  <footer>
+    <p id="footer-updated">Questa pagina descrive Ayo Simulator.</p>
+    <p>Guida scritta per Ayo Simulator, un regalo per Ayo. <a href="../">Torna al gioco</a> · <a href="#">Torna su</a></p>
+  </footer>
+</body>
+</html>

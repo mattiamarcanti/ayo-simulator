@@ -61,7 +61,7 @@ export const MINIGAMES = [
     scoreToAura: (score) => Math.ceil(score / 10),
     resultRows: (stats) => [
       ['POSIZIONE', `${stats.position ?? '-'}° su ${stats.racers ?? 12}`],
-      ['MONETE PRESE', String(stats.coins ?? 0)],
+      ['AYOCOINS PRESI', String(stats.coins ?? 0)],
       // tempo di questa gara e, sotto, il miglior tempo di Ayo su questo circuito (dorato se battuto ora)
       ['TEMPO', stats.timeMs ? timeText(stats.timeMs / 1000) : '-'],
       ['RECORD TEMPO', stats.bestTimeMs ? timeText(stats.bestTimeMs / 1000) : '-', stats.newBestTime ? COLORS.gold : COLORS.white],

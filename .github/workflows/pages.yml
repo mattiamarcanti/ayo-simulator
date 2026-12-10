@@ -1,5 +1,5 @@
 # Pubblica il gioco su GitHub Pages a ogni push su main.
-# Prima di pubblicare scrive data/version.json con versione, data e commit della pubblicazione, che il
+# Prima di pubblicare scrive data/version.json con versione, minor, data e commit della pubblicazione, che il
 # gioco mostra in Impostazioni → Informazioni sul gioco (src/gameInfo.js).
 # Richiede, una volta sola: Settings → Pages → Build and deployment → Source: "GitHub Actions".
 name: Pubblica su GitHub Pages
@@ -28,15 +28,21 @@ jobs:
         with:
           fetch-depth: 0 # tutta la storia e i tag: servono per la versione
 
-      # versione = l'ultimo tag (es. una release "v1.0"), altrimenti "v" + il numero di commit (es. v39)
+      # versione = l'ultima release pubblicata su GitHub (il suo tag, es. "v1.0"); se non ce n'è nessuna l'ultimo
+      # tag, altrimenti "—". minor = "v" + il numero di commit (es. v53): cambia a ogni pubblicazione.
       - name: Scrive data/version.json
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "v$(git rev-list --count HEAD)")
+          VERSION=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          [ -n "$VERSION" ] || VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "—")
+          MINOR="v$(git rev-list --count HEAD)"
           jq -n \
             --arg version "$VERSION" \
+            --arg minor "$MINOR" \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg sha "$GITHUB_SHA" \
-            '{version: $version, date: $date, sha: $sha}' > data/version.json
+            '{version: $version, minor: $minor, date: $date, sha: $sha}' > data/version.json
           cat data/version.json
 
       - uses: actions/configure-pages@v6
