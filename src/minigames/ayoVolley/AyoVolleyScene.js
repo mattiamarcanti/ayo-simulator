@@ -26,7 +26,7 @@
 // quando il gioco si ferma per una scelta (speed = 0) tutto si ferma, giocatori e pallone compresi.
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
-import { AYO_ID, characterStats, faceTexture, getCharacter, modelPath } from '../../characters.js';
+import { AYO_ID, characterName, characterStats, faceTexture, getCharacter, modelPath } from '../../characters.js';
 import { getEquipped, getRecord, getVolleySetup } from '../../save.js';
 import { enterScene, goTo } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
@@ -314,7 +314,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     const make = (id, teamId, i, clone) => {
       const slot = LINEUP_SLOTS[i];
       const q = this.spot(teamId, slot);
-      const name = id === AYO_ID ? 'AYO' : getCharacter(id)?.name?.toUpperCase() ?? (teamId === 'home' ? `AYO ${clone}` : `RIVALE ${clone}`);
+      const name = id === AYO_ID ? characterName(AYO_ID).toUpperCase() : getCharacter(id)?.name?.toUpperCase() ?? (teamId === 'home' ? `AYO ${clone}` : `RIVALE ${clone}`);
       const p = new Player3D(this, this.view, {
         kit: kitFor(teamId, this.setup.mode),
         face: faceTexture(this, id, id === AYO_ID ? equipped : null),

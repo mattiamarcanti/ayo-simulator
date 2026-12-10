@@ -25,7 +25,7 @@ const SCENES = {
 const HANDSHAKES = { high_five: 'Il Ciocco', five_guns: 'Barça Sign' };
 const SLOTS = [
   ['outfit', 'Outfit'], ['shirt', 'Sopra'], ['pants', 'Sotto'], ['shoes', 'Scarpe'],
-  ['accessory', 'Accessori'], ['held', 'In mano'], ['background', 'Sfondo'],
+  ['accessory', 'Accessori'], ['held', 'In mano'], ['special', 'Speciali'], ['background', 'Sfondo'],
 ];
 const STATS = {
   'traits.wow': 'Effetto Wow', 'traits.aura': 'Aura', 'volley.serve': 'Battuta',
@@ -368,6 +368,16 @@ function outfitCovering(equipped, slot) {
 
 // Ayo vestito su una tela 50×98.
 async function drawAyo(equipped) {
+  // versione speciale di Ayo (Ayo Robot, Baby Ayo: slot "special"): solo la sua immagine, come in AyoSprite
+  const special = itemById.get(equipped?.special);
+  const specialImg = special?.slot === 'special' ? await loadImage(special.image) : null;
+  if (specialImg && !isBlank(specialImg)) {
+    const canvas = h('canvas', { width: AYO_W, height: AYO_H });
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(specialImg, Math.round((AYO_W - specialImg.width) / 2), AYO_H - specialImg.height);
+    return canvas;
+  }
   const shown = new Map(); // livello -> [immagini]
   const show = (name, img) => shown.set(name, [...(shown.get(name) ?? []), img]);
   const hidden = new Set(); // livelli del corpo tolti da un oggetto (`replaces`: casco, balaklava)

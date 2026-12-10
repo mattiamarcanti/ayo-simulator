@@ -1,6 +1,6 @@
 import { BODY_PARTS, LAYER_ORDER, SLOTS, UPPER_BODY_LAYERS, bodyTextureKey } from '../config.js';
 import {
-  copyEquipped, getItem, isMultiSlot, itemTextureKey, outfitCovering, wornIds, wornImage, wornItems,
+  copyEquipped, getItem, isMultiSlot, itemTextureKey, outfitCovering, specialWorn, wornIds, wornImage, wornItems,
 } from '../catalog.js';
 import { hasArt } from '../textures.js';
 
@@ -67,6 +67,10 @@ export class AyoSprite extends Phaser.GameObjects.Container {
       this.addAt([this.legsImage, this.torsoImage], 1);
     }
 
+    // versione speciale di Ayo (Ayo Robot, Baby Ayo): un'immagine sola al posto di tutti i livelli
+    this.specialImage = new Phaser.GameObjects.Image(scene, 0, 0, '__DEFAULT').setOrigin(0.5, 1).setVisible(false);
+    this.add(this.specialImage);
+
     this.setEquipped(equipped);
     this.setScale(scale);
     scene.add.existing(this);
@@ -105,6 +109,24 @@ export class AyoSprite extends Phaser.GameObjects.Container {
 
   // Aggiorna tutti i livelli in base a this.equipped.
   redraw() {
+    // versione speciale (solo per Ayo, non per i personaggi con la loro testa): si vede solo lei
+    const special = this.bodyKeys.head || this.fullBody ? null : specialWorn(this.equipped);
+    const specialArt = special && hasArt(this.scene, special.image);
+    this.specialImage.setVisible(Boolean(specialArt));
+    if (specialArt) {
+      applyTexture(this.specialImage, special.image, special.tint);
+      for (const object of this.layers.values()) {
+        if (object instanceof Phaser.GameObjects.Container) object.removeAll(true);
+        object.setVisible(false);
+      }
+      this.legsImage?.setVisible(false);
+      this.torsoImage?.setVisible(false);
+      return;
+    }
+    this.legsImage?.setVisible(true);
+    this.torsoImage?.setVisible(true);
+    for (const object of this.layers.values()) if (object instanceof Phaser.GameObjects.Container) object.setVisible(true);
+
     const outfit = getItem(this.equipped.outfit);
     const shown = new Map(); // nome del livello -> [{ image, tint }]
     const show = (name, art) => shown.set(name, [...(shown.get(name) ?? []), art]);

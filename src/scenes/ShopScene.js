@@ -13,6 +13,8 @@ import { DETAIL_BUTTON_W, ItemBrowserScene } from './ItemBrowserScene.js';
 // Prezzo come testo: "--" finché nel catalogo non c'è un numero.
 // Nei dettagli di ogni outfit (con un outfit si tiene solo l'oggetto in mano, vedi OUTFIT_COVERS).
 const OUTFIT_NOTE = 'Con gli outfit non è possibile indossare accessori e vestiti';
+// Nei dettagli delle versioni speciali di Ayo (scheda SPECIALI).
+const SPECIAL_NOTE = 'Prende il posto di Ayo ovunque, anche nei minigiochi';
 
 const priceLabel = (item) => (Number.isFinite(item.price) ? String(item.price) : '--');
 
@@ -95,9 +97,10 @@ export class ShopScene extends ItemBrowserScene {
 
     const { item } = entry;
     const price = { icon: 'coin', text: priceLabel(item), color: COLORS.gold };
-    if (item.slot === 'outfit') {
+    if (item.slot === 'outfit' || item.slot === 'special') {
       // al posto della descrizione, cosa comporta un outfit (la descrizione si legge nel guardaroba)
-      this.detailText(item.name, [price, { text: OUTFIT_NOTE, wrap: true }], { reserve: DETAIL_BUTTON_W, compact: true });
+      const note = item.slot === 'outfit' ? OUTFIT_NOTE : SPECIAL_NOTE;
+      this.detailText(item.name, [price, { text: note, wrap: true }], { reserve: DETAIL_BUTTON_W, compact: true });
     } else {
       const description = item.description ?? (itemHasArt(this, item) ? null : 'Disegno in arrivo');
       this.detailText(item.name, [price, description], { reserve: DETAIL_BUTTON_W });

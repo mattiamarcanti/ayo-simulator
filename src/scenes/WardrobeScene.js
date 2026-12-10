@@ -1,5 +1,5 @@
 import { COLORS, SLOTS, SLOT_INFO } from '../config.js';
-import { blockedBy, canBeEmpty, getItems, isMultiSlot, isWorn, outfitCovering, outfitLocking, wornIds } from '../catalog.js';
+import { blockedBy, canBeEmpty, getItems, isMultiSlot, isWorn, outfitCovering, outfitLocking, specialCovering, wornIds } from '../catalog.js';
 import { equip, getEquipped, isOwned, unequip } from '../save.js';
 import { itemHasArt } from '../textures.js';
 import { iconKey } from '../ui/icons.js';
@@ -34,7 +34,7 @@ export class WardrobeScene extends ItemBrowserScene {
   // Si apre sull'oggetto indossato in quello slot; niente se lo slot è coperto dall'outfit.
   initialSelection(slot, entries) {
     const equipped = getEquipped();
-    if (outfitCovering(equipped, slot)) return null;
+    if (outfitCovering(equipped, slot) || specialCovering(equipped, slot)) return null;
     const worn = wornIds(equipped, slot);
     return entries.find((entry) => (entry.item ? worn.includes(entry.item.id) : !worn.length)) ?? null;
   }
@@ -43,7 +43,7 @@ export class WardrobeScene extends ItemBrowserScene {
   isHighlighted(entry) {
     if (!entry) return false;
     const equipped = getEquipped();
-    if (outfitCovering(equipped, entry.slot)) return false;
+    if (outfitCovering(equipped, entry.slot) || specialCovering(equipped, entry.slot)) return false;
     if (!entry.item) return wornIds(equipped, entry.slot).length === 0;
     return isWorn(equipped, entry.slot, entry.item.id);
   }
@@ -75,7 +75,7 @@ export class WardrobeScene extends ItemBrowserScene {
       this.toast(`Non puoi mettere ${item.name} con ${blocker.name}`);
       return;
     }
-    const changed = isMultiSlot(slot) && id !== null && !covered && isWorn(getEquipped(), slot, id)
+    const changed = isMultiSlot(slot) && id !== null && !covered && !specialCovering(getEquipped(), slot) && isWorn(getEquipped(), slot, id)
       ? unequip(slot, id)
       : equip(slot, id);
     if (!changed) return;
@@ -90,6 +90,11 @@ export class WardrobeScene extends ItemBrowserScene {
 
   fillDetail(entry) {
     if (!entry) {
+      const special = specialCovering(getEquipped(), this.tab);
+      if (special) {
+        this.detailText(special.name, ['Con lui non si vedono i vestiti', 'Tocca un capo per tornare Ayo']);
+        return;
+      }
       const outfit = outfitCovering(getEquipped(), this.tab);
       if (outfit && outfitLocking(getEquipped(), this.tab)) {
         this.detailText(`Outfit ${outfit.name}`, ["Prima togli l'outfit", 'nella scheda OUTFIT']);

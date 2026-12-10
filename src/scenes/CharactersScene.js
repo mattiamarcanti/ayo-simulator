@@ -5,11 +5,14 @@
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import {
-  AYO_ID, CHARACTER_OUTFIT, STAT_GROUPS, armsLayerTexture, bodyLayerTexture, characterName, faceTexture,
+  AYO_ID, CHARACTER_OUTFIT, STAT_GROUPS, armsLayerTexture, ayoSpecial, bodyLayerTexture, characterName, faceTexture,
   ayoGroupBonus, characterDriving, getCharacter, getCharacters, headLayerTexture, statValues, unlockLevel,
 } from '../characters.js';
 import { AyoSprite } from '../components/AyoSprite.js';
-import { buyCharacter, canPlayCharacter, cycleDrivingStyle, getDrivingStyle, getEquipped, getPoints } from '../save.js';
+import { getItems } from '../catalog.js';
+import {
+  buyCharacter, canPlayCharacter, cycleDrivingStyle, equip, getDrivingStyle, getEquipped, getPoints, isOwned,
+} from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { openCoinShop } from '../ui/coinShop.js';
 import { PointsPill } from '../ui/PointsPill.js';
@@ -93,10 +96,16 @@ export class CharactersScene extends Phaser.Scene {
     let height = SHOW_H;
     for (const id of this.ids()) {
       const c = getCharacter(id);
-      const desc = pixelText(this, 0, 0, characterDescription(id), { size: TEXT_SIZE.small, wrapWidth: maxW, add: false });
+      // per Ayo la descrizione più lunga tra le sue versioni (Ayo Robot, Baby Ayo hanno la loro)
+      const texts = id === AYO_ID ? [AYO_DESCRIPTION, ...specialItems().map((item) => item.bio ?? '')] : [characterDescription(id)];
+      const descH = Math.max(...texts.map((text) => {
+        const desc = pixelText(this, 0, 0, text, { size: TEXT_SIZE.small, wrapWidth: maxW, add: false });
+        const h = Math.ceil(desc.height);
+        desc.destroy();
+        return h;
+      }));
       // fine della riga KART: scritta alta 8, le frecce di Ayo arrivano 34 sotto l'etichetta
-      const end = 56 + Math.max(14, Math.ceil(desc.height)) + 8 + statsH + 16 + (id === AYO_ID ? 34 : 8);
-      desc.destroy();
+      const end = 56 + Math.max(14, descH) + 8 + statsH + 16 + (id === AYO_ID ? 34 : 8);
       const buyable = !canPlayCharacter(id) && Number.isFinite(c?.price);
       height = Math.max(height, end + (buyable ? 56 : 12));
     }
@@ -212,8 +221,13 @@ export class CharactersScene extends Phaser.Scene {
     // nome, stato, descrizione
     const x = L.left + 124;
     const maxW = L.right - x - 10;
+    // con almeno una versione speciale (Ayo Robot, Baby Ayo) il nome di Ayo sta tra due frecce: si passa
+    // da un Ayo all'altro, ed è quello che si vede ovunque (si indossa come nella scheda SPECIALI)
+    const versions = id === AYO_ID ? ayoVersions() : [];
     const name = pixelText(this, x, top + 12, characterName(id), { size: TEXT_SIZE.normal, add: false });
-    if (name.width > maxW) name.setFontSize(TEXT_SIZE.small);
+    if (versions.length > 1) {
+      this.versionPicker(name, x, top + 16, maxW, versions);
+    } else if (name.width > maxW) name.setFontSize(TEXT_SIZE.small);
     // dalla scritta più lunga alla più corta: la prima che sta nel riquadro (con un prezzo alto,
     // es. 1000000, "Si sblocca con 1000000 Ayocoins" esce dalla card sugli schermi stretti)
     let status = ['Sbloccato'];
@@ -322,6 +336,30 @@ export class CharactersScene extends Phaser.Scene {
     }
   }
 
+  // Il nome di Ayo tra due frecce, centrato sulla riga cy: ogni freccia passa alla versione di Ayo prima
+  // o dopo tra quelle possedute (`versions`: null = Ayo normale, poi gli oggetti della scheda SPECIALI).
+  versionPicker(name, x, cy, maxW, versions) {
+    name.setOrigin(0.5).setPosition(x + maxW / 2, cy + 1);
+    if (name.width > maxW - 44) name.setFontSize(TEXT_SIZE.small);
+    for (const step of [-1, 1]) {
+      const ax = step < 0 ? x + 6 : x + maxW - 6;
+      const arrow = new Phaser.GameObjects.Graphics(this);
+      arrow.fillStyle(hex(COLORS.gold)).fillTriangle(-5 * step, -7, -5 * step, 7, 5 * step, 0);
+      arrow.setPosition(ax, cy);
+      const zone = new Phaser.GameObjects.Zone(this, ax, cy, 44, 36).setInteractive({ useHandCursor: true });
+      zone.on('pointerdown', () => {
+        const current = versions.findIndex((item) => (item?.id ?? null) === (ayoSpecial()?.id ?? null));
+        const next = versions[(Math.max(0, current) + step + versions.length) % versions.length];
+        equip('special', next?.id ?? null);
+        this.equipped = getEquipped();
+        playSfx('tick');
+        this.refresh();
+        this.player?.hop();
+      });
+      this.show.add([arrow, zone]);
+    }
+  }
+
   shortText(text, maxW) {
     const chars = Math.max(3, Math.floor(maxW / TEXT_SIZE.small));
     return text.length > chars ? `${text.slice(0, chars - 1)}.` : text;
@@ -360,7 +398,15 @@ export class CharactersScene extends Phaser.Scene {
   }
 }
 
-// Descrizione nella sezione Personaggi: quella di Ayo è qui, le altre nel catalogo.
+// Descrizione nella sezione Personaggi: quella di Ayo è qui (le sue versioni speciali hanno `bio` in
+// data/items.json), le altre nel catalogo dei personaggi.
 function characterDescription(id) {
-  return id === AYO_ID ? AYO_DESCRIPTION : getCharacter(id)?.description ?? '';
+  if (id === AYO_ID) return ayoSpecial()?.bio ?? AYO_DESCRIPTION;
+  return getCharacter(id)?.description ?? '';
 }
+
+// Tutte le versioni speciali di Ayo del catalogo (scheda SPECIALI).
+const specialItems = () => getItems().filter((item) => item.slot === 'special');
+
+// Le versioni di Ayo tra cui scegliere: Ayo normale (null) e quelle speciali possedute.
+const ayoVersions = () => [null, ...specialItems().filter((item) => isOwned(item.id))];

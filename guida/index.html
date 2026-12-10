@@ -56,7 +56,7 @@
       <tr><th>Oggetti e sfondi</th><td id="info-items">…</td></tr>
       <tr><td colspan="2" class="above">Versione</td></tr>
       <tr><th>Versione</th><td id="info-version">…</td></tr>
-      <tr><th>Minor</th><td id="info-minor">…</td></tr>
+      <tr><th>Commit</th><td id="info-commit">…</td></tr>
       <tr><th>Aggiornamento</th><td id="info-date">…</td></tr>
     </table>
 
@@ -349,12 +349,14 @@
           <tr><td>SOTTO</td><td>Pantaloni e gonne.</td></tr>
           <tr><td>SCARPE</td><td>Le scarpe.</td></tr>
           <tr><td>OUTFIT</td><td>Completi interi. Può restare vuoto.</td></tr>
+          <tr><td>SPECIALI</td><td>Altre versioni di Ayo: <b>Ayo Robot</b> e <b>Baby Ayo</b> (30.000 Ayocoins l'uno). Può restare vuoto (Ayo normale).</td></tr>
           <tr><td>SFONDO</td><td>Lo sfondo della Home dietro ad Ayo.</td></tr>
         </table></div>
         <h3>Regole per vestirsi</h3>
         <ul>
           <li>Alcuni accessori non vanno insieme: <b>Balaklava</b> e <b>Casco moto</b> prendono il posto della testa, quindi se ne mette uno alla volta; col Casco moto non si mettono gli Occhiali veloci, con la Giacca North Face non si mette la Collana Trap. Nel guardaroba compare il motivo (es. «Non puoi mettere Occhiali veloci con Casco moto»).</li>
           <li>Con un <b>outfit</b> non si indossano accessori, maglia, pantaloni né scarpe: resta solo l'oggetto in mano (con Super Ayo nemmeno quello). I vestiti scelti prima non si perdono: scegliendo una maglia o dei pantaloni l'outfit si toglie e tornano quelli di prima.</li>
+          <li>Con una versione <b>speciale</b> (Ayo Robot, Baby Ayo) si vede solo lei, senza vestiti né oggetto in mano, e <b>ovunque</b> al posto di Ayo c'è lei: nella Home, nei minigiochi (anche in 3D), nel nome e nella faccia. I vestiti scelti prima non si perdono: scegliendo qualcosa in un'altra scheda (tranne SFONDO) torna Ayo normale vestito come prima.</li>
           <li>Maglietta bianca, cargo neri, scarpe nere e cielo azzurro sono gratis e li hai fin dall'inizio.</li>
         </ul>
         <h3 id="catalogo">Catalogo</h3>
@@ -378,6 +380,8 @@
           <dt>KART</dt><dd>Lo <b>stile di guida</b>, una parola che descrive il pilota. Quello di Ayo lo scegli tu con le frecce.</dd>
         </dl>
         <p>Le statistiche di Ayo crescono con gli <a href="#felicita-e-handshake">handshake</a> (+1 a una statistica per ogni handshake degli ultimi 10 giorni).</p>
+        <h3>Versioni di Ayo</h3>
+        <p>Se hai comprato <b>Ayo Robot</b> o <b>Baby Ayo</b> (scheda SPECIALI del <a href="#negozio-e-guardaroba">negozio</a>), nella card di Ayo il nome sta tra due frecce: toccandole passi da un Ayo all'altro tra quelli che hai (Ayo, Ayo Robot, Baby Ayo). È come sceglierlo nel guardaroba: da lì in poi c'è lui ovunque. Ognuno ha le sue statistiche: Ayo Robot ha <b>92</b> in tutte, Baby Ayo <b>95</b>. Anche loro prendono il +1 degli handshake.</p>
         <div class="table-wrap"><table class="wikitable" id="characters-table"><tr><td class="loading">Caricamento…</td></tr></table></div>
         <h3>Descrizioni</h3>
         <dl id="characters-list"></dl>
@@ -398,9 +402,8 @@
           <dt>Informazioni sul gioco</dt>
           <dd>
             <b>Versione</b>: la versione ufficiale del gioco, cioè l'ultima release pubblicata (es. «v1.0»).<br>
-            <b>Minor</b>: il numero della pubblicazione (es. «v53»), che sale a ogni aggiornamento, anche piccolo.<br>
-            <b>Aggiornamento</b>: data e ora della pubblicazione che stai usando.<br>
-            <b>Commit</b>: il codice dell'aggiornamento, utile all'admin per capire quale versione hai.
+            <b>Commit</b>: il numero della pubblicazione, che sale a ogni aggiornamento anche piccolo, e dopo il trattino il codice dell'aggiornamento, utile all'admin per capire quale versione hai (es. «v53-a1b2c3d»).<br>
+            <b>Aggiornamento</b>: data e ora della pubblicazione che stai usando.
           </dd>
         </dl>
       </div>
@@ -435,7 +438,7 @@
           <dt>Su iOS non trovo «Aggiungi alla schermata Home».</dt>
           <dd>Apri il link in Safari, tocca Condividi e scorri l'elenco fino in fondo: se la voce manca, tocca <i>Modifica azioni</i> e aggiungila.</dd>
           <dt>Non vedo l'ultimo aggiornamento.</dt>
-          <dd>Chiudi l'app dal multitasking e riaprila con internet. In Impostazioni controlla la Minor e la data di aggiornamento.</dd>
+          <dd>Chiudi l'app dal multitasking e riaprila con internet. In Impostazioni controlla il Commit e la data di aggiornamento.</dd>
           <dt>Ho comprato Ayocoins ma non sono arrivati.</dt>
           <dd>Li carica a mano l'admin dopo aver visto il pagamento, di solito entro 24 ore. Controlla di aver scritto il tuo nome nel gioco nella descrizione del pagamento.</dd>
           <dt>Ho perso i progressi / ho cambiato telefono.</dt>

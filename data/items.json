@@ -226,5 +226,33 @@
     "cardColor": "#5a1e8c",
     "lightText": true,
     "price": 7000
+  },
+  {
+    "id": "special_robot",
+    "name": "Ayo Robot",
+    "slot": "special",
+    "image": "assets/ayo/specials/speciali_ ayo robot_ayo_1.png",
+    "face": "assets/ayo/specials/testa_ ayo robot_ayo_1.png",
+    "model": "assets/ayo/specials/ayo_robot.vrm",
+    "bio": "Ayo in versione robot: metallo, circuiti e la stessa aura di sempre.",
+    "stats": {
+      "traits": { "wow": 92, "aura": 92 },
+      "volley": { "serve": 92, "receive": 92, "set": 92, "attack": 92 }
+    },
+    "price": 30000
+  },
+  {
+    "id": "special_baby",
+    "name": "Baby Ayo",
+    "slot": "special",
+    "image": "assets/ayo/specials/speciali_ baby ayo_ayo_1.png",
+    "face": "assets/ayo/specials/testa_ baby ayo_ayo_1.png",
+    "model": "assets/ayo/specials/baby ayo.vrm",
+    "bio": "Ayo da piccolo: già bellissimo, già pieno di aura.",
+    "stats": {
+      "traits": { "wow": 95, "aura": 95 },
+      "volley": { "serve": 95, "receive": 95, "set": 95, "attack": 95 }
+    },
+    "price": 30000
   }
 ]

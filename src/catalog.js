@@ -1,5 +1,5 @@
 // Catalogo degli oggetti, letto da data/items.json durante il Boot.
-import { MULTI_SLOTS, OUTFIT_COVERS, OUTFIT_LOCKS, SLOTS } from './config.js';
+import { MULTI_SLOTS, OUTFIT_COVERS, OUTFIT_LOCKS, SLOTS, SPECIAL_COVERS } from './config.js';
 
 const items = [];
 const byId = new Map();
@@ -13,6 +13,8 @@ export const itemTextureKey = (imagePath) => `item:${imagePath}`;
 export function imagePathsOf(item) {
   const paths = [];
   if (typeof item?.image === 'string') paths.push(item.image);
+  // le versioni speciali di Ayo hanno anche la faccia (`face`, PNG 50×98 come la testa di Ayo)
+  if (typeof item?.face === 'string') paths.push(item.face);
   for (const field of ['parts', 'variants']) {
     if (!item?.[field] || typeof item[field] !== 'object') continue;
     for (const path of Object.values(item[field])) if (typeof path === 'string') paths.push(path);
@@ -102,6 +104,15 @@ export function outfitCovering(equipped, slot) {
   return covers ? outfit : null;
 }
 
+// La versione speciale di Ayo indossata (Ayo Robot, Baby Ayo: slot `special`), oppure null.
+export const specialWorn = (equipped) => {
+  const item = getItem(equipped?.special);
+  return item?.slot === 'special' ? item : null;
+};
+
+// La versione speciale indossata, se nasconde `slot` (vestiti, oggetto in mano, outfit: SPECIAL_COVERS).
+export const specialCovering = (equipped, slot) => (SPECIAL_COVERS.includes(slot) ? specialWorn(equipped) : null);
+
 // Due oggetti che non si possono indossare insieme: sostituiscono lo stesso livello del corpo
 // (balaklava e casco) oppure uno dei due ha l'altro in `excludes` (col casco niente occhiali).
 function clash(a, b) {
@@ -164,6 +175,8 @@ export function wearItem(equipped, slot, id) {
     if (other !== slot && item) next[other] = wornIds(next, other).filter((worn) => !clash(item, getItem(worn)));
   }
   if (slot !== 'outfit' && id !== null && outfitCovering(equipped, slot)) next.outfit = null;
+  // scegliendo qualcosa che la versione speciale nasconde (vestiti, outfit...) torna Ayo normale
+  if (SPECIAL_COVERS.includes(slot) && next.special) next.special = null;
   return next;
 }
 

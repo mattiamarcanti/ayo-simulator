@@ -191,9 +191,12 @@ export class ItemBrowserScene extends Phaser.Scene {
   createTabs() {
     const { L } = this;
     const n = this.tabs.length;
-    // con tante schede si stringono gli spazi, ma ogni scheda resta toccabile (almeno 44 px)
-    const gap = (L.right - L.left - 44 * n) / (n - 1) >= GAP ? GAP : 4;
-    const tabW = Math.max(44, evenDown(Math.min(88, (L.right - L.left - gap * (n - 1)) / n)));
+    // con tante schede si stringono gli spazi e, se non bastasse, le schede usano anche i margini (fino a
+    // 8 px dal bordo); solo sugli schermi più stretti scendono un poco sotto i 44 px (al minimo 40)
+    const fits = (width) => 44 * n + 4 * (n - 1) <= width;
+    const avail = fits(L.right - L.left) ? L.right - L.left : L.W - L.safe.left - L.safe.right - 16;
+    const gap = (avail - 44 * n) / (n - 1) >= GAP ? GAP : Phaser.Math.Clamp(Math.floor((avail - 44 * n) / (n - 1)), 2, 4);
+    const tabW = Phaser.Math.Clamp(evenDown((avail - gap * (n - 1)) / n), 40, 88);
     const total = n * tabW + gap * (n - 1);
     const x0 = Math.round((L.W - total) / 2);
     const y = L.tabsTop + TAB_H / 2;

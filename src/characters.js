@@ -36,7 +36,7 @@
 // si vedono al posto di braccia e vestiti (bodyLayerTexture).
 // Il corpo e le animazioni sono uguali per tutti (vedi ayoVolley/art.js).
 import { BODY_PARTS, TEST_MODE, bodyTextureKey } from './config.js';
-import { getItem, itemTextureKey, outfitCovering, wornItems } from './catalog.js';
+import { getItem, itemTextureKey, outfitCovering, specialWorn, wornItems } from './catalog.js';
 import { getTextureBounds, hasArt } from './textures.js';
 
 export const AYO_ID = 'ayo';
@@ -65,13 +65,22 @@ const AYO_STATS = {
   volley: { serve: 81, receive: 75, set: 76, attack: 82 },
 };
 
+// Versione speciale di Ayo indossata (Ayo Robot, Baby Ayo: oggetti con slot "special" in data/items.json),
+// o null. La fornisce save.js. Con una versione speciale, ovunque al posto di Ayo c'è lei: nome (`name`),
+// faccia (`face`), statistiche (`stats`, con i +1 degli handshake come Ayo), personaggio 3D (`model`) e
+// descrizione nella sezione Personaggi (`bio`).
+let currentSpecial = () => null;
+export const setAyoSpecial = (fn) => { currentSpecial = fn; };
+export const ayoSpecial = () => currentSpecial() ?? null;
+const ayoStats = () => ayoSpecial()?.stats ?? AYO_STATS;
+
 
 // Statistiche di Ayo come "gruppo.chiave" (es. "volley.attack"): i +1 degli handshake (vedi save.js).
 export const ayoStatIds = () => Object.entries(STAT_GROUPS).flatMap(([group, info]) => info.stats.map(([key]) => `${group}.${key}`));
 export const isAyoStat = (id) => typeof id === 'string' && ayoStatIds().includes(id);
 export function ayoBaseStat(id) {
   const [group, key] = id.split('.');
-  const v = Number(AYO_STATS[group]?.[key]);
+  const v = Number(ayoStats()[group]?.[key]);
   return Number.isFinite(v) ? v : DEFAULT_STAT;
 }
 // Nome mostrato di una statistica "gruppo.chiave" (es. "Schiacciata").
@@ -148,7 +157,13 @@ export const PLAIN_AYO_FACE = 'face:ayo-plain';
 // Texture della faccia di un personaggio, ritagliata e pronta da mettere sul corpo.
 // Per Ayo si usano la testa scelta nel guardaroba e gli accessori che stanno sulla testa.
 export function faceTexture(scene, who, equipped = null) {
-  if (who === AYO_ID && equipped) return ayoFace(scene, equipped);
+  if (who === AYO_ID) {
+    // versione speciale: quella dei vestiti passati, o quella indossata adesso
+    const special = equipped ? specialWorn(equipped) : ayoSpecial();
+    const face = special && specialFace(scene, special);
+    if (face) return face;
+    if (equipped) return ayoFace(scene, equipped);
+  }
   if (who === AYO_ID || who == null) return composeFace(scene, PLAIN_AYO_FACE, [bodyTextureKey('head')]);
   const c = getCharacter(who);
   if (!c) return composeFace(scene, PLAIN_AYO_FACE, [bodyTextureKey('head')]);
@@ -224,6 +239,33 @@ function missingFace(scene) {
   return MISSING_FACE;
 }
 
+// Faccia di una versione speciale di Ayo (`face`, PNG 50×98 come la testa di Ayo). Di solito è il riquadro
+// della testa (HEAD_CROP), allargato quanto serve se la testa è più grande (quella di Baby Ayo), così non
+// si taglia; il collo resta al centro in basso come nelle altre facce.
+function specialFace(scene, special) {
+  const source = special.face && itemTextureKey(special.face);
+  if (!source || !scene.textures.exists(source)) return null;
+  const key = `face:special:${special.id}`;
+  if (scene.textures.exists(key)) return key;
+  const img = scene.textures.get(source).getSourceImage();
+  const b = getTextureBounds(scene, source) ?? { x: HEAD_CROP.x, y: 0, width: HEAD_CROP.w, height: HEAD_CROP.h };
+  // allargato in modo uguale a destra e a sinistra, così il collo resta al centro
+  const grow = Math.max(0, HEAD_CROP.x - b.x, b.x + b.width - (HEAD_CROP.x + HEAD_CROP.w));
+  const x = HEAD_CROP.x - grow;
+  const w = HEAD_CROP.w + grow * 2;
+  // più alta del riquadro: senza le righe vuote sopra i capelli, così nelle card non copre il nome
+  const y = b.y + b.height > HEAD_CROP.h ? b.y : 0;
+  const h = Math.max(HEAD_CROP.h, b.y + b.height) - y;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, x, y, w, h, 0, 0, w, h);
+  scene.textures.addCanvas(key, canvas);
+  return key;
+}
+
 function ayoFace(scene, equipped) {
   const layers = [];
   let head = bodyTextureKey('head');
@@ -271,7 +313,7 @@ function composeFace(scene, key, sources) {
 
 // Statistiche di un personaggio per un minigioco, da 0 a 100.
 export function statValues(id, group = 'volley') {
-  const raw = id === AYO_ID ? AYO_STATS[group] : getCharacter(id)?.stats?.[group];
+  const raw = id === AYO_ID ? ayoStats()[group] : getCharacter(id)?.stats?.[group];
   const bonus = id === AYO_ID ? ayoGroupBonus(group) : {};
   const out = {};
   for (const [key] of STAT_GROUPS[group].stats) {
@@ -289,13 +331,13 @@ export function characterStats(id, group = 'volley') {
 
 // File del personaggio 3D (.vrm) o null.
 export function modelPath(id) {
-  if (id === AYO_ID || id == null) return AYO_MODEL;
+  if (id === AYO_ID || id == null) return ayoSpecial()?.model ?? AYO_MODEL;
   const model = getCharacter(id)?.model;
   return typeof model === 'string' ? model : null;
 }
 
 // Nome mostrato.
 export function characterName(id) {
-  if (id === AYO_ID) return 'Ayo';
+  if (id === AYO_ID) return ayoSpecial()?.name ?? 'Ayo';
   return getCharacter(id)?.name ?? 'Ayo';
 }

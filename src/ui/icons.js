@@ -153,6 +153,22 @@ const ICONS = {
       '222222222222',
     ],
   },
+  // scheda SPECIALI (Ayo Robot, Baby Ayo)
+  star: {
+    palette: { 1: COLORS.ink, 2: COLORS.gold, 3: COLORS.white, 4: COLORS.orange },
+    data: [
+      '.....11.....',
+      '....1321....',
+      '111112211111',
+      '132222222241',
+      '.1222222241.',
+      '..12222241..',
+      '..12241241..',
+      '.1224..1241.',
+      '.141....141.',
+      '.11......11.',
+    ],
+  },
   picture: {
     palette: { 1: COLORS.mist, 2: '#41a6f6', 3: COLORS.white, 4: COLORS.gold, 5: COLORS.grass },
     data: [

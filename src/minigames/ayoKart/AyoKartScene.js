@@ -206,7 +206,7 @@ export class AyoKartScene extends Phaser.Scene {
       const model = new KartModel({ paint, face, vrm: this.models.get(id) ?? null, vehicle: this.def.vehicle });
       this.world.scene.add(model.root, model.blob);
       // bravura del computer: dall'Aura del personaggio (DOTI), un po' a caso
-      const aura = id === AYO_ID ? 80 : statValues(id, 'traits').aura;
+      const aura = statValues(id, 'traits').aura;
       const talent = clamp((aura - 60) / 40, 0, 1);
       const kart = new Kart(this, {
         id, name: characterName(id), index: slot, isPlayer, model, paint, faceKey,

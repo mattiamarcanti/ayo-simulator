@@ -35,7 +35,7 @@ const LAYER_ORDER = [{ body: 'head' }, { slot: 'pants' }, { slot: 'shoes' }, { b
 const OUTFIT_COVERS = ['accessory', 'shirt', 'pants', 'shoes'];
 const SLOTS = [
   ['held', 'Oggetti'], ['accessory', 'Accessori'], ['shirt', 'Sopra'], ['pants', 'Sotto'],
-  ['shoes', 'Scarpe'], ['outfit', 'Outfit'],
+  ['shoes', 'Scarpe'], ['outfit', 'Outfit'], ['special', 'Speciali'],
 ];
 // da src/characters.js e src/scenes/CharactersScene.js
 const HEAD_CROP = { x: 13, y: 0, w: 26, h: 30 };
@@ -89,6 +89,8 @@ async function getJSON(path) {
 
 // worn: { slot: oggetto o lista di oggetti (accessori) }
 function ayoLayers(worn) {
+  // versione speciale di Ayo (Ayo Robot, Baby Ayo): solo la sua immagine
+  if (worn.special?.image) return [worn.special.image];
   const outfit = worn.outfit ?? null;
   const covered = new Set(outfit ? [...OUTFIT_COVERS, ...(outfit.covers ?? [])] : []);
   const inSlot = (slot) => {
@@ -282,6 +284,7 @@ function fillCatalog(items) {
       for (const id of item.excludes ?? []) if (byId.has(id)) notes.push(`Non va con ${byId.get(id).name}`);
       for (const other of items) if (other.excludes?.includes(item.id)) notes.push(`Non va con ${other.name}`);
       if (slot === 'outfit') notes.push(item.covers?.includes('held') ? 'Completo intero: di Ayo resta solo la testa' : 'Completo: resta solo l\'oggetto in mano');
+      if (slot === 'special') notes.push('Prende il posto di Ayo ovunque: nome, faccia, statistiche (tutte a ' + item.stats?.volley?.serve + ') e personaggio 3D nei minigiochi');
       table.append(el('tr', {}, [
         el('td', { class: 'img' }, ayoBox(worn, 1)),
         el('td', { text: item.name }),
@@ -352,7 +355,7 @@ function formatDate(iso) {
 function fillVersion(info) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   $('info-version').textContent = info?.version ?? (local ? 'sviluppo' : '—');
-  $('info-minor').textContent = info?.minor ?? '—';
+  $('info-commit').textContent = [info?.minor, info?.sha?.slice(0, 7)].filter(Boolean).join('-') || '—';
   const date = info ? formatDate(info.date) : null;
   $('info-date').textContent = date ? date.day : '—';
   if (date) $('footer-updated').textContent = `Questa pagina è stata modificata per l'ultima volta il ${date.day} alle ${date.time}.`;

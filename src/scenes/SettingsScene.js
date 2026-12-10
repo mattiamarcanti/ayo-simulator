@@ -44,7 +44,7 @@ export class SettingsScene extends Phaser.Scene {
     g.fillStyle(hex(COLORS.slate)).fillRect(0, headerBottom, W, 2);
     const midY = safe.top + HEADER_H / 2;
     new PixelButton(this, this.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Home') });
-    pixelText(this, Math.round(W / 2), midY, 'IMPOSTAZIONI').setOrigin(0.5);
+    pixelText(this, Math.round(W / 2), midY, 'Impostazioni').setOrigin(0.5);
 
     // Il contenuto scorre sotto l'intestazione (con la pubblicità non sta in uno schermo piccolo).
     // Si disegna in coordinate della scena e poi si sposta nel riquadro che scorre.
@@ -218,14 +218,14 @@ export class SettingsScene extends Phaser.Scene {
     window.open(GUIDE_URL, '_blank', 'noopener');
   }
 
-  // Versione (l'ultima release su GitHub), minor (v + numero di commit), data dell'ultimo aggiornamento e
-  // commit pubblicato: li scrive la GitHub Action che pubblica il gioco (data/version.json, letto da
+  // Versione (l'ultima release su GitHub), commit (la minor, v + numero di commit, col codice del commit:
+  // "v53-abc1234") e data dell'ultimo aggiornamento: li scrive la GitHub Action che pubblica il gioco (data/version.json, letto da
   // gameInfo.js). In locale il file non c'è: "sviluppo".
   drawInfo(y) {
     const values = {};
     const bottom = this.section('INFORMAZIONI SUL GIOCO', y, (top) => {
       let cy = top;
-      for (const [key, label] of [['version', 'VERSIONE'], ['minor', 'MINOR'], ['date', 'AGGIORNAMENTO'], ['sha', 'COMMIT']]) {
+      for (const [key, label] of [['version', 'VERSIONE'], ['commit', 'COMMIT'], ['date', 'AGGIORNAMENTO']]) {
         pixelText(this, this.left + PAD, cy, label, { size: TEXT_SIZE.small, color: COLORS.mist });
         values[key] = pixelText(this, this.right - PAD, cy, '…', { size: TEXT_SIZE.small }).setOrigin(1, 0);
         cy += INFO_ROW_H;
@@ -234,13 +234,18 @@ export class SettingsScene extends Phaser.Scene {
     });
 
     const show = (info) => {
-      if (!this.sys.isActive() || !values.sha.active) return;
+      if (!this.sys.isActive() || !values.date.active) return;
       values.version.setText(info?.version ?? (LOCAL ? 'sviluppo' : '—'));
-      values.minor.setText(info?.minor ?? '—');
+      values.commit.setText(commitLabel(info));
       values.date.setText(info ? formatInfoDate(info.date) : '—');
-      values.sha.setText(info?.sha ? info.sha.slice(0, 7) : '—');
     };
     fetchGameInfo().then(show);
     return bottom;
   }
+}
+
+// Valore della riga COMMIT: la minor e il codice del commit, es. "v53-abc1234"
+function commitLabel(info) {
+  const sha = info?.sha ? info.sha.slice(0, 7) : null;
+  return [info?.minor, sha].filter(Boolean).join('-') || '—';
 }

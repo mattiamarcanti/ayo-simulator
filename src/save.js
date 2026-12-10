@@ -1,11 +1,11 @@
 // Salvataggio in localStorage. Il catalogo deve essere già caricato prima di loadSave().
 import { AURA, HAPPINESS_LEVELS, HAPPINESS_SCORE_STEP, SLOTS, TEST_MODE } from './config.js';
 import {
-  blockedBy, canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, outfitCovering, outfitLocking, takeOffItem,
-  wearItem, wornIds,
+  blockedBy, canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, outfitCovering, outfitLocking, specialWorn,
+  takeOffItem, wearItem, wornIds,
 } from './catalog.js';
 import {
-  AYO_ID, DRIVING_STYLES, ayoBaseStat, ayoStatIds, getCharacter, getCharacters, isAyoStat, isFreeCharacter, setAyoStatBonus,
+  AYO_ID, DRIVING_STYLES, ayoBaseStat, ayoStatIds, getCharacter, getCharacters, isAyoStat, isFreeCharacter, setAyoSpecial, setAyoStatBonus,
   unlockLevel,
 } from './characters.js';
 import { pickRandom } from './utils.js';
@@ -64,6 +64,8 @@ function notify(type, data = {}) {
 
 // le statistiche di Ayo mostrate e usate nei minigiochi comprendono i +1 degli handshake
 setAyoStatBonus(() => (state ? getStatBonus() : {}));
+// la versione speciale di Ayo indossata (Ayo Robot, Baby Ayo): ovunque al posto di Ayo
+setAyoSpecial(() => (state ? specialWorn(state.equipped) : null));
 
 function initialState() {
   const equipped = defaultEquipped();
