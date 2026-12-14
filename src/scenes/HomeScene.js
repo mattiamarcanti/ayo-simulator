@@ -354,37 +354,26 @@ export class HomeScene extends Phaser.Scene {
       { label: 'Impostazioni', icon: 'settings', onClick: () => goTo(this, 'Settings') },
     ];
 
-    // Quattro pulsanti larghi quanto la loro scritta più un margine (MIN_PAD), e lo spazio che avanza diviso
-    // in parti uguali: così "Impostazioni" ci sta anche su un telefono largo 375. Se non basta, i margini
-    // della barra si stringono; oltre, le scritte si rimpiccioliscono.
-    const gap = 6;
+    // Quattro pulsanti tutti larghi uguale. Se la scritta più lunga ("Impostazioni") non ci sta, tutte le
+    // scritte si rimpiccioliscono dello stesso fattore, così restano uguali tra loro.
+    const gap = 4;
     const n = buttons.length;
-    const MIN_PAD = 8;
-    const textW = buttons.map((b) => b.label.length * TEXT_SIZE.small);
-    const need = textW.reduce((a, w) => a + w + MIN_PAD, 0) + gap * (n - 1);
-    const margin = L.W - L.safe.left - L.safe.right - 16 >= need ? 8 : 4;
-    const avail = L.W - L.safe.left - L.safe.right - margin * 2;
-    const extra = Math.max(0, Math.floor((avail - need) / n));
-    const widths = textW.map((w) => evenDown(w + MIN_PAD + extra));
-    const total = widths.reduce((a, w) => a + w, 0) + gap * (n - 1);
-    const fit = Math.min(1, avail / total);
+    const left = L.safe.left + 4;
+    const right = L.W - L.safe.right - 4;
+    const buttonW = evenDown(Math.floor((right - left - gap * (n - 1)) / n));
+    const startX = Math.round((L.W - (buttonW * n + gap * (n - 1))) / 2);
     const y = Math.round(L.barTop + BAR_H / 2);
 
-    let x = Math.round((L.W - total * fit) / 2);
-    buttons.forEach(({ label, icon, onClick }, i) => {
-      const width = Math.floor(widths[i] * fit);
-      const button = new PixelButton(this, x + width / 2, y, {
-        width,
-        height: BUTTON_H,
-        label,
-        icon: iconKey(icon),
-        onClick,
-      });
-      // solo sugli schermi molto stretti: la scritta si rimpicciolisce per restare dentro il pulsante
-      const room = width - 4;
-      if (button.labelText && button.labelText.width > room) button.labelText.setScale(room / button.labelText.width);
-      x += width + gap * fit;
-    });
+    const made = buttons.map(({ label, icon, onClick }, i) => new PixelButton(this, startX + buttonW / 2 + i * (buttonW + gap), y, {
+      width: buttonW,
+      height: BUTTON_H,
+      label,
+      icon: iconKey(icon),
+      onClick,
+    }));
+    const longest = Math.max(...made.map((b) => b.labelText?.width ?? 0));
+    const fit = Math.min(1, (buttonW - 6) / longest);
+    if (fit < 1) made.forEach((b) => b.labelText?.setScale(fit));
   }
 
   comingSoon(message) {
