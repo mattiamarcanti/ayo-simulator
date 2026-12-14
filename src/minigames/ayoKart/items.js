@@ -272,6 +272,14 @@ export class ItemManager {
     }
   }
 
+  // Per il disegno: i palloni tra la posizione di prima dell'ultimo passo della fisica e quella di adesso
+  // (alpha 0-1, vedi interpolate in AyoKartScene), così si muovono fluidi anche a 120 Hz.
+  interpolate(alpha) {
+    for (const b of this.balls) {
+      if (b.prev) b.mesh.position.lerpVectors(b.prev, b.pos, alpha);
+    }
+  }
+
   update(dt) {
     const race = this.race;
     const T = race.track;
@@ -290,6 +298,8 @@ export class ItemManager {
       }
     }
     for (const b of [...this.balls]) {
+      // dove era prima di questo passo: il disegno sta tra le due posizioni (interpolate)
+      (b.prev ??= b.pos.clone()).copy(b.pos);
       b.life -= dt;
       b.age += dt;
       if (b.life <= 0) {

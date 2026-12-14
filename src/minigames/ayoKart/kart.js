@@ -47,6 +47,11 @@ export class Kart {
     this.space = Boolean(race.track.def.space);
     this.pos = new THREE.Vector3();
     this.heading = 0;
+    // per il disegno fluido tra un passo della fisica e l'altro (savePrev, beginRender, endRender)
+    this.prevPos = new THREE.Vector3();
+    this.prevHeading = 0;
+    this.physPos = new THREE.Vector3();
+    this.physHeading = 0;
     this.speed = 0;
     this.vy = 0;
     this.onGround = true;
@@ -92,6 +97,31 @@ export class Kart {
   }
 
   // Mette il kart fermo sulla pista al campione idx, spostato di lato.
+  // Disegno fluido. La fisica fa passi fissi di 1/60 s, ma lo schermo si ridisegna quando vuole lui
+  // (120 volte al secondo sugli iPhone con ProMotion, e anche a 60 Hz i fotogrammi non cadono
+  // esattamente ogni 1/60 s): disegnando il mezzo nella posizione dell'ultimo passo, in certi fotogrammi
+  // resta fermo e in altri fa due passi insieme, cioè va a scatti. Così si ricorda la posizione di prima
+  // dell'ultimo passo (savePrev) e, solo per il disegno, il mezzo si mette tra le due secondo il tempo
+  // passato (beginRender); dopo il disegno torna la posizione vera della fisica (endRender).
+  savePrev() {
+    this.prevPos.copy(this.pos);
+    this.prevHeading = this.heading;
+  }
+
+  beginRender(alpha) {
+    this.physPos.copy(this.pos);
+    this.physHeading = this.heading;
+    // dopo un salto di posizione (ripescato, rimesso in pista) niente interpolazione
+    if (this.prevPos.distanceToSquared(this.pos) > 25) return;
+    this.pos.lerpVectors(this.prevPos, this.physPos, alpha);
+    this.heading = this.prevHeading + angleDiff(this.physHeading, this.prevHeading) * alpha;
+  }
+
+  endRender() {
+    this.pos.copy(this.physPos);
+    this.heading = this.physHeading;
+  }
+
   placeAt(idx, lateral) {
     const T = this.race.track;
     T.pointAt(idx, lateral, 0, this.pos);

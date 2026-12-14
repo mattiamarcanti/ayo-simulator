@@ -616,11 +616,17 @@ export class AyoKartScene extends Phaser.Scene {
     this.acc += real;
     let steps = 0;
     while (this.acc >= STEP && steps < 4) {
+      for (const k of this.karts) k.savePrev();
       this.step(STEP);
       this.acc -= STEP;
       steps += 1;
     }
     if (steps === 4) this.acc = 0;
+    // disegno fluido: mezzi e palloni tra il passo di prima e l'ultimo, secondo il tempo avanzato
+    // (savePrev e beginRender in kart.js); dopo il disegno si torna alle posizioni vere (endRender)
+    const alpha = Math.min(1, this.acc / STEP);
+    for (const k of this.karts) k.beginRender(alpha);
+    this.items.interpolate(alpha);
     this.updateCamera(real);
     // modelli: solo quelli vicini e davanti alla telecamera si animano bene
     const cam = this.world.camera;
@@ -644,6 +650,7 @@ export class AyoKartScene extends Phaser.Scene {
     this.world.update(real, this.player.pos);
     this.world.render();
     this.updateHud(real);
+    for (const k of this.karts) k.endRender();
     const p = this.player;
     this.engine.update(this.state === 'intro' ? 0 : p.speed, {
       boosting: p.boostTime > 0, offroad: p.offroad, running: this.state === 'race' || this.state === 'countdown',

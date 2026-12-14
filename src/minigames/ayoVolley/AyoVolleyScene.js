@@ -43,6 +43,8 @@ export const MINIGAME_ID = 'ayo_volley';
 
 const WIN_POINTS = 11;
 const MAX_POINTS = 15;
+// altezza della riga con faccia e nome di chi ha fatto punto, sotto la scritta del punto (banner)
+const BANNER_ROW = 70;
 // altezze in pixel prima dell'ingrandimento
 const NET_H = 56; // altezza della rete
 const SPIKE_JUMP = 32; // salto della schiacciata (in media: ognuno salta a modo suo, vedi createPlayers)
@@ -315,9 +317,10 @@ export class AyoVolleyScene extends Phaser.Scene {
       const slot = LINEUP_SLOTS[i];
       const q = this.spot(teamId, slot);
       const name = id === AYO_ID ? characterName(AYO_ID).toUpperCase() : getCharacter(id)?.name?.toUpperCase() ?? (teamId === 'home' ? `AYO ${clone}` : `RIVALE ${clone}`);
+      const faceKey = faceTexture(this, id, id === AYO_ID ? equipped : null);
       const p = new Player3D(this, this.view, {
         kit: kitFor(teamId, this.setup.mode),
-        face: faceTexture(this, id, id === AYO_ID ? equipped : null),
+        face: faceKey,
         team: teamId,
         x: q.x,
         y: q.y,
@@ -328,8 +331,12 @@ export class AyoVolleyScene extends Phaser.Scene {
         style: (i + (teamId === 'away' ? 1 : 0)) % 3,
       });
       p.slot = slot;
+      // faccia, nome e colore della squadra, anche per la scritta del punto (pointTo)
+      p.faceKey = faceKey;
+      p.displayName = name;
+      p.ringColor = KITS[kitFor(teamId, this.setup.mode)].ring;
       // il nome del personaggio sotto i piedi, del colore della squadra
-      p.nameTag = pixelText(this, 0, 0, name, { size: TEXT_SIZE.small, color: KITS[kitFor(teamId, this.setup.mode)].ring })
+      p.nameTag = pixelText(this, 0, 0, name, { size: TEXT_SIZE.small, color: p.ringColor })
         .setOrigin(0.5, 0)
         .setDepth(2);
       p.nameTag.setShadow(1, 1, COLORS.ink, 0, false, true);
@@ -552,7 +559,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     for (;;) {
       const result = await this.rally(this.serving);
       if (this.state !== 'play') return;
-      await this.pointTo(result.winner, result.reason);
+      await this.pointTo(result.winner, result.reason, result.scorer);
       if (this.winner()) break;
       // come nella pallavolo vera: chi fa punto batte; se riconquista la battuta, ruota
       const sideOut = result.winner !== this.serving;
@@ -590,7 +597,8 @@ export class AyoVolleyScene extends Phaser.Scene {
     playSfx('crowd');
   }
 
-  // Uno scambio: restituisce { winner, reason }.
+  // Uno scambio: restituisce { winner, reason, scorer }. scorer = chi ha fatto punto (chi ha battuto o
+  // attaccato, o chi ha fatto muro); null se il punto viene da un errore degli avversari.
   // "attack" è la palla mandata dall'altra parte (o un errore: fault, e la palla che cade: landed).
   async rally(server) {
     this.block = null;
@@ -598,14 +606,14 @@ export class AyoVolleyScene extends Phaser.Scene {
     for (;;) {
       if (attack.fault) {
         await attack.landed;
-        return { winner: other(attack.team), reason: attack.fault };
+        return { winner: other(attack.team), reason: attack.fault, scorer: attack.scorer ?? null };
       }
       const defender = other(attack.team);
       const got = defender === 'home' ? await this.homeReceive(attack) : await this.cpuReceive(attack);
-      if (!got) return { winner: attack.team, reason: attack.kind === 'serve' ? 'ACE!' : 'PUNTO!' };
+      if (!got) return { winner: attack.team, reason: attack.kind === 'serve' ? 'ACE!' : 'PUNTO!', scorer: attack.by };
       if (got.fault) {
         await got.landed;
-        return { winner: attack.team, reason: got.fault };
+        return { winner: attack.team, reason: got.fault, scorer: attack.by };
       }
       attack = defender === 'home' ? await this.homeBuild(got) : await this.cpuBuild(got);
     }
@@ -707,6 +715,8 @@ export class AyoVolleyScene extends Phaser.Scene {
     const from = { x: b.x, y: b.y, z: b.z };
     const ground = BALL_R * S;
     const own = -this.side(p.team); // dalla rete verso la propria metà
+    // chi fa il muro (il punto è suo)
+    const blocker = fault === 'block' ? this.block?.p ?? null : null;
     this.block = null;
     const speed = {
       serve: 230 + 260 * power,
@@ -733,7 +743,7 @@ export class AyoVolleyScene extends Phaser.Scene {
         };
         return this.flyBall(back, { T: 0.42, spin: 14 });
       }).then(() => this.bounce());
-      return { team: p.team, kind, fault: 'MURO!', landed };
+      return { team: p.team, kind, fault: 'MURO!', landed, by: p, scorer: blocker };
     }
     if (fault === 'net') {
       // in rete: arriva sul nastro e cade dalla sua parte
@@ -745,7 +755,7 @@ export class AyoVolleyScene extends Phaser.Scene {
         this.popupAt('RETE!', { x, y: L.netY, z: (NET_H + 10) * S }, '#ff8fa3');
         return this.flyBall({ x, y: L.netY + own * 16 * S, z: ground }, { T: 0.45 });
       }).then(() => this.bounce());
-      return { team: p.team, kind, fault: 'RETE!', landed };
+      return { team: p.team, kind, fault: 'RETE!', landed, by: p };
     }
     const otherTeam = other(p.team);
     let land;
@@ -775,9 +785,9 @@ export class AyoVolleyScene extends Phaser.Scene {
         this.popupAt('FUORI!', { x: land.x, y: land.y, z: 30 * S }, '#ff8fa3');
         return this.bounce();
       });
-      return { team: p.team, kind, fault: 'FUORI!', landed };
+      return { team: p.team, kind, fault: 'FUORI!', landed, by: p };
     }
-    return { team: p.team, kind, power, land, landed, perfect };
+    return { team: p.team, kind, power, land, landed, perfect, by: p };
   }
 
   // Il pallone tocca terra e rimbalza davvero: riparte con la velocità con cui è arrivato, ridotta a ogni
@@ -1377,7 +1387,8 @@ export class AyoVolleyScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ punti
 
-  async pointTo(team, reason) {
+  // scorer: chi ha fatto punto (faccia e nome nella scritta), null se è un errore degli avversari.
+  async pointTo(team, reason, scorer = null) {
     this.block = null;
     this.clearPanel();
     this.clearAim();
@@ -1397,7 +1408,9 @@ export class AyoVolleyScene extends Phaser.Scene {
       p.locked = false;
       p.play('sad');
     }
-    this.banner(mine ? reason : 'PUNTO LORO', mine ? 'Punto per te!' : reason === 'ACE!' ? 'Ace!' : reason, mine ? COLORS.gold : '#ff8fa3');
+    // "PUNTO TUO" o "PUNTO LORO" nel colore della squadra (come gli anelli e i nomi sotto i piedi)
+    const ring = KITS[kitFor(team, this.setup.mode)].ring;
+    this.banner(mine ? 'PUNTO TUO!' : 'PUNTO LORO!', null, ring, false, scorer?.team === team ? scorer : null);
     await this.waitTime(2.2);
     for (const p of this.players) {
       p.locked = false;
@@ -1805,17 +1818,46 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.popup(text, at.x, Math.max(this.U.hudBottom + 20, at.y), color);
   }
 
-  banner(title, subtitle, color, stay = false) {
+  // Scritta grande in mezzo al campo, col sottotitolo sotto (null = niente sottotitolo).
+  // who: un giocatore (chi ha fatto punto), con la faccia e il nome in una riga sotto, nel colore della sua squadra.
+  banner(title, subtitle, color, stay = false, who = null) {
     const L = this.U;
+    const row = who ? BANNER_ROW : 0;
+    const text = subtitle ? 48 : 26; // dove finiscono le scritte, sotto la riga del titolo
     const netTop = this.view.toScreen(this.L.cx, this.L.netY, NET_H * this.L.S).y;
-    const y = Math.round(Phaser.Math.Clamp(netTop - 40, L.hudBottom + 40, L.panelTop - 60));
+    const y = Math.round(Phaser.Math.Clamp(netTop - 40 - row / 2, L.hudBottom + 40, L.panelTop - 60 - row));
     const size = title.length * TEXT_SIZE.big <= L.W - 24 ? TEXT_SIZE.big : TEXT_SIZE.normal;
-    const back = this.add.rectangle(0, y - 26, L.W, 74, hex(COLORS.ink), 0.7).setOrigin(0).setDepth(3600);
+    const back = this.add.rectangle(0, y - 26, L.W, 26 + text + row, hex(COLORS.ink), 0.7).setOrigin(0).setDepth(3600);
     const main = pixelText(this, L.cx, y, title, { size, color }).setOrigin(0.5).setDepth(3601);
     main.setShadow(2, 2, COLORS.ink, 0, false, true);
-    const sub = pixelText(this, L.cx, y + 28, subtitle, { size: TEXT_SIZE.small, color: COLORS.white }).setOrigin(0.5).setDepth(3601);
-    const objects = [back, main, sub];
-    this.tweens.add({ targets: [main, sub], scale: { from: 1.6, to: 1 }, duration: 260, ease: 'Back.easeOut' });
+    const objects = [back, main];
+    const pop = [main];
+    if (subtitle) {
+      const sub = pixelText(this, L.cx, y + 28, subtitle, { size: TEXT_SIZE.small, color: COLORS.white }).setOrigin(0.5).setDepth(3601);
+      objects.push(sub);
+      pop.push(sub);
+    }
+    if (who) {
+      // la faccia ingrandita per un fattore intero, il nome accanto: tutti e due centrati
+      const cy = y + text + row / 2;
+      const frame = this.textures.getFrame(who.faceKey);
+      const zoom = Math.max(1, Math.floor((row - 8) / Math.max(frame?.height ?? 1, 1)));
+      const face = this.add.image(0, cy, who.faceKey).setScale(zoom).setOrigin(0, 0.5).setDepth(3601);
+      const gap = 10;
+      // i nomi lunghi (es. ELISA TRUE CRIME) col font piccolo, se non ci stanno
+      const fits = face.displayWidth + gap + who.displayName.length * TEXT_SIZE.normal <= L.W - 24;
+      const name = pixelText(this, 0, cy, who.displayName, { size: fits ? TEXT_SIZE.normal : TEXT_SIZE.small, color: who.ringColor })
+        .setOrigin(0, 0.5)
+        .setDepth(3601);
+      name.setShadow(2, 2, COLORS.ink, 0, false, true);
+      const left = Math.round(L.cx - (face.displayWidth + gap + name.width) / 2);
+      // entrano scivolando da destra
+      face.x = left + 24;
+      name.x = left + face.displayWidth + gap + 24;
+      objects.push(face, name);
+      this.tweens.add({ targets: [face, name], x: '-=24', duration: 260, ease: 'Back.easeOut' });
+    }
+    this.tweens.add({ targets: pop, scale: { from: 1.6, to: 1 }, duration: 260, ease: 'Back.easeOut' });
     this.tweens.add({ targets: objects, alpha: { from: 0, to: 1 }, duration: 200 });
     if (!stay) {
       this.tweens.add({ targets: objects, alpha: 0, delay: 1300, duration: 250, onComplete: () => objects.forEach((o) => o.destroy()) });
