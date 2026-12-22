@@ -521,6 +521,12 @@ const recentHandshakes = () => state.handshakes.filter(isRecent);
 // Felicità di Ayo, da 0 a HAPPINESS_DAYS.
 export const getHappiness = () => recentHandshakes().length;
 
+// Gli ultimi HAPPINESS_DAYS giorni, dal più vecchio a oggi: true se quel giorno si è fatto l'handshake.
+export function getHandshakeDays() {
+  const done = new Set(state.handshakes.map((h) => h.day));
+  return Array.from({ length: HAPPINESS_DAYS }, (_, i) => done.has(todayKey(HAPPINESS_DAYS - 1 - i)));
+}
+
 // Umore e colore della felicità di adesso (o di `happiness`), da HAPPINESS_LEVELS.
 export const getHappinessLevel = (happiness = getHappiness()) =>
   HAPPINESS_LEVELS.find((l) => happiness >= l.min) ?? HAPPINESS_LEVELS.at(-1);

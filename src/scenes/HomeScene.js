@@ -6,7 +6,7 @@ import { statLabel } from '../characters.js';
 import { getPlayer, track } from '../cloud/cloud.js';
 import { MINIGAMES } from '../minigames/registry.js';
 import {
-  HAPPINESS_DAYS, expireHandshakes, getAura, getEquipped, getHappiness, getHappinessLevel, getPoints, getRecord, canHandshake, todayKey,
+  HAPPINESS_DAYS, expireHandshakes, getAura, getEquipped, getHandshakeDays, getHappiness, getHappinessLevel, getPoints, getRecord, canHandshake, todayKey,
 } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { BADGE_W, LevelMeter } from '../ui/LevelMeter.js';
@@ -187,7 +187,7 @@ export class HomeScene extends Phaser.Scene {
       });
   }
 
-  // Indicatore di felicità (barra a 10 tacche) e, di fianco, il pulsante dell'handshake di oggi.
+  // Indicatore di felicità (barra a 10 tacche, una per giorno) e, di fianco, il pulsante dell'handshake di oggi.
   createHappiness(L) {
     const happiness = getHappiness();
     const level = getHappinessLevel(happiness);
@@ -210,7 +210,9 @@ export class HomeScene extends Phaser.Scene {
     pixelText(this, x0 + panelW - pad, textY, level.mood, { size: TEXT_SIZE.small, color: level.color })
       .setOrigin(1, 0.5);
 
-    // tacche: le prime `happiness` colorate col colore del livello, le altre spente
+    // tacche: una per giorno, dal più vecchio (a sinistra) a oggi (a destra). Accesa col colore del livello
+    // se quel giorno si è fatto l'handshake, spenta se è stato saltato
+    const days = getHandshakeDays();
     const barW = panelW - pad * 2;
     const segW = Math.floor((barW - SEGMENT_GAP * (HAPPINESS_DAYS - 1)) / HAPPINESS_DAYS);
     const barX = x0 + pad + Math.floor((barW - (segW * HAPPINESS_DAYS + SEGMENT_GAP * (HAPPINESS_DAYS - 1))) / 2);
@@ -218,13 +220,12 @@ export class HomeScene extends Phaser.Scene {
     const segH = 10;
     this.segments = [];
     for (let i = 0; i < HAPPINESS_DAYS; i++) {
-      const on = i < happiness;
+      const on = days[i];
       const seg = this.add.rectangle(barX + i * (segW + SEGMENT_GAP), barY, segW, segH, hex(on ? level.color : COLORS.slate))
         .setOrigin(0);
       if (on) this.add.rectangle(seg.x, seg.y, segW, 2, 0xffffff, 0.35).setOrigin(0); // riflesso
       this.segments.push(seg);
     }
-    this.happiness = happiness;
 
     // handshake: uno al giorno; già fatto oggi = pulsante spento
     const button = new PixelButton(this, Math.round(L.right - buttonW / 2), Math.round(y0 + HAPPY_H / 2), {
@@ -245,9 +246,9 @@ export class HomeScene extends Phaser.Scene {
     }
   }
 
-  // Appena tornati dall'handshake: la tacca nuova si accende e Ayo fa un saltello.
+  // Appena tornati dall'handshake: la tacca di oggi (l'ultima) si accende e Ayo fa un saltello.
   celebrateHandshake() {
-    const seg = this.segments[this.happiness - 1];
+    const seg = this.segments.at(-1);
     if (seg) {
       seg.setScale(1, 0);
       this.tweens.add({ targets: seg, scaleY: 1, delay: 250, duration: 300, ease: 'Back.easeOut' });
