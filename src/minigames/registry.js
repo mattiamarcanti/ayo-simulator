@@ -13,6 +13,7 @@ import { AURA, COLORS } from '../config.js';
 import { createVolleyTextures } from './ayoVolley/art.js';
 import { AyoVolleyScene, MINIGAME_ID as AYO_VOLLEY } from './ayoVolley/AyoVolleyScene.js';
 import { VolleySetupScene } from './ayoVolley/VolleySetupScene.js';
+import { VolleyLobbyScene } from './ayoVolley/VolleyLobbyScene.js';
 import { createKartTextures } from './ayoKart/art.js';
 import { AyoKartScene, MINIGAME_ID as AYO_KART, POSITION_MONEY, timeText } from './ayoKart/AyoKartScene.js';
 import { KartSetupScene } from './ayoKart/KartSetupScene.js';
@@ -35,8 +36,8 @@ export const MINIGAMES = [
     name: 'Ayo Volley',
     icon: 'volley:icon',
     createIcon: (scene) => createVolleyTextures(scene, []),
-    // prima si scelgono squadre e campo, poi si gioca
-    scenes: [VolleySetupScene, AyoVolleyScene],
+    // prima si scelgono squadre e campo, poi si gioca (online: prima la sala d'attesa)
+    scenes: [VolleySetupScene, VolleyLobbyScene, AyoVolleyScene],
     sceneKey: 'VolleySetup',
     // 500 monete se vinci la partita, 100 se perdi
     scoreToPoints: (score, stats) => (stats?.won ? 500 : 100),

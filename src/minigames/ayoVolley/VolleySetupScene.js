@@ -16,6 +16,7 @@ import { showToast } from '../../ui/toast.js';
 import { evenDown, hex } from '../../utils.js';
 import { MINIGAME_ID, loadVolleyModels } from './AyoVolleyScene.js';
 import { loadThree, preloadModel } from './three.js';
+import { onlineAvailability } from './online.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
@@ -93,6 +94,32 @@ export class VolleySetupScene extends Phaser.Scene {
     const midY = L.safe.top + HEADER_H / 2;
     new PixelButton(this, L.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Home') });
     pixelText(this, L.left + 56, midY, 'Ayo Volley').setOrigin(0, 0.5);
+    // sfide online con chi è nella sala d'attesa in quel momento (serve internet e il nome online)
+    const online = onlineAvailability();
+    // sugli schermi stretti, perché non tocchi il titolo, col font piccolo
+    const roomy = L.right - 112 >= L.left + 56 + 'Ayo Volley'.length * TEXT_SIZE.normal + 8;
+    const w = roomy ? 112 : 72;
+    new PixelButton(this, L.right - w / 2, midY, {
+      width: w,
+      height: 44,
+      label: 'Online',
+      fontSize: roomy ? TEXT_SIZE.normal : TEXT_SIZE.small,
+      face: COLORS.plum,
+      faceLight: COLORS.purple,
+      onClick: () => this.goOnline(),
+      onDisabledClick: () => this.goOnline(), // spiega perché non si può
+    }).setEnabled(online.ok);
+  }
+
+  goOnline() {
+    const online = onlineAvailability();
+    if (!online.ok) {
+      playSfx('bump');
+      showToast(this, online.reason, this.L.W / 2, this.L.headerBottom + 40, { maxWidth: this.L.right - this.L.left });
+      return;
+    }
+    playSfx('tick');
+    goTo(this, 'VolleyLobby', { minigameId: this.minigameId });
   }
 
   // Campo: indoor o beach.

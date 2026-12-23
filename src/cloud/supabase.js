@@ -133,6 +133,17 @@ async function request(path, options = {}) {
 
 export const hasSession = () => Boolean(session);
 
+// Token dell'utente (anonimo) per Realtime, rinnovato se sta per scadere. null senza sessione o senza rete:
+// i canali pubblici di Realtime funzionano anche solo con la chiave pubblica.
+export async function realtimeToken() {
+  if (!session) return null;
+  try {
+    return await accessToken();
+  } catch {
+    return null;
+  }
+}
+
 // Funzione del database (es. create_player).
 export const rpc = (name, args = {}) => request(`/rest/v1/rpc/${name}`, { method: 'POST', body: args });
 

@@ -19,7 +19,7 @@ const MINIGAMES = { super_ayo_world: 'Super Ayo World', ayo_volley: 'Ayo Volley'
 const SCENES = {
   Boot: 'Caricamento', Welcome: 'Benvenuto', Home: 'Home', Shop: 'Negozio', Wardrobe: 'Guardaroba',
   Characters: 'Personaggi', Settings: 'Impostazioni', Handshake: 'Handshake', Results: 'Risultati',
-  SuperAyoWorld: 'Super Ayo World', VolleySetup: 'Ayo Volley (squadre)', AyoVolley: 'Ayo Volley (partita)',
+  SuperAyoWorld: 'Super Ayo World', VolleySetup: 'Ayo Volley (squadre)', VolleyLobby: 'Ayo Volley (sala online)', AyoVolley: 'Ayo Volley (partita)',
   KartSetup: 'Ayo Kart (partenza)', AyoKart: 'Ayo Kart (gara)',
 };
 const HANDSHAKES = { high_five: 'Il Ciocco', five_guns: 'Barça Sign' };
@@ -493,6 +493,7 @@ function describe(row) {
       const extra = [];
       if (d.minigame_id === 'ayo_volley') {
         extra.push(`${s.won ? 'Vinta' : 'Persa'} ${s.pointsWon ?? 0}-${s.pointsLost ?? 0}`);
+        if (s.online) extra.push(`online contro ${s.opponent ?? '?'}${s.forfeit ? ' (a tavolino)' : ''}`);
         if (s.mode) extra.push(s.mode === 'beach' ? 'Beach' : 'Indoor');
         if (Array.isArray(s.home)) extra.push(`squadra: ${s.home.filter(Boolean).map(characterName).join(', ')}`);
         if (Array.isArray(s.away)) extra.push(`contro: ${s.away.filter(Boolean).map(characterName).join(', ')}`);
@@ -531,6 +532,10 @@ function describe(row) {
       };
     case 'coin_shop_open':
       return { ico: '🪙', text: 'Ha aperto Compra Ayocoins' };
+    case 'volley_online_invite':
+      return { ico: '🏐', text: `Ha sfidato ${d.opponent ?? '?'} ad Ayo Volley online` };
+    case 'volley_online_match':
+      return { ico: '🏐', text: `Sfida di Ayo Volley online con ${d.opponent ?? '?'}`, meta: [d.host ? 'ha sfidato lui' : 'ha accettato lui'] };
     case 'level_up':
       return {
         ico: '⭐',

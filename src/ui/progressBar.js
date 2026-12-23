@@ -4,15 +4,15 @@ import { pixelText } from './text.js';
 
 // Barra di caricamento in pixel art centrata in (cx, y), con la scritta e la percentuale sopra.
 // set(valore da 0 a 1) sposta l'obiettivo: la barra ci arriva scorrendo, senza scatti.
-// fail(testo) mostra un errore al posto della scritta. destroy() la toglie.
-export function createProgressBar(scene, cx, y, width, label = 'Caricamento') {
+// fail(testo) mostra un errore al posto della scritta. destroy() la toglie. depth: sopra cosa sta.
+export function createProgressBar(scene, cx, y, width, label = 'Caricamento', depth = 50) {
   const w = Math.round(width);
   const h = 14;
   const x = Math.round(cx - w / 2);
-  const g = scene.add.graphics().setDepth(50);
+  const g = scene.add.graphics().setDepth(depth);
   const text = pixelText(scene, Math.round(cx), y - 8, '', { size: TEXT_SIZE.small, color: COLORS.mist })
     .setOrigin(0.5, 1)
-    .setDepth(50);
+    .setDepth(depth);
   let target = 0;
   let shown = 0;
   let failed = false;

@@ -38,6 +38,8 @@ import { Player3D } from './Player3D.js';
 import { createVRM, isThreeLoaded, loadThree, modelProgress, preloadModel } from './three.js';
 import { createProgressBar } from '../../ui/progressBar.js';
 import { View3D } from './View3D.js';
+import { ayoNameFor, currentMatch } from './onlineMatch.js';
+import { ONLINE_METHODS } from './onlinePlay.js';
 
 export const MINIGAME_ID = 'ayo_volley';
 
@@ -124,13 +126,15 @@ const HAND_TOUCH = { at: 'handF', up: 3 };
 const DIG_MAX = 0.95;
 const RING_LEAD = 0.95;
 // chi riceve si mette con le braccia unite (bagher) solo poco prima che arrivi la palla
-const PREP_LEAD = 0.4;
+export const PREP_LEAD = 0.4;
 // l'alzata va verso la rete, a questa distanza (in mezzi campi): chi è dietro viene avanti a schiacciare
 const ATTACK_D = 0.3;
 // chi aspetta (pronto o in difesa) segue la palla con dei passi laterali, al massimo di tanto
 const FOLLOW = { x: 0.3, maxX: 24, y: 0.08, maxY: 10, speed: 70 };
 // trascinare i propri giocatori col dito: quanto vicino al giocatore (pixel sullo schermo) va il dito
 const DRAG_PICK = 34;
+// online: dopo quanto si parte da soli (ms)
+const ONLINE_START_MS = 2500;
 
 const other = (team) => (team === 'home' ? 'away' : 'home');
 
@@ -139,7 +143,9 @@ const other = (team) => (team === 'home' ? 'away' : 'home');
 // onProgress(da 0 a 1) racconta quanto manca: three.js, poi i file da scaricare (la parte più lunga,
 // misurata in byte) e infine i personaggi da preparare, uno per giocatore.
 export async function loadVolleyModels(setup, onProgress = null) {
-  const paths = [...setup.home, ...setup.away].map((id) => modelPath(id));
+  // setup.paths (partita online): i modelli scelti per ciascun giocatore (l'Ayo dell'avversario è il suo)
+  const pathOf = (team, i, id) => setup.paths?.[team]?.[i] ?? modelPath(id);
+  const paths = [...setup.home.map((id, i) => pathOf('home', i, id)), ...setup.away.map((id, i) => pathOf('away', i, id))];
   const files = [...new Set(paths.filter(Boolean))];
   files.forEach(preloadModel);
   let libs = 0;
@@ -154,14 +160,14 @@ export async function loadVolleyModels(setup, onProgress = null) {
   try {
     await loadThree();
     libs = 1;
-    const create = (id) =>
-      createVRM(modelPath(id)).then((vrm) => {
+    const create = (path) =>
+      createVRM(path).then((vrm) => {
         made += 1;
         report();
         return vrm;
       });
-    const team = (ids) => Promise.all(ids.map(create));
-    const [home, away] = await Promise.all([team(setup.home), team(setup.away)]);
+    const team = (teamId) => Promise.all(setup[teamId].map((id, i) => create(pathOf(teamId, i, id))));
+    const [home, away] = await Promise.all([team('home'), team('away')]);
     return { home, away };
   } finally {
     if (timer) clearInterval(timer);
@@ -189,14 +195,22 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.setup = data?.setup ?? getVolleySetup();
     // personaggi 3D già pronti (da loadVolleyModels); se mancano si preparano in create
     this.models = data?.models ?? null;
+    // partita online: il collegamento con l'altro telefono (onlineMatch.js), altrimenti null
+    this.online = data?.online ? currentMatch() : null;
+    // partita online senza più il collegamento: mai giocarla da soli contro il computer
+    this.lostMatch = Boolean(data?.online) && !this.online;
   }
 
   create() {
+    if (this.lostMatch) {
+      goTo(this, 'VolleyLobby', { minigameId: this.minigameId });
+      return;
+    }
     // three.js si carica nella schermata iniziale; se manca (non dovrebbe), lo si carica e si riparte
     // three.js e i personaggi 3D si preparano nella schermata iniziale; se mancano (es. dopo aver
     // girato il telefono) si preparano qui e si riparte
     if (!isThreeLoaded() || !this.models) {
-      const data = { minigameId: this.minigameId, setup: this.setup, resume: this.resume };
+      const data = { minigameId: this.minigameId, setup: this.setup, resume: this.resume, online: Boolean(this.online) };
       this.cameras.main.setBackgroundColor(COLORS.ink);
       const { width, height } = this.scale;
       const bar = createProgressBar(this, width / 2, Math.round(height / 2), Math.min(240, width - 64));
@@ -215,6 +229,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.calm = true;
     this.paused = false;
     this.finished = false;
+    this.ended = false;
     this.speed = 1;
     this.gameTime = 0;
     this.realTime = 0;
@@ -228,7 +243,9 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.overlay = [];
     const r = this.resume;
     this.score = { home: r?.home ?? 0, away: r?.away ?? 0 };
-    this.serving = r?.serving ?? 'home';
+    // online batte per primo chi ha lanciato la sfida
+    this.serving = r?.serving ?? (this.online && !this.online.host ? 'away' : 'home');
+    this.forfeit = null; // online: chi vince a tavolino (l'altro è uscito)
     this.stats = r?.stats ?? { points: 0, spikes: 0, aces: 0, perfect: 0, bonus: 0 };
 
     const U = this.U;
@@ -250,6 +267,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     }).setDepth(3000);
     this.setupInput();
     this.setupSystemEvents();
+    if (this.online) this.setupOnline();
     this.placeForServe(true);
     this.showStart();
     enterScene(this);
@@ -312,11 +330,17 @@ export class AyoVolleyScene extends Phaser.Scene {
   // ------------------------------------------------------------------ squadre
 
   createPlayers() {
-    const equipped = getEquipped();
+    const myEquipped = getEquipped();
+    // online: gli stili e i salti uguali sui due telefoni (la squadra di chi ha sfidato prima)
+    const hostTeam = this.online && !this.online.host ? 'away' : 'home';
     const make = (id, teamId, i, clone) => {
       const slot = LINEUP_SLOTS[i];
       const q = this.spot(teamId, slot);
-      const name = id === AYO_ID ? characterName(AYO_ID).toUpperCase() : getCharacter(id)?.name?.toUpperCase() ?? (teamId === 'home' ? `AYO ${clone}` : `RIVALE ${clone}`);
+      // setup.looks (online): vestiti e statistiche dei giocatori dell'altro telefono
+      const look = this.setup.looks?.[teamId];
+      const equipped = look?.equipped ?? myEquipped;
+      const ayoName = look ? ayoNameFor(equipped) : characterName(AYO_ID);
+      const name = id === AYO_ID ? ayoName.toUpperCase() : getCharacter(id)?.name?.toUpperCase() ?? (teamId === 'home' ? `AYO ${clone}` : `RIVALE ${clone}`);
       const faceKey = faceTexture(this, id, id === AYO_ID ? equipped : null);
       const p = new Player3D(this, this.view, {
         kit: kitFor(teamId, this.setup.mode),
@@ -328,7 +352,7 @@ export class AyoVolleyScene extends Phaser.Scene {
         number: NUMBERS[teamId][i],
         vrm: this.models[teamId][i],
         // ognuno il suo stile (come sta in attesa, come esulta...), diverso dai compagni
-        style: (i + (teamId === 'away' ? 1 : 0)) % 3,
+        style: (i + (teamId === hostTeam ? 0 : 1)) % 3,
       });
       p.slot = slot;
       // faccia, nome e colore della squadra, anche per la scritta del punto (pointTo)
@@ -340,9 +364,9 @@ export class AyoVolleyScene extends Phaser.Scene {
         .setOrigin(0.5, 0)
         .setDepth(2);
       p.nameTag.setShadow(1, 1, COLORS.ink, 0, false, true);
-      p.stats = characterStats(id, 'volley');
+      p.stats = look?.stats?.[i] ?? characterStats(id, 'volley');
       // ognuno salta a modo suo: chi schiaccia più forte salta più in alto
-      p.jumpH = SPIKE_JUMP * (0.8 + 0.4 * p.stats.attack) * rand(0.95, 1.05);
+      p.jumpH = SPIKE_JUMP * (0.8 + 0.4 * p.stats.attack) * (this.online ? 1 : rand(0.95, 1.05));
       // chi batte in salto e chi dal basso dei piedi (float)
       p.jumpServe = p.style !== 1;
       return p;
@@ -384,7 +408,7 @@ export class AyoVolleyScene extends Phaser.Scene {
   // Dove deve stare p perché la mano della posa `pose` sia sul pallone in `ball` (punto a terra).
   // Chi sta per colpire (locked) guarda la rete e non si gira più verso la palla.
   standFor(p, ball, pose) {
-    p.locked = true;
+    this.lock(p);
     const o = p.point((TOUCH[pose] ?? HAND_TOUCH).at, pose, { x: 0, y: 0, z: 0 });
     return this.clampSide(p.team, { x: ball.x - o.x, y: ball.y - o.y }, -10);
   }
@@ -572,6 +596,7 @@ export class AyoVolleyScene extends Phaser.Scene {
   }
 
   winner() {
+    if (this.forfeit) return this.forfeit;
     const { home, away } = this.score;
     if (home >= MAX_POINTS || (home >= WIN_POINTS && home - away >= 2)) return 'home';
     if (away >= MAX_POINTS || (away >= WIN_POINTS && away - home >= 2)) return 'away';
@@ -602,20 +627,21 @@ export class AyoVolleyScene extends Phaser.Scene {
   // "attack" è la palla mandata dall'altra parte (o un errore: fault, e la palla che cade: landed).
   async rally(server) {
     this.block = null;
-    let attack = server === 'home' ? await this.homeServe() : await this.cpuServe();
+    const remote = Boolean(this.online);
+    let attack = server === 'home' ? await this.homeServe() : remote ? await this.remoteServe() : await this.cpuServe();
     for (;;) {
       if (attack.fault) {
         await attack.landed;
         return { winner: other(attack.team), reason: attack.fault, scorer: attack.scorer ?? null };
       }
       const defender = other(attack.team);
-      const got = defender === 'home' ? await this.homeReceive(attack) : await this.cpuReceive(attack);
+      const got = defender === 'home' ? await this.homeReceive(attack) : remote ? await this.remoteReceive(attack) : await this.cpuReceive(attack);
       if (!got) return { winner: attack.team, reason: attack.kind === 'serve' ? 'ACE!' : 'PUNTO!', scorer: attack.by };
       if (got.fault) {
         await got.landed;
         return { winner: attack.team, reason: got.fault, scorer: attack.by };
       }
-      attack = defender === 'home' ? await this.homeBuild(got) : await this.cpuBuild(got);
+      attack = defender === 'home' ? await this.homeBuild(got) : remote ? await this.remoteBuild(got) : await this.cpuBuild(got);
     }
   }
 
@@ -664,7 +690,9 @@ export class AyoVolleyScene extends Phaser.Scene {
     const target = await this.chooseCourtPoint('away', p);
     this.prompt('Battuta!', 'Tocca quando la barra arriva al verde');
     const res = await this.timingMeter(p, { stat: p.stats.serve });
-    return this.serveSequence(p, target, res);
+    const pre = this.planServe(p, target, res);
+    this.sendMove({ t: 'serve', target, res, pre, score: { ...this.score } });
+    return this.serveSequence(p, target, res, pre);
   }
 
   async cpuServe() {
@@ -675,12 +703,19 @@ export class AyoVolleyScene extends Phaser.Scene {
     return this.serveSequence(p, this.randomPoint('home'), this.cpuResult(p.stats.serve));
   }
 
-  async serveSequence(p, target, res) {
+  // Esito della battuta deciso prima di colpire (forza o errore, e dove cade): online va mandato all'altro telefono.
+  planServe(p, target, res) {
+    const shot = this.resolveShot('serve', res, { stat: p.stats.serve, jump: p.jumpServe, cpu: !this.online && p.team === 'away' });
+    return { shot, plan: this.attackPlan(p, { target, kind: 'serve', ...shot }) };
+  }
+
+  // pre: esito già deciso (planServe), anche dall'altro telefono.
+  async serveSequence(p, target, res, pre = this.planServe(p, target, res)) {
     this.calm = false;
     this.getReady(other(p.team));
-    if (p.jumpServe) return this.jumpServe(p, target, res);
+    if (p.jumpServe) return this.jumpServe(p, target, pre);
     const S = this.L.S;
-    p.locked = true;
+    this.lock(p);
     p.play('serveToss');
     const hit = this.contactAt(p, p, 'SERVE_HIT');
     await this.flyBall({ x: hit.x, y: hit.y, z: hit.z + 34 * S }, { T: 0.4, spin: 4 });
@@ -689,26 +724,49 @@ export class AyoVolleyScene extends Phaser.Scene {
     playSfx('spike');
     this.burstAt(hit, 6);
     this.release(p, 450);
-    const shot = this.resolveShot('serve', res, { stat: p.stats.serve, cpu: p.team === 'away' });
-    return this.launchAttack(p, { target, kind: 'serve', ...shot });
+    return this.launchAttack(p, { target, kind: 'serve', ...pre.shot, plan: pre.plan });
   }
 
   // Battuta in salto: lancio alto, rincorsa da dietro la riga di fondo, salto e schiacciata.
-  async jumpServe(p, target, res) {
+  async jumpServe(p, target, pre) {
     const S = this.L.S;
-    p.locked = true;
+    this.lock(p);
     p.play('jumpServeToss');
     await this.waitTime(0.18);
     const c = await this.jumpAndHit(p, 1.0, { apexZ: 150 * S, approachLen: 22 });
     playSfx('spike');
     this.burstAt(c, 10);
-    const shot = this.resolveShot('serve', res, { stat: p.stats.serve, jump: true, cpu: p.team === 'away' });
-    if (shot.power > 0.6) this.cameras.main.shake(100, 0.004);
-    return this.launchAttack(p, { target, kind: 'serve', ...shot });
+    if (pre.shot.power > 0.6) this.cameras.main.shake(100, 0.004);
+    return this.launchAttack(p, { target, kind: 'serve', ...pre.shot, plan: pre.plan });
+  }
+
+  // La fortuna di un colpo che va di là: dove cade (dentro o fuori) o, se murato, dove torna.
+  // Si decide a parte (non in launchAttack) per mandarla all'altro telefono nella partita online.
+  attackPlan(p, { target, kind, fault = null, power = 0.3, perfect = false }) {
+    const L = this.L;
+    const S = L.S;
+    const otherTeam = other(p.team);
+    if (fault === 'block') return { backDx: rand(-24, 24) * S, backD: rand(16, 60) * S };
+    if (fault === 'net') return {};
+    if (fault === 'out') {
+      // lunga oltre la riga di fondo o larga oltre quella laterale
+      const long = Math.random() < 0.6;
+      const endY = otherTeam === 'away' ? L.courtTop - rand(10, 24) * S : L.courtBottom + rand(10, 24) * S;
+      const sideX = target.x < L.cx ? L.courtLeft - rand(10, 20) * S : L.courtRight + rand(10, 20) * S;
+      const land = long
+        ? { x: Phaser.Math.Clamp(target.x + rand(-10, 10) * S, 8, L.W - 8), y: endY }
+        : { x: Phaser.Math.Clamp(sideX, 6, L.W - 6), y: target.y };
+      return { land };
+    }
+    // più il colpo è debole, meno è preciso
+    const spread = (perfect ? 2 : kind === 'tip' ? 6 : 4 + (1 - power) * 14) * S;
+    return { land: this.clampSide(otherTeam, { x: target.x + rand(-spread, spread), y: target.y + rand(-spread, spread) }, 3) };
   }
 
   // Manda il pallone dall'altra parte: in rete, fuori o dentro con una certa forza.
-  launchAttack(p, { target, kind, fault = null, power = 0.3, perfect = false }) {
+  // plan: dove cade (attackPlan); se manca si decide qui.
+  launchAttack(p, { target, kind, fault = null, power = 0.3, perfect = false, plan = null }) {
+    plan ??= this.attackPlan(p, { target, kind, fault, power, perfect });
     const L = this.L;
     const S = L.S;
     const b = this.ball;
@@ -737,8 +795,8 @@ export class AyoVolleyScene extends Phaser.Scene {
         this.burstAt(hit, 12);
         this.popupAt('MURO!', { ...hit, z: hit.z + 16 * S }, '#ff8fa3');
         const back = {
-          x: Phaser.Math.Clamp(hit.x + rand(-24, 24) * S, L.courtLeft + 6 * S, L.courtRight - 6 * S),
-          y: L.netY + own * rand(16, 60) * S,
+          x: Phaser.Math.Clamp(hit.x + plan.backDx, L.courtLeft + 6 * S, L.courtRight - 6 * S),
+          y: L.netY + own * plan.backD,
           z: ground,
         };
         return this.flyBall(back, { T: 0.42, spin: 14 });
@@ -757,21 +815,7 @@ export class AyoVolleyScene extends Phaser.Scene {
       }).then(() => this.bounce());
       return { team: p.team, kind, fault: 'RETE!', landed, by: p };
     }
-    const otherTeam = other(p.team);
-    let land;
-    if (fault === 'out') {
-      // lunga oltre la riga di fondo o larga oltre quella laterale
-      const long = Math.random() < 0.6;
-      const endY = otherTeam === 'away' ? L.courtTop - rand(10, 24) * S : L.courtBottom + rand(10, 24) * S;
-      const sideX = target.x < L.cx ? L.courtLeft - rand(10, 20) * S : L.courtRight + rand(10, 20) * S;
-      land = long
-        ? { x: Phaser.Math.Clamp(target.x + rand(-10, 10) * S, 8, L.W - 8), y: endY }
-        : { x: Phaser.Math.Clamp(sideX, 6, L.W - 6), y: target.y };
-    } else {
-      // più il colpo è debole, meno è preciso
-      const spread = (perfect ? 2 : kind === 'tip' ? 6 : 4 + (1 - power) * 14) * S;
-      land = this.clampSide(otherTeam, { x: target.x + rand(-spread, spread), y: target.y + rand(-spread, spread) }, 3);
-    }
+    const land = plan.land;
     const to = { x: land.x, y: land.y, z: ground };
     let apexZ = null;
     if (kind === 'serve') apexZ = Math.max(from.z, to.z) + 30 * S;
@@ -851,6 +895,10 @@ export class AyoVolleyScene extends Phaser.Scene {
     });
     this.ring = null;
     this.clearPanel();
+    // sul giallo la ricezione arriva sempre all'alzatore: solo meno precisa (più difficile dopo)
+    const grade = res.grade === 'green' ? 'perfect' : res.q >= 0.5 ? 'good' : 'poor';
+    const pass = res.grade === 'red' ? null : this.passPoint(p, grade);
+    this.sendMove({ t: 'receive', i: this.teams.home.indexOf(p), dig, miss: res.grade === 'red', grade, to: pass });
     if (res.grade === 'red') {
       await this.waitFor(() => this.gameTime >= tContact - 0.1);
       p.play('dive');
@@ -869,9 +917,7 @@ export class AyoVolleyScene extends Phaser.Scene {
       this.stats.bonus += 25;
     }
     this.release(p);
-    // sul giallo la ricezione arriva sempre all'alzatore: solo meno precisa (più difficile dopo)
-    const grade = res.grade === 'green' ? 'perfect' : res.q >= 0.5 ? 'good' : 'poor';
-    return this.passToSetter(p, grade);
+    return this.passToSetter(p, grade, pass);
   }
 
   // Chi riceve: il più vicino al punto in cui la palla scende (non chi è in aria a muro). Se la palla
@@ -963,6 +1009,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.drag.to = q;
     p.manualSpot = q;
     p.runTo(q.x, q.y, { rest });
+    if (this.online) this.sendSpot(p, q);
   }
 
   endDrag() {
@@ -1006,9 +1053,19 @@ export class AyoVolleyScene extends Phaser.Scene {
     return { fault: 'FUORI!', landed };
   }
 
+  // p sta per colpire: guarda la rete e nessuno lo sposta (followBall, regroup...). Ogni blocco ha un
+  // numero, così un release rimasto in sospeso da un tocco di prima non sblocca quello nuovo (altrimenti
+  // l'alzatore, sbloccato a metà del palleggio, seguiva la palla e il pallone arrivava dove era prima).
+  lock(p) {
+    p.locked = true;
+    p.lockSeq = (p.lockSeq ?? 0) + 1;
+  }
+
   // Dopo il tocco il giocatore torna a guardare la palla.
   release(p, delay = 400) {
+    const seq = p.lockSeq;
     this.time.delayedCall(delay, () => {
+      if (p.lockSeq !== seq) return;
       p.locked = false;
       if (!p.moving && !p.airborne) p.play(this.state === 'play' && !this.calm ? 'ready' : 'idle');
     });
@@ -1058,7 +1115,8 @@ export class AyoVolleyScene extends Phaser.Scene {
   }
 
   // Dopo la ricezione la palla va verso la rete, a chi alza (un giocatore di prima linea).
-  passToSetter(p, grade) {
+  // Dove arriva la ricezione (verso chi alza), con l'imprecisione del voto.
+  passPoint(p, grade) {
     const L = this.L;
     const S = L.S;
     const team = p.team;
@@ -1070,7 +1128,14 @@ export class AyoVolleyScene extends Phaser.Scene {
       x: L.cx + (setter.x - L.cx) * 0.3 + rand(-miss, miss),
       y: L.netY - this.side(team) * 0.24 * L.half + rand(-miss, miss) * 0.6,
     });
-    const to = { ...point, z: this.contactZ('SET_HIT') };
+    return { ...point, z: this.contactZ('SET_HIT') };
+  }
+
+  // to: dove arriva (passPoint; online deciso da chi riceve).
+  passToSetter(p, grade, to = null) {
+    const S = this.L.S;
+    const team = p.team;
+    to ??= this.passPoint(p, grade);
     const apexZ = { perfect: 125, good: 110, poor: 85 }[grade] * S;
     const T = 1.05 + dist(to, this.ball) / (300 * S);
     this.flyBall(to, { T, apexZ, spin: 8 });
@@ -1094,7 +1159,12 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.unfreeze();
     // ricezione e palleggio perfetti: l'alzata non sbaglia; se è perfetta anche la schiacciata, è punto
     const chain = got.grade === 'perfect' && setRes.grade === 'green';
-    const set = await this.setTo(setter, mate, setRes, { safe: chain, jump: this.jumpSetChance(got) });
+    const jump = this.jumpSetChance(got);
+    // online l'alzata si decide subito, per mandarla all'altro telefono
+    const plan = this.online ? this.planSet(setter, mate, setRes, chain) : null;
+    const idx = (m) => this.teams.home.indexOf(m);
+    this.sendMove({ t: 'set', s: idx(setter), m: idx(mate), jump, plan });
+    const set = await this.setTo(setter, mate, setRes, { safe: chain, jump, plan });
     if (set.fault) return set.fault;
     this.prepareBlock('away', mate, set.to);
 
@@ -1108,24 +1178,48 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.prompt('Schiacciata!', 'Tocca quando la barra arriva al verde');
     const res = await this.timingMeter(mate, { stat: mate.stats.attack });
     this.unfreeze();
-    return this.attack(mate, target, 'spike', res, set.quality, 0.6, { perfect: chain && res.grade === 'green' });
+    const perfect = chain && res.grade === 'green';
+    const pre = this.planAttack(mate, target, 'spike', res, set.quality, perfect);
+    this.sendMove({ t: 'spike', i: idx(mate), kind: 'spike', target, res, pre, perfect });
+    return this.attack(mate, target, 'spike', res, set.quality, 0.6, { perfect, pre });
   }
 
   // Palleggio verso `mate`. La qualità (0-1) dipende dall'indicatore e dalla statistica di chi alza:
   // un'alzata scarsa è imprecisa e rende meno la schiacciata; solo sul rosso a volte finisce in rete o fuori.
   // jump: palleggio in salto.
-  async setTo(setter, mate, res, { safe = false, jump = false } = {}) {
+  // L'alzata decisa: { quality, fault: null | 'net' | 'out', to } (dove va il pallone).
+  planSet(setter, mate, res, safe = false) {
     const L = this.L;
     const S = L.S;
-    await this.touch(setter, 'set', { jump });
     const base = res.grade === 'green' ? 1 : res.grade === 'yellow' ? 0.45 + 0.4 * res.q : 0.15;
     const quality = Phaser.Math.Clamp(base + (setter.stats.set - 0.7) * 0.3, 0.05, 1);
+    // dove l'alzatore tocca il pallone (dove sta arrivando)
+    const at = this.ball.flight?.to ?? this.ball;
     if (!safe && Math.random() < ERRORS.set[res.grade]) {
       const own = -this.side(setter.team);
       const into = Math.random() < 0.5;
       const to = into
-        ? { x: this.ball.x + rand(-20, 20) * S, y: L.netY + own * 3 * S, z: (NET_H - 16) * S }
-        : { x: Phaser.Math.Clamp(this.ball.x < L.cx ? L.courtLeft - 18 * S : L.courtRight + 18 * S, 6, L.W - 6), y: setter.y, z: BALL_R * S };
+        ? { x: at.x + rand(-20, 20) * S, y: L.netY + own * 3 * S, z: (NET_H - 16) * S }
+        : { x: Phaser.Math.Clamp(at.x < L.cx ? L.courtLeft - 18 * S : L.courtRight + 18 * S, 6, L.W - 6), y: at.y, z: BALL_R * S };
+      return { quality, fault: into ? 'net' : 'out', to };
+    }
+    const miss = (1 - quality) * 26 * S;
+    const spot = this.attackSpot(mate, setter);
+    const q = this.clampSide(mate.team, { x: spot.x + rand(-miss, miss), y: spot.y + rand(-miss, miss) * 0.5 });
+    return { quality, fault: null, to: { ...q, z: this.contactZ('SET_HIT') } };
+  }
+
+  // plan: l'alzata già decisa (planSet), anche dall'altro telefono; se manca si decide dopo il tocco.
+  async setTo(setter, mate, res, { safe = false, jump = false, plan = null } = {}) {
+    const L = this.L;
+    const S = L.S;
+    await this.touch(setter, 'set', { jump });
+    plan ??= this.planSet(setter, mate, res, safe);
+    const { quality } = plan;
+    if (plan.fault) {
+      const own = -this.side(setter.team);
+      const into = plan.fault === 'net';
+      const to = plan.to;
       const landed = this.flyBall(to, { T: 0.8, apexZ: (NET_H + 30) * S, spin: 8 }).then(() => {
         if (!into) return this.bounce();
         playSfx('bump');
@@ -1134,10 +1228,7 @@ export class AyoVolleyScene extends Phaser.Scene {
       this.popupAt('ALZATA SBAGLIATA', { x: setter.x, y: setter.y, z: 80 * S }, '#ff8fa3');
       return { fault: { team: setter.team, kind: 'set', fault: into ? 'RETE!' : 'FUORI!', landed } };
     }
-    const miss = (1 - quality) * 26 * S;
-    const spot = this.attackSpot(mate, setter);
-    const q = this.clampSide(mate.team, { x: spot.x + rand(-miss, miss), y: spot.y + rand(-miss, miss) * 0.5 });
-    const to = { ...q, z: this.contactZ('SET_HIT') };
+    const to = plan.to;
     const apexZ = (90 + 40 * quality) * S;
     const T = 0.95 + dist(to, this.ball) / (300 * S);
     this.clearAim();
@@ -1180,6 +1271,7 @@ export class AyoVolleyScene extends Phaser.Scene {
   async touch(p, kind, { jump = false } = {}) {
     const b = this.ball;
     const S = this.L.S;
+    this.lock(p);
     const at = p.move ? { x: p.move.x, y: p.move.y } : { x: p.x, y: p.y };
     const left = b.flight ? Math.max(0.25, b.flight.T - b.flight.t) : 0.3;
     const up = 0.24; // salita del palleggio in salto
@@ -1216,16 +1308,25 @@ export class AyoVolleyScene extends Phaser.Scene {
   // Terzo tocco: rincorsa, salto e schiacciata o palla corta verso `target`.
   // perfect: ricezione, palleggio e schiacciata tutti perfetti (verde): niente errori, colpo fortissimo
   // e quasi impossibile da prendere (vedi digChance). Il punto è praticamente sicuro.
-  async attack(p, target, kind, res, setQuality, minTotal = 0.6, { perfect = false } = {}) {
+  // Esito dell'attacco deciso prima di colpire: { shot: { fault, power }, plan } (vedi attackPlan).
+  planAttack(p, target, kind, res, setQuality, perfect = false) {
     const L = this.L;
     const far = Math.abs(p.y - L.netY) / L.half;
-    const cpu = p.team === 'away';
+    const cpu = !this.online && p.team === 'away';
     let shot = perfect ? { fault: null, power: 1 } : this.resolveShot(kind, res, { stat: p.stats.attack, setQuality, far, cpu });
-    // il muro del computer può fermare la tua schiacciata gialla o rossa (mai quella sul verde)
+    // il muro avversario può fermare la tua schiacciata gialla o rossa (mai quella sul verde)
     if (!cpu && kind === 'spike' && !shot.fault && res.grade !== 'green' && this.block?.attacker === p
       && Math.random() < BLOCK[res.grade]) {
       shot = { fault: 'block', power: 0 };
     }
+    return { shot, plan: this.attackPlan(p, { target, kind, perfect, ...shot }) };
+  }
+
+  // pre: esito già deciso (planAttack), anche dall'altro telefono.
+  async attack(p, target, kind, res, setQuality, minTotal = 0.6, { perfect = false, pre = null } = {}) {
+    const L = this.L;
+    pre ??= this.planAttack(p, target, kind, res, setQuality, perfect);
+    const { shot } = pre;
     const tip = kind === 'tip';
     const c = await this.jumpAndHit(p, minTotal, {
       pose: tip ? 'TIP_HIT' : 'HIT',
@@ -1243,7 +1344,7 @@ export class AyoVolleyScene extends Phaser.Scene {
       this.stats.bonus += 100;
       this.popupAt('COMBO PERFETTA!', { x: c.x, y: c.y, z: c.z + 20 * L.S }, '#7dff6b');
     }
-    return this.launchAttack(p, { target, kind, perfect, ...shot });
+    return this.launchAttack(p, { target, kind, perfect, ...shot, plan: pre.plan });
   }
 
   // Chi difende contro `attacker`: un giocatore di prima linea va a rete davanti a lui per il muro
@@ -1255,7 +1356,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     if (!front.length) return;
     const p = front.reduce((best, m) => (Math.abs(m.x - at.x) < Math.abs(best.x - at.x) ? m : best), front[0]);
     const spot = this.clampSide(team, { x: at.x, y: this.L.netY - this.side(team) * 14 * this.L.S });
-    p.locked = true;
+    this.lock(p);
     p.runTo(spot.x, spot.y, { rest: 'blockReady' });
     this.block = { p, attacker, team };
     this.defend(team, [p]);
@@ -1270,7 +1371,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     const load = 0.1;
     this.waitTime(Math.max(0, t - BLOCK_UP - load)).then(async () => {
       if (this.state !== 'play' || p.airborne) return;
-      p.locked = true;
+      this.lock(p);
       p.play('blockUp');
       await this.waitTime(load);
       p.jump(BLOCK_JUMP * S, BLOCK_UP * 2, {
@@ -1297,7 +1398,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     const hitAt = { x: (approach.x + air.x) / 2, y: (approach.y + air.y) / 2 };
     const height = p.jumpH ?? SPIKE_JUMP;
     const tUp = T_UP * Math.sqrt(height / SPIKE_JUMP); // salto più alto = più tempo in aria
-    p.locked = true;
+    this.lock(p);
     const runT = p.timeTo(approach.x, approach.y);
     const need = runT + T_LOAD + tUp;
     const c = this.contactAt(p, hitAt, pose, height * S);
@@ -1438,7 +1539,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.placeForServe(false);
     const server = this.server(this.serving);
     // chi batte guarda la rete e resta fermo (non si gira verso il pallone che ha in mano)
-    server.locked = true;
+    this.lock(server);
     await this.waitFor(() => this.players.every((p) => !p.moving));
     const hand = server.point('hands');
     await this.flyBall({ ...hand, z: hand.z + 1 * this.L.S }, { T: 0.55, apexZ: 60 * this.L.S, spin: 6 });
@@ -1465,13 +1566,15 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.updateHud();
     if (instant) {
       const server = this.server(this.serving);
-      server.locked = true;
+      this.lock(server);
       this.holdBall(server);
       server.play('hold');
     }
   }
 
   endMatch() {
+    if (this.ended) return;
+    this.ended = true;
     const U = this.U;
     const won = this.winner() === 'home';
     this.state = 'over';
@@ -1484,7 +1587,8 @@ export class AyoVolleyScene extends Phaser.Scene {
         this.time.delayedCall(i * 160, () => this.burst(rand(20, U.W - 20), rand(U.hudBottom + 40, U.panelTop - 40), 16, Phaser.Math.RND.pick([0xffd23f, 0x4ef0ff, 0xff4fa0, 0x7dff6b])));
       }
     }
-    this.banner(won ? 'HAI VINTO!' : 'HAI PERSO', `${this.score.home} - ${this.score.away}`, won ? COLORS.gold : '#ff8fa3', true);
+    const result = this.forfeit === 'home' ? "L'avversario è uscito" : `${this.score.home} - ${this.score.away}`;
+    this.banner(won ? 'HAI VINTO!' : 'HAI PERSO', result, won ? COLORS.gold : '#ff8fa3', true);
     this.time.delayedCall(2800, () => this.finish());
   }
 
@@ -1497,6 +1601,8 @@ export class AyoVolleyScene extends Phaser.Scene {
     if (this.finished) return;
     this.finished = true;
     this.state = 'over';
+    const online = this.online ? { online: true, opponent: this.online.opponentName, forfeit: this.forfeit } : {};
+    if (this.online) this.closeOnline();
     goTo(this, 'Results', {
       minigameId: this.minigameId,
       score: this.finalScore(),
@@ -1510,6 +1616,7 @@ export class AyoVolleyScene extends Phaser.Scene {
         mode: this.setup.mode,
         home: this.setup.home,
         away: this.setup.away,
+        ...online,
       },
     });
   }
@@ -1774,6 +1881,8 @@ export class AyoVolleyScene extends Phaser.Scene {
   }
 
   prompt(title, text = '') {
+    // uno scambio rimasto a metà dopo la fine della partita (es. avversario uscito) non scrive più niente
+    if (!this.promptTitle?.active) return;
     this.promptTitle.setText(title);
     this.promptText.setText(text);
   }
@@ -1887,7 +1996,12 @@ export class AyoVolleyScene extends Phaser.Scene {
     let y = L.hudBottom + 40;
     add(pixelText(this, L.cx, y, 'AYO VOLLEY', { size: TEXT_SIZE.big, color: COLORS.gold }).setOrigin(0.5));
     y += 44;
-    const tap = add(pixelText(this, L.cx, y, this.resume ? 'Tocca per continuare' : 'Tocca per iniziare').setOrigin(0.5));
+    // online si parte da soli (l'altro telefono aspetta)
+    if (this.online) {
+      add(pixelText(this, L.cx, y - 14, `Online contro ${this.online.opponentName}`, { size: TEXT_SIZE.small, color: COLORS.purple }).setOrigin(0.5));
+      this.time.delayedCall(ONLINE_START_MS, () => this.state === 'ready' && this.startPlay());
+    }
+    const tap = add(pixelText(this, L.cx, y + (this.online ? 6 : 0), this.online ? 'Si parte!' : this.resume ? 'Tocca per continuare' : 'Tocca per iniziare').setOrigin(0.5));
     this.tweens.add({ targets: tap, alpha: 0.25, duration: 520, yoyo: true, repeat: -1 });
     y += 36;
     // spiegazione scritta dall'autore
@@ -1905,7 +2019,7 @@ export class AyoVolleyScene extends Phaser.Scene {
       y += Math.ceil(t.height) + 10;
     }
     const record = getRecord(this.minigameId);
-    if (record > 0) add(pixelText(this, L.cx, y + 4, `Record: ${record}`, { size: TEXT_SIZE.small, color: COLORS.gold }).setOrigin(0.5, 0));
+    if (record > 0 && !this.online) add(pixelText(this, L.cx, y + 4, `Record: ${record}`, { size: TEXT_SIZE.small, color: COLORS.gold }).setOrigin(0.5, 0));
   }
 
   clearOverlay() {
@@ -1920,9 +2034,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.input.on('pointerdown', (pointer, over) => {
       if (this.paused) return;
       if (this.state === 'ready') {
-        this.clearOverlay();
-        this.pauseButton.setVisible(true);
-        this.playMatch();
+        this.startPlay();
         return;
       }
       if (over.length) return;
@@ -1954,6 +2066,12 @@ export class AyoVolleyScene extends Phaser.Scene {
     for (const key of ['P', 'ESC']) keyboard?.on(`keydown-${key}`, () => (this.paused ? this.resumeGame() : this.pauseGame()));
   }
 
+  startPlay() {
+    this.clearOverlay();
+    this.pauseButton.setVisible(true);
+    this.playMatch();
+  }
+
   pauseGame() {
     if (this.paused || this.state !== 'play') return;
     this.paused = true;
@@ -1976,11 +2094,13 @@ export class AyoVolleyScene extends Phaser.Scene {
     }));
     y += 72;
     add(new PixelButton(this, L.cx, y, {
-      width: w, height: 56, label: 'Termina partita', face: COLORS.red, faceLight: COLORS.orange,
+      width: w, height: 56, label: this.online ? 'Abbandona' : 'Termina partita', face: COLORS.red, faceLight: COLORS.orange,
       onClick: () => this.quitMatch(),
     }));
     y += 56;
-    add(pixelText(this, L.cx, y, 'I punti fatti finora\nvengono salvati.', { size: TEXT_SIZE.small, color: COLORS.mist, align: 'center' }).setOrigin(0.5, 0));
+    // online la pausa ferma solo il tuo telefono: l'avversario aspetta
+    const note = this.online ? "L'avversario ti aspetta.\nSe abbandoni perdi la partita." : 'I punti fatti finora\nvengono salvati.';
+    add(pixelText(this, L.cx, y, note, { size: TEXT_SIZE.small, color: COLORS.mist, align: 'center' }).setOrigin(0.5, 0));
   }
 
   resumeGame() {
@@ -1996,21 +2116,31 @@ export class AyoVolleyScene extends Phaser.Scene {
     this.tweens.resumeAll();
     this.time.paused = false;
     this.state = 'over';
+    // online: chi abbandona perde, l'altro vince a tavolino
+    if (this.online) {
+      this.forfeit = 'away';
+      this.closeOnline('quit');
+    }
     this.finish();
   }
 
   setupSystemEvents() {
     const onHidden = () => this.pauseGame();
+    // online la finestra che perde il fuoco (es. due finestre affiancate sul computer) non va in pausa:
+    // si ferma solo quando si esce davvero dall'app o dalla scheda
+    const onBlur = () => {
+      if (!this.online) this.pauseGame();
+    };
     const onResize = () => {
       clearTimeout(this.resizeTimer);
       this.resizeTimer = setTimeout(() => this.handleResize(), 150);
     };
     this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden);
-    this.game.events.on(Phaser.Core.Events.BLUR, onHidden);
+    this.game.events.on(Phaser.Core.Events.BLUR, onBlur);
     this.scale.on('resize', onResize);
     this.events.once('shutdown', () => {
       this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
-      this.game.events.off(Phaser.Core.Events.BLUR, onHidden);
+      this.game.events.off(Phaser.Core.Events.BLUR, onBlur);
       this.scale.off('resize', onResize);
       clearTimeout(this.resizeTimer);
       this.state = 'over';
@@ -2019,7 +2149,8 @@ export class AyoVolleyScene extends Phaser.Scene {
 
   // Cambiando dimensioni si ricomincia lo scambio, tenendo il punteggio.
   handleResize() {
-    if (!this.sys.isActive() || this.finished) return;
+    // online non si può ricominciare lo scambio (l'altro telefono è a metà): si resta così
+    if (!this.sys.isActive() || this.finished || this.online) return;
     this.scene.restart({
       minigameId: this.minigameId,
       setup: this.setup,
@@ -2104,3 +2235,6 @@ export class AyoVolleyScene extends Phaser.Scene {
   }
 
 }
+
+// la partita online (le mosse dell'avversario al posto di quelle del computer): onlinePlay.js
+Object.assign(AyoVolleyScene.prototype, ONLINE_METHODS);
