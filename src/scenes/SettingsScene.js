@@ -1,7 +1,7 @@
 // Impostazioni: account online (nome, recupero dei progressi con il codice chiesto all'admin, stato del
-// salvataggio online), guida (sito esterno, GUIDE_URL) e suono. Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
+// salvataggio online), guida (sito esterno, GUIDE_URL), suono e area riservata (pannello dell'admin, ADMIN_URL). Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
 // cambia qualcosa la scena si ricostruisce.
-import { COLORS, GUIDE_URL, TEXT_SIZE } from '../config.js';
+import { ADMIN_URL, COLORS, GUIDE_URL, TEXT_SIZE } from '../config.js';
 import { flush, getPlayer, isCloudEnabled, syncStatus } from '../cloud/cloud.js';
 import { fetchGameInfo, formatInfoDate } from '../gameInfo.js';
 import { isSoundOn, setSound } from '../save.js';
@@ -201,10 +201,11 @@ export class SettingsScene extends Phaser.Scene {
       const guideBottom = this.row(top, null, 'Guida e info', 'Vai al sito', () => this.openGuide());
       this.guideBottom = guideBottom;
       const on = isSoundOn();
-      return this.row(guideBottom + 14, 'SUONO', on ? 'Acceso' : 'Spento', on ? 'Spegni' : 'Accendi', () => {
+      const soundBottom = this.row(guideBottom + 14, 'SUONO', on ? 'Acceso' : 'Spento', on ? 'Spegni' : 'Accendi', () => {
         setSound(!isSoundOn());
         this.scene.restart({ scroll: this.scroll.scrollY });
       }, { valueColor: on ? COLORS.grassLight : COLORS.mist });
+      return this.row(soundBottom + 14, "PER L'ADMIN", 'Area riservata', 'Entra', () => window.open(ADMIN_URL, '_blank', 'noopener'));
     });
   }
 
