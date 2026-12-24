@@ -25,6 +25,10 @@ const SCENES = {
   RoyaleSetup: 'Ayo Battle (partenza)', AyoRoyale: 'Ayo Battle (partita)',
   Ayodoku: 'Ayodoku',
 };
+// aumento vero di ogni handshake in Ayo Battle (battleGain in kits.js); le altre statistiche salgono di 1
+const GAINS = { 'battle.hp': '69', 'battle.damage': '31', 'battle.range': '0,16', 'battle.speed': '0,01' };
+// "volley.attack+battle.hp" -> "+1 Schiacciata, +69 Vita (Battle)" (null se non c'è niente)
+const statNames = (ids) => (ids ? ids.split('+').map((id) => `+${GAINS[id] ?? 1} ${STATS[id] ?? id}`).join(', ') : null);
 const HANDSHAKES = { high_five: 'Il Ciocco', five_guns: 'Barça Sign' };
 const SLOTS = [
   ['outfit', 'Outfit'], ['shirt', 'Sopra'], ['pants', 'Sotto'], ['shoes', 'Scarpe'],
@@ -33,6 +37,7 @@ const SLOTS = [
 const STATS = {
   'traits.wow': 'Effetto Wow', 'traits.aura': 'Aura', 'volley.serve': 'Battuta',
   'volley.receive': 'Ricezione', 'volley.set': 'Palleggio', 'volley.attack': 'Schiacciata',
+  'battle.hp': 'Vita (Battle)', 'battle.damage': 'Danni (Battle)', 'battle.range': 'Distanza (Battle)', 'battle.speed': 'Velocità (Battle)',
 };
 const MOODS = [
   [10, 'Felicissimo'], [9, 'Molto felice'], [7, 'Felice'], [6, 'Sereno'], [5, 'Tranquillo'], [3, 'Nervoso'], [0, 'Arrabbiato'],
@@ -559,7 +564,7 @@ function describe(row) {
       return {
         ico: '🤝',
         text: `Handshake ${HANDSHAKES[d.type] ?? d.type ?? ''}`.trim(),
-        meta: [d.stat ? `+1 ${STATS[d.stat] ?? d.stat}` : null, d.attempts > 1 ? `${d.attempts} tentativi` : null, d.happiness_after !== null && d.happiness_after !== undefined ? `felicità ${d.happiness_after}/10` : null],
+        meta: [statNames(d.stat), d.attempts > 1 ? `${d.attempts} tentativi` : null, d.happiness_after !== null && d.happiness_after !== undefined ? `felicità ${d.happiness_after}/10` : null],
       };
     case 'equip':
       return { ico: '👕', text: `Ha messo ${itemName(d.id)}`, meta: [SLOTS.find(([s]) => s === d.slot)?.[1]] };
@@ -880,7 +885,7 @@ async function viewPlayer(id) {
 
     h('div', { class: 'card' }, h('h2', {}, 'Handshake degli ultimi 10 giorni'),
       handshakes.length
-        ? h('div', { class: 'tags' }, handshakes.map((x) => h('span', { class: 'tag' }, `${dayLabel(new Date(`${x.day}T12:00:00`))}: ${x.stat ? `+1 ${STATS[x.stat] ?? x.stat}` : '—'}`)))
+        ? h('div', { class: 'tags' }, handshakes.map((x) => h('span', { class: 'tag' }, `${dayLabel(new Date(`${x.day}T12:00:00`))}: ${statNames([x.stat, x.battle].filter(Boolean).join('+')) ?? '—'}`)))
         : h('p', { class: 'muted' }, 'Nessuno.'),
       h('p', { class: 'small muted', style: 'margin:8px 0 0' }, `Suono ${save.settings?.sound === false ? 'spento' : 'acceso'} · salvataggio v${save.version ?? '?'}`)),
 

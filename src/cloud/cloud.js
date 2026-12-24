@@ -199,8 +199,10 @@ function onSave(type, data) {
       });
       break;
     case 'handshake':
+      // stat: le due statistiche salite, es. "volley.attack+battle.hp"
       queue('handshakes', {
-        id: uuid(), session_id: sessionId, day: data.day, type: data.type ?? 'unknown', stat: data.stat ?? null,
+        id: uuid(), session_id: sessionId, day: data.day, type: data.type ?? 'unknown',
+        stat: [data.stat, data.battle].filter(Boolean).join('+') || null,
         attempts: data.attempts ?? 1, happiness_after: data.happiness ?? null, client_at: at,
       });
       break;

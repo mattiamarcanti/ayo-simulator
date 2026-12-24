@@ -5,7 +5,7 @@ import {
   takeOffItem, wearItem, wornIds,
 } from './catalog.js';
 import {
-  AYO_ID, DRIVING_STYLES, ayoBaseStat, ayoStatIds, getCharacter, getCharacters, isAyoStat, isFreeCharacter, setAyoSpecial, setAyoStatBonus,
+  AYO_ID, DRIVING_STYLES, ayoBaseStat, ayoStatIds, getCharacter, getCharacters, isFreeCharacter, setAyoSpecial, setAyoStatBonus,
   unlockLevel,
 } from './characters.js';
 import { pickRandom } from './utils.js';
@@ -481,9 +481,11 @@ export function buyCharacter(id) {
 // ------------------------------------------------------------------ felicità e handshake
 // Un handshake al giorno (giorno solare del telefono, da mezzanotte a mezzanotte). La felicità di Ayo
 // è il numero di giorni, tra gli ultimi HAPPINESS_DAYS (oggi compreso), in cui si è fatto l'handshake.
-// Ogni handshake dà anche +1 a una statistica di Ayo scelta a caso, che resta finché quel giorno è tra
-// gli ultimi HAPPINESS_DAYS: quando esce, la felicità scende di 1 e quel +1 se ne va.
-// Nel salvataggio `handshakes` è la lista [{ day: "AAAA-MM-GG", stat: "volley.attack" }].
+// Ogni handshake dà anche un aumento a due statistiche di Ayo scelte a caso, che resta finché quel giorno è tra
+// gli ultimi HAPPINESS_DAYS: quando esce, la felicità scende di 1 e quegli aumenti se ne vanno.
+// Nel salvataggio `handshakes` è la lista [{ day: "AAAA-MM-GG", stat: "volley.attack", battle: "battle.hp" }]:
+// ogni handshake fa salire una statistica di Ayo Volley (`stat`) e una di Ayo Battle (`battle`). Quelli di prima
+// possono avere in `stat` anche una delle doti ("traits.aura"): vale finché non escono.
 
 export const HAPPINESS_DAYS = 10;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -504,13 +506,20 @@ const isRecent = (h) => h.day >= oldestDay() && h.day <= todayKey();
 // Tiene solo gli handshake validi, uno per giorno (in locale, con TEST_MODE.repeatHandshake, anche più
 // di uno), al massimo gli ultimi HAPPINESS_DAYS.
 // (Accetta anche i giorni scritti da soli, come nella prima versione: gli si dà una statistica a caso.)
+// Agli handshake di prima delle statistiche di Ayo Battle se ne dà una secondo il giorno (sempre la stessa).
 function cleanHandshakes(list) {
   if (!Array.isArray(list)) return [];
   const byDay = new Map();
+  const battleIds = ayoStatIds('battle');
+  const statIds = [...ayoStatIds('volley'), ...ayoStatIds('traits')];
   list.forEach((entry, i) => {
     const h = typeof entry === 'string' ? { day: entry, stat: randomAyoStat() } : entry;
     if (!h || typeof h.day !== 'string' || !DAY_RE.test(h.day)) return;
-    byDay.set(TEST_MODE.repeatHandshake ? i : h.day, { day: h.day, stat: isAyoStat(h.stat) ? h.stat : null });
+    byDay.set(TEST_MODE.repeatHandshake ? i : h.day, {
+      day: h.day,
+      stat: statIds.includes(h.stat) ? h.stat : null,
+      battle: battleIds.includes(h.battle) ? h.battle : battleIds[Number(h.day.slice(-2)) % battleIds.length],
+    });
   });
   // sort è stabile: gli handshake dello stesso giorno restano nell'ordine in cui sono stati fatti
   return [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)).slice(-HAPPINESS_DAYS);
@@ -545,33 +554,35 @@ export const canHandshake = () => TEST_MODE.repeatHandshake || !hasHandshakeToda
 // I punti in più delle statistiche di Ayo: { "volley.attack": 2, "traits.aura": 1, ... }
 export function getStatBonus() {
   const bonus = {};
-  for (const { stat } of recentHandshakes()) if (stat) bonus[stat] = (bonus[stat] ?? 0) + 1;
+  for (const h of recentHandshakes()) for (const id of [h.stat, h.battle]) if (id) bonus[id] = (bonus[id] ?? 0) + 1;
   return bonus;
 }
 
-// Una statistica di Ayo a caso, tra quelle che non sono già a 100 (null se lo sono tutte).
-function randomAyoStat() {
+// Una statistica di Ayo a caso di Ayo Volley ('volley') o di Ayo Battle ('battle'), tra quelle che non sono già a 100 (null se lo sono tutte).
+function randomAyoStat(group = 'volley') {
   const bonus = state ? getStatBonus() : {};
-  const free = ayoStatIds().filter((id) => ayoBaseStat(id) + (bonus[id] ?? 0) < 100);
+  const free = ayoStatIds(group).filter((id) => ayoBaseStat(id) + (bonus[id] ?? 0) < 100);
   return free.length ? pickRandom(free) : null;
 }
 
-// Registra l'handshake di oggi e dà +1 a una statistica a caso.
-// Restituisce la statistica ("volley.attack", o null se erano tutte a 100), oppure false se era già stato fatto.
+// Registra l'handshake di oggi e fa salire una statistica a caso di Ayo Volley e una di Ayo Battle.
+// Restituisce { stat, battle } ("volley.attack", "battle.hp", o null se erano tutte a 100), oppure false se era già
+// stato fatto.
 // `info` (per il database): { type: tipo di handshake, attempts: tentativi prima di riuscirci }.
 export function doHandshake(info = {}) {
   if (!canHandshake()) return false;
   const stat = randomAyoStat();
+  const battle = randomAyoStat('battle');
   const day = todayKey();
-  state.handshakes = cleanHandshakes([...state.handshakes, { day, stat }]);
+  state.handshakes = cleanHandshakes([...state.handshakes, { day, stat, battle }]);
   writeSave();
-  notify('handshake', { day, stat, type: info.type ?? null, attempts: info.attempts ?? 1, happiness: getHappiness() });
-  return stat;
+  notify('handshake', { day, stat, battle, type: info.type ?? null, attempts: info.attempts ?? 1, happiness: getHappiness() });
+  return { stat, battle };
 }
 
 // Porta la felicità a `target` (0-HAPPINESS_DAYS): toglie gli handshake più vecchi, oppure ne aggiunge
 // nei giorni passati che non l'hanno (oggi per ultimo, così l'handshake di oggi resta da fare), ognuno
-// col suo +1 a una statistica a caso, come un handshake vero.
+// coi suoi due +1 a caso, come un handshake vero.
 function setHappiness(target) {
   const n = Math.min(HAPPINESS_DAYS, Math.max(0, Math.round(target)));
   const kept = recentHandshakes().sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
@@ -580,7 +591,7 @@ function setHappiness(target) {
   for (const day of days) {
     if (getHappiness() >= n) break;
     if (state.handshakes.some((h) => h.day === day)) continue;
-    state.handshakes = cleanHandshakes([...state.handshakes, { day, stat: randomAyoStat() }]);
+    state.handshakes = cleanHandshakes([...state.handshakes, { day, stat: randomAyoStat(), battle: randomAyoStat('battle') }]);
   }
 }
 
@@ -605,7 +616,7 @@ export function applyAdminChange({ coins = null, level = null, happiness = null 
 }
 
 // Toglie dal salvataggio gli handshake usciti dagli ultimi HAPPINESS_DAYS e li restituisce
-// (con la statistica che perde il +1), per avvisare il giocatore. Lo chiama la Home.
+// (con le statistiche che perdono il +1), per avvisare il giocatore. Lo chiama la Home.
 export function expireHandshakes() {
   const old = state.handshakes.filter((h) => !isRecent(h) && h.day < todayKey());
   if (!old.length) return [];

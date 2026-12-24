@@ -15,7 +15,7 @@ import { getItems } from '../catalog.js';
 import {
   buyCharacter, canPlayCharacter, cycleDrivingStyle, equip, getDrivingStyle, getEquipped, getPoints, isOwned,
 } from '../save.js';
-import { kitFor, kitStats, movePhoto } from '../minigames/ayoRoyale/kits.js';
+import { battleTexts, kitFor, movePhoto } from '../minigames/ayoRoyale/kits.js';
 import { PixelButton } from '../ui/Button.js';
 import { openCoinShop } from '../ui/coinShop.js';
 import { PointsPill } from '../ui/PointsPill.js';
@@ -49,6 +49,7 @@ const TAB_Y = 41;
 const TAB_H = 20;
 const BODY_Y = 68; // dove comincia il contenuto della scheda, dall'alto del riquadro
 const STAT_ROW = 14;
+const BATTLE_LABEL_W = 72; // i nomi della scheda BATTLE sono più corti ("Distanza")
 const FRIEND_H = 30; // INTESE: riga con faccia e nome
 const FRIEND_GAP = 12;
 const DESC_TEXT = { size: TEXT_SIZE.small, color: COLORS.mist, lineSpacing: 3, add: false };
@@ -421,7 +422,20 @@ export class CharactersScene extends Phaser.Scene {
   // il nome e sotto la foto piccola del personaggio che la usa con accanto la spiegazione. Sugli schermi stretti
   // accanto alla foto c'è il nome, e la spiegazione sta sotto. Restituisce dove finisce (end) e le foto da mostrare.
   battleInfo(id, x, y, maxW) {
-    for (const [label, text, value] of kitStats(id)) y = this.statBar(x, y, label, value, maxW - 8, 0, text);
+    const bonus = id === AYO_ID ? ayoGroupBonus('battle') : {};
+    const texts = battleTexts(id, bonus);
+    const values = statValues(id, 'battle');
+    // coi punti degli handshake accanto al valore c'è quanto è cresciuto, es. "5269 (+69)": barre tutte uguali,
+    // più corte; se lo schermo è troppo stretto resta solo il valore, in viola
+    const boosted = Object.values(texts).some((t) => t.extra);
+    const short = Object.fromEntries(Object.entries(texts).map(([key, t]) => [key, t.text]));
+    const full = Object.fromEntries(Object.entries(texts).map(([key, t]) => [key, t.extra ? `${t.text} (${t.extra})` : t.text]));
+    const room = (shown) => maxW - BATTLE_LABEL_W - 6 - Math.max(...Object.values(shown).map((t) => t.length)) * TEXT_SIZE.small;
+    const shown = room(full) >= 28 ? full : short;
+    const layout = boosted ? { labelW: BATTLE_LABEL_W, barW: Math.min(BAR_W, room(shown)) } : {};
+    for (const [key, label] of STAT_GROUPS.battle.stats) {
+      y = this.statBar(x, y, label, values[key], maxW - 8, bonus[key] ?? 0, { text: shown[key], ...layout });
+    }
     y += 5;
     const narrow = maxW < 200;
     const w = narrow ? 56 : evenDown(Math.min(88, maxW * 0.36));
@@ -450,17 +464,16 @@ export class CharactersScene extends Phaser.Scene {
   // Una riga di statistica: nome, barra e valore (0-100). Restituisce la y della riga dopo.
   // `bonus` = punti in più di Ayo grazie agli handshake: in fondo alla barra in viola, e il valore
   // in viola con accanto "(+n)" (il posto per "(+n)" è già tolto da maxW).
-  // `text`: il numero da scrivere, se non è il valore della barra.
-  statBar(x, y, label, value, maxW, bonus = 0, text = String(value)) {
-    const barW = Math.min(BAR_W, maxW - LABEL_W - 28);
+  // `text`: cosa scrivere, se non è il valore della barra; `labelW` e `barW`: larghezze del nome e della barra.
+  statBar(x, y, label, value, maxW, bonus = 0, { text, labelW = LABEL_W, barW = Math.min(BAR_W, maxW - labelW - 28) } = {}) {
     const g = new Phaser.GameObjects.Graphics(this);
-    const bx = x + LABEL_W;
+    const bx = x + labelW;
     drawStatBar(g, bx, y + 1, barW, value, bonus);
     const color = bonus > 0 ? COLORS.purple : COLORS.white;
     this.show.add([
       pixelText(this, x, y, label, { size: TEXT_SIZE.small, add: false }),
       g,
-      pixelText(this, bx + barW + 6, y, bonus > 0 ? `${value} (+${bonus})` : text, { size: TEXT_SIZE.small, color, add: false }),
+      pixelText(this, bx + barW + 6, y, text ?? (bonus > 0 ? `${value} (+${bonus})` : String(value)), { size: TEXT_SIZE.small, color, add: false }),
     ]);
     return y + STAT_ROW;
   }
@@ -558,8 +571,10 @@ function characterDescription(id) {
   return getCharacter(id)?.description ?? '';
 }
 
-// I gruppi di statistiche di una scheda: le doti in INFO, quelli dei minigiochi in SPORT.
-const tabGroups = (tab) => Object.entries(STAT_GROUPS).filter(([group]) => (group === 'traits') === (tab === 'info'));
+// I gruppi di statistiche di una scheda: le doti in INFO, quelli dei minigiochi in SPORT (Ayo Battle ha la sua:
+// battleInfo).
+const tabGroups = (tab) => Object.entries(STAT_GROUPS)
+  .filter(([group]) => group !== 'battle' && (group === 'traits') === (tab === 'info'));
 
 // Tutte le versioni speciali di Ayo del catalogo (scheda SPECIALI).
 const specialItems = () => getItems().filter((item) => item.slot === 'special');

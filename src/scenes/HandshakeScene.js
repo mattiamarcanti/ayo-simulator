@@ -7,7 +7,8 @@
 // di prima a quello nuovo, l'aumento in viola), poi si torna alla Home con { shook: true }.
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
-import { AYO_ID, STAT_GROUPS, ayoGroupBonus, statLabel, statValues } from '../characters.js';
+import { AYO_ID, STAT_GROUPS, ayoGroupBonus, statGain, statLabel, statValues } from '../characters.js';
+import { battleTexts } from '../minigames/ayoRoyale/kits.js';
 import { HandshakeArms } from '../handshakes/HandshakeArms.js';
 import { loadArmImages } from '../handshakes/arms.js';
 import { HANDSHAKE_TYPES, getHandshakeType } from '../handshakes/types.js';
@@ -23,9 +24,11 @@ import { enterScene, goTo, restartOnResize } from './nav.js';
 const MARGIN = 16;
 const HEADER_H = 56;
 const PANEL_H = 96; // pannello in basso con i comandi (sopra la safe area); copre la fine degli avambracci
-const NOTICE_MS = 2800; // quanto resta la statistica prima di tornare alla Home
+const NOTICE_MS = 3200; // quanto resta la statistica prima di tornare alla Home
 const GROW_DELAY = 450; // la barra cresce dopo che il riquadro è comparso
 const GROW_MS = 800;
+const BONUS_ROW = 44; // altezza di una statistica nel riquadro
+const VALUE_W = 12 * TEXT_SIZE.small; // posto per il valore: "8,76 (+0,16)"
 // Righe che partono da (x, y) a raggiera, da r0 a r1: `rays` righe spesse `width`, la prima all'angolo `turn`.
 function drawBurstLines(g, x, y, r0, r1, rays, width, color, turn = 0) {
   g.lineStyle(width, color);
@@ -61,7 +64,7 @@ export class HandshakeScene extends Phaser.Scene {
     const cx = Math.round(W / 2);
     const type = getHandshakeType(this.typeId);
     this.committed = false;
-    this.stat = undefined;
+    this.stats = undefined;
     this.attempts = 1; // tentativi prima di riuscirci (il Ciocco fa riprovare finché non esce il verde)
     this.cameras.main.setBackgroundColor(COLORS.ink);
 
@@ -111,17 +114,17 @@ export class HandshakeScene extends Phaser.Scene {
     this.committed = true;
     // valori di prima, per far crescere la barra da lì
     this.before = Object.fromEntries(Object.keys(STAT_GROUPS).map((g) => [g, { values: statValues(AYO_ID, g), bonus: ayoGroupBonus(g) }]));
-    this.stat = doHandshake({ type: this.typeId, attempts: this.attempts });
+    this.stats = doHandshake({ type: this.typeId, attempts: this.attempts });
   }
 
-  // Fine dell'animazione: la statistica che è salita, poi la Home.
+  // Fine dell'animazione: le statistiche che sono salite, poi la Home.
   completeHandshake() {
-    if (this.stat === false || this.stat === undefined) {
+    if (!this.stats) {
       goTo(this, 'Home');
       return;
     }
     playSfx('powerup');
-    this.showBonus(this.stat, this.before);
+    this.showBonus(this.stats, this.before);
     this.time.delayedCall(NOTICE_MS, () => goTo(this, 'Home', { shook: true }));
   }
 
@@ -171,11 +174,12 @@ export class HandshakeScene extends Phaser.Scene {
     }
   }
 
-  // Riquadro in basso: "+1 Schiacciata", la barra che passa dal valore di prima al nuovo (l'aumento
-  // in viola, come nella sezione Personaggi) e la felicità che sale.
-  showBonus(stat, before) {
+  // Riquadro in basso: le due statistiche salite (una di Ayo Volley, una di Ayo Battle), ognuna con
+  // la barra che passa dal valore di prima al nuovo, e la felicità che sale.
+  showBonus({ stat, battle }, before) {
     const w = this.noticeW;
-    const h = 100;
+    const stats = [stat, battle].filter(Boolean);
+    const h = 46 + Math.max(1, stats.length) * BONUS_ROW;
     const parts = [];
     const bg = new Phaser.GameObjects.Graphics(this);
     bg.fillStyle(hex(COLORS.purple));
@@ -184,63 +188,74 @@ export class HandshakeScene extends Phaser.Scene {
     bg.fillRoundedRect(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4, 6);
     parts.push(bg);
 
-    let grow = null;
-    if (stat) {
-      const [group, key] = stat.split('.');
-      const label = statLabel(stat);
-      const size = (label.length + 3) * TEXT_SIZE.normal <= w - 24 ? TEXT_SIZE.normal : TEXT_SIZE.small;
-      parts.push(pixelText(this, 0, -30, `+1 ${label}`, { size, color: COLORS.purple, add: false }).setOrigin(0.5));
-
-      // barra: da (valore, bonus) di prima a quelli di adesso
-      const from = { value: before[group].values[key], bonus: before[group].bonus[key] ?? 0 };
-      const to = { value: statValues(AYO_ID, group)[key], bonus: ayoGroupBonus(group)[key] ?? 0 };
-      const valueW = 7 * TEXT_SIZE.small; // "83 (+2)"
-      const barW = w - 32 - valueW - 8;
-      const barX = -w / 2 + 16;
-      const barY = -2;
-      const bar = new Phaser.GameObjects.Graphics(this);
-      const valueText = pixelText(this, barX + barW + 8, barY + STAT_BAR_H / 2, '', { size: TEXT_SIZE.small, add: false }).setOrigin(0, 0.5);
-      const show = ({ value, bonus }, p) => {
-        bar.clear();
-        drawStatBar(bar, barX, barY, barW, value, bonus, from.value);
-        valueText.setText(p >= 1 ? `${to.value} (+${to.bonus})` : from.bonus > 0 ? `${from.value} (+${from.bonus})` : String(from.value));
-        valueText.setColor(p >= 1 || from.bonus > 0 ? COLORS.purple : COLORS.white);
-      };
-      show(from, 0);
-      // il pezzo nuovo (+1 su 100 è solo un paio di pixel) lampeggia alla fine della crescita
-      const inner = barW - 2;
-      const end = barX + 1 + Math.round((inner * to.value) / 100);
-      const piece = Math.max(3, Math.round((inner * (to.value - from.value)) / 100));
-      const flash = new Phaser.GameObjects.Rectangle(this, end - piece, barY - 2, piece, STAT_BAR_H + 4, hex(COLORS.white))
-        .setOrigin(0).setAlpha(0);
-      parts.push(bar, flash, valueText);
-      grow = { from, to, show, valueText, flash };
-    } else {
+    const rows = stats.map((id, i) => this.bonusRow(id, before, w, -h / 2 + 20 + i * BONUS_ROW));
+    for (const row of rows) parts.push(...row.parts);
+    if (!rows.length) {
       parts.push(pixelText(this, 0, -12, 'Statistiche al massimo!', { size: TEXT_SIZE.small, color: COLORS.purple, add: false }).setOrigin(0.5));
     }
-    parts.push(pixelText(this, 0, 30, 'Felicità +1', { size: TEXT_SIZE.small, color: COLORS.grassLight, add: false }).setOrigin(0.5));
+    parts.push(pixelText(this, 0, h / 2 - 18, 'Felicità +1', { size: TEXT_SIZE.small, color: COLORS.grassLight, add: false }).setOrigin(0.5));
 
-    const box = this.add.container(this.noticeX, this.noticeY + 16, parts).setDepth(100).setScale(0.6).setAlpha(0);
-    this.tweens.add({ targets: box, y: this.noticeY, scale: 1, alpha: 1, duration: 280, ease: 'Back.easeOut' });
-    if (!grow) return;
+    // il riquadro cresce verso l'alto: il bordo in basso resta sempre allo stesso posto
+    const y = Math.round(this.noticeY + 50 - h / 2);
+    const box = this.add.container(this.noticeX, y + 16, parts).setDepth(100).setScale(0.6).setAlpha(0);
+    this.tweens.add({ targets: box, y, scale: 1, alpha: 1, duration: 280, ease: 'Back.easeOut' });
+    if (!rows.length) return;
 
-    const { from, to, show, valueText, flash } = grow;
     this.tweens.addCounter({
       from: 0,
       to: 1,
       delay: GROW_DELAY,
       duration: GROW_MS,
       ease: 'Sine.easeInOut',
-      onUpdate: (tween) => {
-        const p = tween.getValue();
-        show({ value: from.value + (to.value - from.value) * p, bonus: from.bonus + (to.bonus - from.bonus) * p }, p);
-      },
+      onUpdate: (tween) => rows.forEach((row) => row.show(tween.getValue())),
       onComplete: () => {
-        show(to, 1);
         playSfx('coin');
-        this.tweens.add({ targets: valueText, scale: 1.4, duration: 120, yoyo: true, ease: 'Quad.easeOut' });
-        this.tweens.add({ targets: flash, alpha: { from: 1, to: 0 }, duration: 220, repeat: 2 });
+        for (const { show, valueText, flash } of rows) {
+          show(1);
+          this.tweens.add({ targets: valueText, scale: 1.2, duration: 120, yoyo: true, ease: 'Quad.easeOut' });
+          this.tweens.add({ targets: flash, alpha: { from: 1, to: 0 }, duration: 220, repeat: 2 });
+        }
       },
     });
+  }
+
+  // Una statistica del riquadro: "+1 Schiacciata" o "+69 Vita" (l'aumento vero), e sotto la barra (l'aumento in viola, come nella sezione
+  // Personaggi). show(p) la disegna a che punto è della crescita, da 0 a 1.
+  bonusRow(stat, before, w, y) {
+    const [group, key] = stat.split('.');
+    const label = `+${statGain(stat)} ${statLabel(stat)}`;
+    const size = label.length * TEXT_SIZE.normal <= w - 24 ? TEXT_SIZE.normal : TEXT_SIZE.small;
+    const title = pixelText(this, 0, y, label, { size, color: COLORS.purple, add: false }).setOrigin(0.5);
+
+    // barra: da (valore, bonus) di prima a quelli di adesso
+    const from = { value: before[group].values[key], bonus: before[group].bonus[key] ?? 0 };
+    const to = { value: statValues(AYO_ID, group)[key], bonus: ayoGroupBonus(group)[key] ?? 0 };
+    // il valore scritto prima e dopo: "83 (+2)", o per Ayo Battle quello vero, "5269 (+69)"
+    const write = ({ value, bonus }) => {
+      if (group !== 'battle') return bonus > 0 ? `${value} (+${bonus})` : String(value);
+      const t = battleTexts(AYO_ID, { [key]: bonus })[key];
+      return t.extra ? `${t.text} (${t.extra})` : t.text;
+    };
+    const texts = { from: write(from), to: write(to) };
+    const barW = w - 32 - VALUE_W - 8;
+    const barX = -w / 2 + 16;
+    const barY = y + 14;
+    const bar = new Phaser.GameObjects.Graphics(this);
+    const valueText = pixelText(this, barX + barW + 8, barY + STAT_BAR_H / 2, '', { size: TEXT_SIZE.small, add: false }).setOrigin(0, 0.5);
+    const show = (p) => {
+      const at = (k) => from[k] + (to[k] - from[k]) * p;
+      bar.clear();
+      drawStatBar(bar, barX, barY, barW, at('value'), at('bonus'), from.value);
+      valueText.setText(p >= 1 ? texts.to : texts.from);
+      valueText.setColor(p >= 1 || from.bonus > 0 ? COLORS.purple : COLORS.white);
+    };
+    show(0);
+    // il pezzo nuovo (+1 su 100 è solo un paio di pixel) lampeggia alla fine della crescita
+    const inner = barW - 2;
+    const end = barX + 1 + Math.round((inner * to.value) / 100);
+    const piece = Math.max(3, Math.round((inner * (to.value - from.value)) / 100));
+    const flash = new Phaser.GameObjects.Rectangle(this, end - piece, barY - 2, piece, STAT_BAR_H + 4, hex(COLORS.white))
+      .setOrigin(0).setAlpha(0);
+    return { parts: [title, bar, flash, valueText], show, valueText, flash };
   }
 }

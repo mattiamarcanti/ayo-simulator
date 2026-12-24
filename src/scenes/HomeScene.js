@@ -2,7 +2,7 @@ import { AYO, COLORS, GAME_TITLE, TEXT_SIZE } from '../config.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { backgroundCardColors, createBackground } from '../backgrounds.js';
 import { getItem } from '../catalog.js';
-import { statLabel } from '../characters.js';
+import { statGain, statLabel } from '../characters.js';
 import { getPlayer, track } from '../cloud/cloud.js';
 import { enablePush, pushInviteAnswered, pushMessage, shouldInvitePush } from '../cloud/push.js';
 import {
@@ -273,12 +273,13 @@ export class HomeScene extends Phaser.Scene {
     this.time.delayedCall(300, () => this.ayo.hop());
   }
 
-  // Avviso dei +1 persi, es. "Ayo è meno felice: -1 Aura".
+  // Avviso dei +1 persi, es. "Ayo è meno felice:" e sotto "-1 Schiacciata, -69 Vita".
   announceExpired(expired) {
-    const lost = expired.filter((h) => h.stat).map((h) => `-1 ${statLabel(h.stat)}`);
+    const lost = expired.flatMap((h) => [h.stat, h.battle]).filter(Boolean).map((id) => `-${statGain(id)} ${statLabel(id)}`);
     const room = Math.floor((this.L.right - this.L.left - 24) / TEXT_SIZE.small);
-    let message = lost.length ? `Ayo è meno felice: ${lost.join(', ')}` : 'Ayo è meno felice';
-    if (message.length > room) message = `Ayo è meno felice: -${lost.length} statistiche`;
+    const list = lost.join(', ');
+    let message = 'Ayo è meno felice';
+    if (lost.length) message += list.length <= room ? `:\n${list}` : `:\n${lost.length} statistiche scese`;
     showToast(this, message, this.L.W / 2, this.L.happyTop - 20);
   }
 

@@ -28,7 +28,7 @@ export const ZONE = { start: 15, end: 150, damage: 0.07, grow: 0.035 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Match {
-  // roster: [{ id, name, isPlayer, skill }], il primo è Ayo. on(tipo, dati): cosa succede.
+  // roster: [{ id, name, isPlayer, skill, kit }], il primo è Ayo (kit: facoltativo, coi punti degli handshake). on(tipo, dati): cosa succede.
   constructor({ map, roster, on = () => {}, seed = 1 }) {
     this.map = map;
     this.tiles = map.tiles.slice(); // i muri si possono rompere
@@ -47,7 +47,7 @@ export class Match {
     const places = [...map.spawns];
     this.fighters = roster.map((who, index) => {
       const spot = places.splice(Math.floor(this.rng() * places.length), 1)[0];
-      const kit = kitFor(who.id);
+      const kit = who.kit ?? kitFor(who.id);
       const f = {
         ...who, index, kit,
         x: spot.x, z: spot.z, vx: 0, vz: 0,

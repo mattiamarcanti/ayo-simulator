@@ -9,7 +9,7 @@
 // le scritte e i comandi in hud.js. Questa scena li mette insieme; Phaser qui fa solo da orologio.
 import { playMusic } from '../../audio/music.js';
 import { playSfx } from '../../audio/sfx.js';
-import { AYO_ID, ayoSpecial, characterName, faceTexture, getCharacters, statValues } from '../../characters.js';
+import { AYO_ID, ayoGroupBonus, ayoSpecial, characterName, faceTexture, getCharacters, statValues } from '../../characters.js';
 import { COLORS } from '../../config.js';
 import { getEquipped } from '../../save.js';
 import { enterScene, goTo } from '../../scenes/nav.js';
@@ -21,6 +21,7 @@ import { Arena } from './arena.js';
 import { Effects } from './effects.js';
 import { FighterView } from './fighterView.js';
 import { Hud } from './hud.js';
+import { boostKit, kitFor } from './kits.js';
 import { PLAYERS, T, generateMap, makeRng } from './map.js';
 import { Match, ZONE } from './match.js';
 import { Stage } from './stage.js';
@@ -82,6 +83,8 @@ export class AyoRoyaleScene extends Phaser.Scene {
       id,
       name: characterName(id),
       isPlayer: id === AYO_ID,
+      // Ayo ha i punti in più degli handshake
+      kit: id === AYO_ID ? boostKit(kitFor(id), ayoGroupBonus('battle')) : kitFor(id),
       // bravura del computer: dall'Aura del personaggio (DOTI), un po' a caso
       skill: Math.max(0.3, Math.min(0.85, (statValues(id, 'traits').aura - 60) / 80 + 0.3 + Math.random() * 0.15)),
     }));

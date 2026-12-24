@@ -218,7 +218,7 @@ create table public.handshakes (
   session_id uuid,
   day date not null,                                          -- giorno del telefono
   type text not null check (char_length(type) <= 40),         -- tipo di handshake (Il Ciocco, Barça Sign)
-  stat text check (char_length(stat) <= 60),                  -- es. 'traits.aura'; null se erano tutte a 100
+  stat text check (char_length(stat) <= 60),                  -- es. 'traits.aura+battle.hp' (prima una sola); null se erano tutte a 100
   attempts int not null default 1 check (attempts >= 1),      -- tentativi prima del verde nel Ciocco
   happiness_after int check (happiness_after between 0 and 10),
   client_at timestamptz not null,

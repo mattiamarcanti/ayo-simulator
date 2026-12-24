@@ -103,19 +103,57 @@ export const kitFor = (id) => KITS[id] ?? DEFAULT_KIT;
 
 const comma = (n) => String(n).replace('.', ',');
 
-// Le statistiche in Ayo Battle: [nome, valore mostrato, barra 65-100]. Si calcolano dai numeri qui sopra,
-// quindi seguono da sole ogni modifica. "Danni" è quanto fa un attacco se colpisce con tutti i colpi.
-// La barra parte da 65, da dove statBar.js la fa gialla (verde da 80): mai arancione (richiesta dell'autore).
-export function kitStats(id) {
-  const { hp, speed, attack } = kitFor(id);
-  const bar = (v, lo, hi) => Math.round(Math.max(65, Math.min(100, 65 + ((v - lo) / (hi - lo)) * 35)));
-  const dmg = attack.dmg * (attack.n ?? 1) * (attack.returns ? 2 : 1); // il disco colpisce anche al ritorno
-  return [
-    ['Vita', String(hp), bar(hp, 3900, 6300)],
-    ['Danni', String(dmg), bar(dmg, 600, 1700)],
-    ['Distanza', comma(attack.range), bar(attack.range, 5, 10.5)],
-    ['Velocità', comma(speed), bar(speed, 2.9, 3.4)],
-  ];
+// Le statistiche in Ayo Battle: nome e valori che valgono 65 e 100 sulla barra. La barra parte da 65, da dove
+// statBar.js la fa gialla (verde da 80): mai arancione (richiesta dell'autore).
+const BATTLE_STATS = {
+  hp: { label: 'Vita', lo: 3900, hi: 6300, digits: 0 },
+  damage: { label: 'Danni', lo: 600, hi: 1700, digits: 0 },
+  range: { label: 'Distanza', lo: 5, hi: 10.5, digits: 2 },
+  speed: { label: 'Velocità', lo: 2.9, hi: 3.4, digits: 2 },
+};
+// [chiave, nome], come in STAT_GROUPS di src/characters.js
+export const BATTLE_STAT_NAMES = Object.entries(BATTLE_STATS).map(([key, s]) => [key, s.label]);
+
+// Quanto vale un punto della barra (il +1 di un handshake) in vita, danni, caselle...
+const perPoint = ({ lo, hi }) => (hi - lo) / 35;
+
+// Lo stesso, scritto: '69' (Vita), '31' (Danni), '0,16' (Distanza), '0,01' (Velocità).
+export const battleGain = (key) => comma(Number(perPoint(BATTLE_STATS[key]).toFixed(BATTLE_STATS[key].digits)));
+
+// "Danni" è quanto fa un attacco se colpisce con tutti i colpi (il disco colpisce anche al ritorno).
+const kitValues = ({ hp, speed, attack }) => ({
+  hp, damage: attack.dmg * (attack.n ?? 1) * (attack.returns ? 2 : 1), range: attack.range, speed,
+});
+
+// Le statistiche di un personaggio sulla barra, da 65 a 100: { hp, damage, range, speed }. Si calcolano dai
+// numeri di KITS, quindi seguono da sole ogni modifica.
+export function battleStats(id) {
+  const values = kitValues(kitFor(id));
+  return Object.fromEntries(Object.entries(BATTLE_STATS).map(([key, { lo, hi }]) =>
+    [key, Math.round(Math.max(65, Math.min(100, 65 + ((values[key] - lo) / (hi - lo)) * 35)))]));
+}
+
+// Il kit con i punti in più degli handshake ({ hp: 2, range: 1 }): ogni punto vale quanto un punto della barra.
+// Danni e distanza crescono nella stessa proporzione anche per la Super.
+export function boostKit(kit, points = {}) {
+  if (!Object.values(points).some((n) => n > 0)) return kit;
+  const values = kitValues(kit);
+  const add = (key) => (points[key] ?? 0) * perPoint(BATTLE_STATS[key]);
+  const dmg = 1 + add('damage') / values.damage;
+  const range = 1 + add('range') / values.range;
+  const move = (m) => ({ ...m, ...(m.dmg && { dmg: m.dmg * dmg }), ...(m.range && { range: m.range * range }) });
+  return { ...kit, hp: Math.round(kit.hp + add('hp')), speed: kit.speed + add('speed'), attack: move(kit.attack), super: move(kit.super) };
+}
+
+// Come si scrivono: { hp: { text: '5269', extra: '+69' }, ... }. `extra` è vuoto senza punti in più.
+export function battleTexts(id, points = {}) {
+  const base = kitValues(kitFor(id));
+  return Object.fromEntries(Object.entries(BATTLE_STATS).map(([key, s]) => {
+    const n = points[key] ?? 0;
+    if (!n) return [key, { text: comma(base[key]), extra: '' }];
+    const show = (v) => comma(Number(v.toFixed(s.digits)));
+    return [key, { text: show(base[key] + n * perPoint(s)), extra: `+${show(n * perPoint(s))}` }];
+  }));
 }
 
 // I numeri di un attacco o di una Super in una riga, es. "3 × 440 danni, distanza 8,6".

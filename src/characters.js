@@ -37,6 +37,7 @@
 // Il corpo e le animazioni sono uguali per tutti (vedi ayoVolley/art.js).
 import { BODY_PARTS, TEST_MODE, bodyTextureKey } from './config.js';
 import { getItem, itemTextureKey, outfitCovering, specialWorn, wornItems } from './catalog.js';
+import { BATTLE_STAT_NAMES, battleGain, battleStats } from './minigames/ayoRoyale/kits.js';
 import { getTextureBounds, hasArt } from './textures.js';
 
 export const AYO_ID = 'ayo';
@@ -58,6 +59,8 @@ export const STAT_GROUPS = {
     label: 'VOLLEY',
     stats: [['serve', 'Battuta'], ['receive', 'Ricezione'], ['set', 'Palleggio'], ['attack', 'Schiacciata']],
   },
+  // Ayo Battle: non sono nel catalogo, si calcolano dalle mosse (kits.js)
+  battle: { label: 'BATTLE', stats: BATTLE_STAT_NAMES },
 };
 export const DEFAULT_STAT = 70; // chi non ha il valore nel catalogo
 const AYO_STATS = {
@@ -72,12 +75,16 @@ const AYO_STATS = {
 let currentSpecial = () => null;
 export const setAyoSpecial = (fn) => { currentSpecial = fn; };
 export const ayoSpecial = () => currentSpecial() ?? null;
-const ayoStats = () => ayoSpecial()?.stats ?? AYO_STATS;
-
+const ayoStats = () => ({ ...(ayoSpecial()?.stats ?? AYO_STATS), battle: battleStats(AYO_ID) });
 
 // Statistiche di Ayo come "gruppo.chiave" (es. "volley.attack"): i +1 degli handshake (vedi save.js).
-export const ayoStatIds = () => Object.entries(STAT_GROUPS).flatMap(([group, info]) => info.stats.map(([key]) => `${group}.${key}`));
-export const isAyoStat = (id) => typeof id === 'string' && ayoStatIds().includes(id);
+// Ogni handshake ne fa salire due: una di Ayo Volley ('volley') e una di Ayo Battle ('battle').
+export const ayoStatIds = (group) => STAT_GROUPS[group].stats.map(([key]) => `${group}.${key}`);
+// Quanto fa salire un handshake: '1', o per Ayo Battle l'aumento vero (es. '69' di vita).
+export function statGain(id) {
+  const [group, key] = String(id).split('.');
+  return group === 'battle' ? battleGain(key) : '1';
+}
 export function ayoBaseStat(id) {
   const [group, key] = id.split('.');
   const v = Number(ayoStats()[group]?.[key]);
@@ -313,7 +320,7 @@ function composeFace(scene, key, sources) {
 
 // Statistiche di un personaggio per un minigioco, da 0 a 100.
 export function statValues(id, group = 'volley') {
-  const raw = id === AYO_ID ? ayoStats()[group] : getCharacter(id)?.stats?.[group];
+  const raw = id === AYO_ID ? ayoStats()[group] : group === 'battle' ? battleStats(id) : getCharacter(id)?.stats?.[group];
   const bonus = id === AYO_ID ? ayoGroupBonus(group) : {};
   const out = {};
   for (const [key] of STAT_GROUPS[group].stats) {
