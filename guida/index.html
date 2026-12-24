@@ -51,7 +51,7 @@
       <tr><th>Grafica</th><td>Pixel art; 3D in Ayo Volley, Ayo Kart e Ayo Battle</td></tr>
       <tr><th>Valuta</th><td>Ayocoins</td></tr>
       <tr><td colspan="2" class="above">Contenuti</td></tr>
-      <tr><th>Minigiochi</th><td>4</td></tr>
+      <tr><th>Minigiochi</th><td>5</td></tr>
       <tr><th>Personaggi</th><td id="info-characters">…</td></tr>
       <tr><th>Oggetti e sfondi</th><td id="info-items">…</td></tr>
       <tr><td colspan="2" class="above">Versione</td></tr>
@@ -61,7 +61,7 @@
     </table>
 
     <p><b>Ayo Simulator</b> è un videogioco gratuito per telefoni <a href="#installazione">iOS e Android</a>, nato come regalo per Ayo, il suo protagonista. Si gioca nel browser e si installa sulla schermata Home come un'app vera; dopo la prima apertura funziona anche senza internet.</p>
-    <p>Al centro della schermata principale c'è Ayo, che respira, saltella e parla se lo tocchi. Sotto di lui il pulsante <b>Gioca!</b> apre l'elenco dei <a href="#minigiochi">minigiochi</a>, ognuno ispirato a una situazione tipica della sua vita: correre sulla tavola tra Pescarola e la Tunisia, giocare a pallavolo, sfidare gli amici sui kart, restare l'ultimo in piedi in una battle royale. Le partite danno <a href="#ayocoins">Ayocoins</a>, con cui si comprano <a href="#negozio-e-guardaroba">vestiti, accessori e sfondi</a> e si sbloccano i <a href="#personaggi">personaggi</a>, e <a href="#livello-e-punti-aura">punti aura</a>, che fanno salire Ayo di livello. Una volta al giorno si può fare l'<a href="#felicita-e-handshake">handshake</a> con Ayo: più sei costante, più Ayo è felice e più punti fai.</p>
+    <p>Al centro della schermata principale c'è Ayo, che respira, saltella e parla se lo tocchi. Sotto di lui il pulsante <b>Gioca!</b> apre l'elenco dei <a href="#minigiochi">minigiochi</a>, ognuno ispirato a una situazione tipica della sua vita: correre sulla tavola tra Pescarola e la Tunisia, giocare a pallavolo, sfidare gli amici sui kart, restare l'ultimo in piedi in una battle royale, scovare tutti gli Ayo nascosti in un rompicapo. Le partite danno <a href="#ayocoins">Ayocoins</a>, con cui si comprano <a href="#negozio-e-guardaroba">vestiti, accessori e sfondi</a> e si sbloccano i <a href="#personaggi">personaggi</a>, e <a href="#livello-e-punti-aura">punti aura</a>, che fanno salire Ayo di livello. Una volta al giorno si può fare l'<a href="#felicita-e-handshake">handshake</a> con Ayo: più sei costante, più Ayo è felice e più punti fai.</p>
 
     <nav class="toc" id="toc" aria-label="Indice">
       <div class="toc-title">Indice <button type="button" id="toc-toggle">[nascondi]</button></div>
@@ -168,6 +168,7 @@
           <tr><td><a href="#ayo-volley">Ayo Volley</a></td><td>500 se vinci la partita, 100 se perdi</td></tr>
           <tr><td><a href="#ayo-kart">Ayo Kart</a></td><td>Dalle 500 del primo posto alle 100 del dodicesimo, più 5 per ogni Ayocoin preso in pista</td></tr>
           <tr><td><a href="#ayo-battle">Ayo Battle</a></td><td>Dai 500 del primo posto ai 100 del decimo, più 20 per ogni eliminazione</td></tr>
+          <tr><td><a href="#ayodoku">Ayodoku</a></td><td>500 se trovi tutti gli Ayo, altrimenti 20 per ogni Ayo trovato</td></tr>
         </table></div>
         <p>La <a href="#felicita-e-handshake">felicità</a> di Ayo aumenta il punteggio e i punti aura, ma non gli Ayocoins.</p>
 
@@ -186,7 +187,7 @@
         <p>I punti aura di una partita dipendono dal punteggio <b>già moltiplicato per la felicità</b>: più Ayo è felice, più aura fai.</p>
         <ul>
           <li><b>Super Ayo World</b>: punteggio diviso 100.</li>
-          <li><b>Ayo Volley</b>, <b>Ayo Kart</b> e <b>Ayo Battle</b>: punteggio diviso 10, arrotondato per eccesso.</li>
+          <li><b>Ayo Volley</b>, <b>Ayo Kart</b>, <b>Ayo Battle</b> e <b>Ayodoku</b>: punteggio diviso 10, arrotondato per eccesso.</li>
         </ul>
         <p>Il colore del livello cambia salendo: <span style="color:#b45cff">■</span> viola fino al 9, <span style="color:#2e7bff">■</span> blu elettrico dal 10, <span style="color:#e0a800">■</span> oro dal 15 e <span style="color:#b5180f">■</span> rosso infuocato dal 20, con una fiamma animata nel riquadro.</p>
         <p>Salendo di livello si sbloccano alcuni <a href="#personaggi">personaggi</a>: quando succede compare la finestra «NUOVO PERSONAGGIO».</p>
@@ -365,6 +366,31 @@
         <h4>Punteggio</h4>
         <div class="table-wrap"><table class="wikitable" id="royale-table"></table></div>
         <p><b>Punteggio</b>: secondo la posizione, più 150 per ogni eliminazione e 1 ogni 100 danni fatti. <b>Ayocoins</b>: secondo la posizione, più 20 per ogni eliminazione. <b>Punti aura</b>: punteggio (moltiplicato per la felicità) diviso 10.</p>
+
+        <h3 id="ayodoku">Ayodoku</h3>
+        <p>Rompicapo su una griglia di <b>12 × 12</b> caselle colorate. Sotto ogni casella c'è una <b>X</b> oppure la <b>faccia di Ayo</b>: devi trovare tutti e 12 gli Ayo nascosti. La mappa è nuova a ogni partita, ha <b>una sola soluzione</b> e si risolve sempre con ragionamenti semplici, senza mai dover tirare a indovinare.</p>
+        <h4>Regole</h4>
+        <ul>
+          <li>C'è <b>un solo Ayo per ogni colore</b>.</li>
+          <li>C'è <b>un solo Ayo per ogni riga e per ogni colonna</b>.</li>
+          <li>Gli Ayo <b>non si toccano mai</b>: né sopra e sotto, né di lato, né in obliquo.</li>
+        </ul>
+        <h4>Comandi</h4>
+        <ul>
+          <li><b>Un tocco</b>: mette una X <b>grigia</b> sulla casella, per ricordarti che lì Ayo non c'è. Un altro tocco la toglie. Le X grigie sono i tuoi appunti: se ne sbagli una non succede niente.</li>
+          <li><b>Trascina</b>: tieni il dito su una casella e scorri lungo la riga o la colonna, le X si mettono fino a dove arrivi. Se torni indietro prima di alzare il dito, si tolgono.</li>
+          <li><b>Due tocchi veloci</b>: mettono Ayo, anche dove c'è già una X. Se Ayo è lì resta scoperto; se non c'è, <b>la partita finisce subito e hai perso</b>.</li>
+          <li><b>X bianche</b>: quando trovi un Ayo si riempiono da sole di X bianche tutte le caselle dove non può essercene un altro: la sua riga, la sua colonna, il suo colore e quelle attorno, anche in obliquo. Sono sicure e non si tolgono.</li>
+        </ul>
+        <h4>Se sei bloccato</h4>
+        <ul>
+          <li>Cerca un colore, una riga o una colonna con <b>una sola casella libera</b>: lì c'è Ayo.</li>
+          <li>Se le caselle libere di un colore stanno <b>tutte in una riga o in una colonna</b>, gli altri colori in quella riga o colonna non hanno Ayo. Vale anche al contrario: se in una riga o colonna è rimasto libero un colore solo, il suo Ayo è lì.</li>
+          <li>Se a un colore restano poche caselle, una casella che le <b>escluderebbe tutte</b> non può avere Ayo.</li>
+        </ul>
+        <p>Sopra la griglia ci sono gli Ayo trovati su quelli da trovare (es. «3/12») e il tempo. A fine partita, se hai perso, si vedono la casella sbagliata e dov'erano gli Ayo mancanti; «Continua» porta ai <a href="#risultati">Risultati</a>. Uscendo a metà la partita non conta.</p>
+        <h4>Punteggio</h4>
+        <p><b>Punteggio</b>: 100 per ogni Ayo trovato; se li trovi tutti, altri 1000 più un premio per la velocità, che parte da 1000 e scende di 2 al secondo. <b>Ayocoins</b>: 500 se vinci, altrimenti 20 per ogni Ayo trovato prima di sbagliare. <b>Punti aura</b>: punteggio (moltiplicato per la felicità) diviso 10, arrotondato per eccesso.</p>
 
         <h3 id="risultati">Risultati</h3>
         <p>A fine partita la schermata dei Risultati mostra il <b>punteggio</b> (che sale da quello di base a quello moltiplicato per la felicità), il <b>record</b> personale (anche lui moltiplicato), gli <b>Ayocoins</b> guadagnati, i <b>punti aura</b> con la barra del livello che si riempie e, se capita, «NUOVO RECORD» e «LIVELLO N!». Poi <b>Rigioca</b> o <b>Home</b>.</p>

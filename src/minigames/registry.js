@@ -20,6 +20,8 @@ import { KartSetupScene } from './ayoKart/KartSetupScene.js';
 import { createRoyaleTextures } from './ayoRoyale/art.js';
 import { AyoRoyaleScene, KILL_MONEY, MINIGAME_ID as AYO_ROYALE, PLACE_MONEY } from './ayoRoyale/AyoRoyaleScene.js';
 import { RoyaleSetupScene } from './ayoRoyale/RoyaleSetupScene.js';
+import { createAyodokuTextures } from './ayodoku/art.js';
+import { AYO_MONEY, AyodokuScene, MINIGAME_ID as AYODOKU, WIN_MONEY, clockText } from './ayodoku/AyodokuScene.js';
 import { createCommonTextures } from './superAyoWorld/art.js';
 import { MINIGAME_ID as SUPER_AYO_WORLD, SuperAyoWorldScene } from './superAyoWorld/SuperAyoWorldScene.js';
 
@@ -88,6 +90,23 @@ export const MINIGAMES = [
       ['ELIMINATI', String(stats.kills ?? 0)],
       ['DANNI FATTI', String(stats.damage ?? 0)],
       ['CUBI POTENZA', String(stats.cubes ?? 0)],
+    ],
+  },
+  {
+    id: AYODOKU,
+    name: 'Ayodoku',
+    icon: 'ayodoku:icon',
+    createIcon: (scene) => createAyodokuTextures(scene),
+    scene: AyodokuScene,
+    sceneKey: 'Ayodoku',
+    // 500 monete se li trovi tutti, altrimenti 20 per ogni Ayo trovato prima di sbagliare
+    scoreToPoints: (score, stats) => (stats?.won ? WIN_MONEY : (stats?.found ?? 0) * AYO_MONEY),
+    // punti aura: il punteggio finale (già moltiplicato per la felicità) diviso 10, arrotondato per eccesso
+    scoreToAura: (score) => Math.ceil(score / 10),
+    resultRows: (stats) => [
+      ['PARTITA', stats.won ? 'VINTA!' : 'PERSA', stats.won ? COLORS.gold : COLORS.white],
+      ['AYO TROVATI', `${stats.found ?? 0} su ${stats.total ?? '-'}`],
+      ['TEMPO', clockText(stats.timeMs ?? 0)],
     ],
   },
 ];

@@ -16,13 +16,14 @@ const LOGO = `${ROOT}icons/icon-192.png`; // lo stesso logo del gioco
 
 // ─── Nomi mostrati ──────────────────────────────────────────────────────────────────────────────
 
-const MINIGAMES = { super_ayo_world: 'Super Ayo World', ayo_volley: 'Ayo Volley', ayo_kart: 'Ayo Kart', ayo_royale: 'Ayo Battle' };
+const MINIGAMES = { super_ayo_world: 'Super Ayo World', ayo_volley: 'Ayo Volley', ayo_kart: 'Ayo Kart', ayo_royale: 'Ayo Battle', ayodoku: 'Ayodoku' };
 const SCENES = {
   Boot: 'Caricamento', Welcome: 'Benvenuto', Home: 'Home', Minigames: 'Minigiochi', Shop: 'Negozio', Wardrobe: 'Guardaroba',
   Characters: 'Personaggi', Settings: 'Impostazioni', Handshake: 'Handshake', Results: 'Risultati',
   SuperAyoWorld: 'Super Ayo World', VolleySetup: 'Ayo Volley (squadre)', VolleyLobby: 'Ayo Volley (sala online)', AyoVolley: 'Ayo Volley (partita)',
   KartSetup: 'Ayo Kart (partenza)', AyoKart: 'Ayo Kart (gara)',
   RoyaleSetup: 'Ayo Battle (partenza)', AyoRoyale: 'Ayo Battle (partita)',
+  Ayodoku: 'Ayodoku',
 };
 const HANDSHAKES = { high_five: 'Il Ciocco', five_guns: 'Barça Sign' };
 const SLOTS = [
@@ -510,6 +511,10 @@ function describe(row) {
         if (s.kills !== undefined) extra.push(`${s.kills} eliminati`);
         if (s.damage !== undefined) extra.push(`${fmt(s.damage)} danni`);
         if (s.cubes) extra.push(`${s.cubes} Cubi Potenza`);
+      } else if (d.minigame_id === 'ayodoku') {
+        extra.push(s.won ? 'Vinta' : 'Persa');
+        if (s.found !== undefined) extra.push(`${s.found} Ayo su ${s.total}`);
+        if (s.timeMs) extra.push(`tempo ${duration(s.timeMs)}`);
       } else if (d.minigame_id === 'super_ayo_world') {
         if (s.distance !== undefined) extra.push(`${fmt(s.distance)} m`);
         if (s.zonesCleared !== undefined) extra.push(`${s.zonesCleared} scenari`);
