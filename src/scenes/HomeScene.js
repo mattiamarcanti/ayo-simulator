@@ -4,6 +4,7 @@ import { backgroundCardColors, createBackground } from '../backgrounds.js';
 import { getItem } from '../catalog.js';
 import { statLabel } from '../characters.js';
 import { getPlayer, track } from '../cloud/cloud.js';
+import { enablePush, pushInviteAnswered, pushMessage, shouldInvitePush } from '../cloud/push.js';
 import { MINIGAMES } from '../minigames/registry.js';
 import {
   HAPPINESS_DAYS, expireHandshakes, getAura, getEquipped, getHandshakeDays, getHappiness, getHappinessLevel, getPoints, getRecord, canHandshake, todayKey,
@@ -11,6 +12,7 @@ import {
 import { PixelButton } from '../ui/Button.js';
 import { BADGE_W, LevelMeter } from '../ui/LevelMeter.js';
 import { openCoinShop } from '../ui/coinShop.js';
+import { confirmDialog } from '../ui/dialog.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { SpeechBubble } from '../ui/SpeechBubble.js';
 import { announceUnlocks } from '../ui/unlockPopup.js';
@@ -71,10 +73,34 @@ export class HomeScene extends Phaser.Scene {
     if (this.justShook) this.celebrateHandshake();
     if (expired.length) this.time.delayedCall(400, () => this.announceExpired(expired));
     // personaggi sbloccati non ancora annunciati (es. se si è lasciata la schermata dei Risultati prima)
-    this.time.delayedCall(300, () => announceUnlocks(this));
+    // e poi, una volta sola, l'invito ad accendere le notifiche (non sopra la festa dell'handshake)
+    const shook = this.justShook;
+    this.time.delayedCall(300, () => announceUnlocks(this, () => {
+      if (!shook && shouldInvitePush()) this.invitePush();
+    }));
 
     restartOnResize(this);
     enterScene(this);
+  }
+
+  // Finestra che invita ad accendere le notifiche. Il permesso vero lo chiede il telefono dopo "Attiva":
+  // enablePush va chiamata subito, dentro il tocco (iOS). Con "Non ora" l'invito non torna più.
+  invitePush() {
+    const say = (text) => {
+      if (this.sys.isActive()) showToast(this, text, this.L.W / 2, this.L.headerBottom + 28, { maxWidth: this.L.right - this.L.left });
+    };
+    confirmDialog(this, {
+      message: 'Ayo vuole scriverti!',
+      note: "Ti avvisa quando manca l'handshake e quando ci sono novità. Puoi cambiare idea nelle Impostazioni.",
+      confirmLabel: 'Attiva',
+      cancelLabel: 'Non ora',
+      onConfirm: () => {
+        const work = enablePush();
+        pushInviteAnswered();
+        work.then((result) => say(result.ok ? 'Notifiche accese!' : pushMessage(result.error)));
+      },
+      onCancel: pushInviteAnswered,
+    });
   }
 
   // Tutte le misure dipendono da dimensioni dello schermo e safe area.

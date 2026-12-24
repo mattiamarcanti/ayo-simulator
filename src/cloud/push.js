@@ -9,6 +9,7 @@
 import { getPlayer, isCloudEnabled, playerRpc, track } from './cloud.js';
 
 const ENABLED_KEY = 'ayo-simulator-push'; // '1' = il giocatore ha acceso le notifiche su questo telefono
+const INVITED_KEY = 'ayo-simulator-push-invited'; // '1' = ha già risposto all'invito della Home
 const KEY_TRIES = 5; // la chiave del server si crea alla prima richiesta in assoluto: si aspetta un attimo
 const KEY_WAIT = 1500;
 const SW_WAIT = 10000;
@@ -52,6 +53,23 @@ export function pushStatus() {
   if (Notification.permission === 'denied') return 'denied';
   if (!isCloudEnabled() || !getPlayer()) return 'no_player';
   return isEnabled() && Notification.permission === 'granted' ? 'on' : 'off';
+}
+
+// L'invito della Home ad accendere le notifiche: una volta sola per telefono, e solo a chi può farlo subito.
+export function shouldInvitePush() {
+  try {
+    return localStorage.getItem(INVITED_KEY) !== '1' && pushStatus() === 'off' && Notification.permission === 'default';
+  } catch {
+    return false;
+  }
+}
+
+export function pushInviteAnswered() {
+  try {
+    localStorage.setItem(INVITED_KEY, '1');
+  } catch {
+    // archivio non disponibile: l'invito tornerà
+  }
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
