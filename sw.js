@@ -90,6 +90,35 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(networkFirst(network, key, isPage));
 });
 
+// Notifica spedita dalla Edge Function "push" (supabase/functions/push): { title, body, tag }.
+// Va mostrata sempre, anche col gioco aperto: iOS toglie il permesso a chi riceve notifiche senza mostrarle.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data?.json() ?? {};
+  } catch {
+    // contenuto illeggibile: si mostra il messaggio generico
+  }
+  event.waitUntil(self.registration.showNotification(data.title || 'Ayo Simulator', {
+    body: data.body || 'Ayo ti aspetta!',
+    icon: './icons/icon-192.png',
+    tag: data.tag,
+    lang: 'it',
+  }));
+});
+
+// Toccandola si torna al gioco, se è già aperto, altrimenti si apre.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    // non la guida né il pannello admin, che stanno sotto lo stesso indirizzo
+    const game = windows.find((client) => [ROOT, `${ROOT}index.html`].includes(client.url.split(/[?#]/)[0]));
+    if (game) await game.focus();
+    else await self.clients.openWindow(ROOT);
+  })());
+});
+
 function save(key, response) {
   if (!response.ok || response.type !== 'basic') return undefined;
   // La copia va fatta subito, prima che il gioco inizi a leggere la risposta.

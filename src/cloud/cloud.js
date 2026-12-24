@@ -459,6 +459,13 @@ async function touchSession() {
 // Stato per le Impostazioni: { pending: attività in coda, lastSync: Date o null, problem: 'offline' | 'error' | null }
 export const syncStatus = () => ({ pending: outbox.length, lastSync, problem: lastError });
 
+// Funzione del database che ha bisogno del giocatore (es. le notifiche, push.js): prima controlla che questo
+// telefono sia collegato.
+export async function playerRpc(name, args) {
+  if (!CLOUD_ENABLED || !player || !(await ensureLinked())) throw new Error('Telefono non collegato a un giocatore');
+  return api.rpc(name, args);
+}
+
 // ------------------------------------------------------------------ account
 
 // Errore delle chiamate di rete in un codice di MESSAGES.
