@@ -1,4 +1,4 @@
-// Pannello dell'amministratore di Ayo Simulator (pagina admin/, nessun link dal gioco).
+// Pannello dell'amministratore di Ayo Simulator (pagina admin/, aperta dalle Impostazioni del gioco: "Area riservata").
 //
 // - Si entra con email e password di Supabase Auth. Tutti i dati arrivano dalle funzioni admin_* del
 //   database (supabase/migrations/003_admin_panel.sql), che rispondono solo agli utenti in private.admins:
@@ -11,6 +11,7 @@ const AUTH_KEY = 'ayo-admin-auth';
 const ROOT = '../'; // la pagina sta in admin/, i file del gioco un livello sopra
 const PAGE = 100; // righe dello storico per pagina
 const ONLINE_MS = 3 * 60 * 1000; // "online" = attività negli ultimi 3 minuti
+const TEST_SITE = 'http://mattiamarcant.altervista.org/ayo-simulator/'; // sito di test (branch test)
 const LOGO = `${ROOT}icons/icon-192.png`; // lo stesso logo del gioco
 
 // ─── Nomi mostrati ──────────────────────────────────────────────────────────────────────────────
@@ -1118,6 +1119,7 @@ async function render() {
       h('div', { class: 'topbar' },
         logo(32),
         h('h1', {}, 'Ayo Admin'),
+        h('a', { class: 'btn small nowrap', href: TEST_SITE, target: '_blank', rel: 'noopener' }, 'Sito di test'),
         h('button', { class: 'btn icon-btn', title: 'Aggiorna', onclick: render }, '↻'),
         h('button', { class: 'btn small', onclick: logout }, 'Esci')),
       h('nav', { class: 'tabs' }, TABS.map(([t, label]) => h('a', { href: `#${t}`, class: t === tabOn ? 'on' : '' }, label)))),

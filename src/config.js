@@ -88,6 +88,10 @@ export const TEST_MODE = {
 // guida/index.html, pubblicata insieme al gioco. null = il pulsante dice "Guida in arrivo!".
 export const GUIDE_URL = './guida/';
 
+// Area riservata (Impostazioni → "Area riservata" → "Entra"): il pannello dell'admin, sempre quello del
+// sito vero, anche aprendolo dal sito di test o in locale. Si entra solo con l'account admin.
+export const ADMIN_URL = 'https://mattiamarcanti.github.io/ayo-simulator/admin/';
+
 // Monete con soldi veri (scheda "Compra monete", toccando il saldo): si paga col PayPal.me di Ayo,
 // il prezzo del pacchetto è già scritto nel link. Le monete non arrivano da sole: l'admin vede il
 // pagamento su PayPal (col nome del giocatore nella nota) e le aggiunge dal pannello.
