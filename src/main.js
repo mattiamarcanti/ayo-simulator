@@ -1,6 +1,7 @@
 import { PHASER_CONFIG, FONT_FAMILY } from './config.js';
 import { BootScene } from './scenes/BootScene.js';
 import { HomeScene } from './scenes/HomeScene.js';
+import { MinigamesScene } from './scenes/MinigamesScene.js';
 import { ShopScene } from './scenes/ShopScene.js';
 import { WardrobeScene } from './scenes/WardrobeScene.js';
 import { CharactersScene } from './scenes/CharactersScene.js';
@@ -48,7 +49,7 @@ async function start() {
 
   const game = new Phaser.Game({
     ...PHASER_CONFIG,
-    scene: [BootScene, WelcomeScene, HomeScene, ShopScene, WardrobeScene, CharactersScene, SettingsScene, ResultsScene, HandshakeScene, ...MINIGAMES.flatMap((minigame) => minigame.scenes ?? [minigame.scene])],
+    scene: [BootScene, WelcomeScene, HomeScene, MinigamesScene, ShopScene, WardrobeScene, CharactersScene, SettingsScene, ResultsScene, HandshakeScene, ...MINIGAMES.flatMap((minigame) => minigame.scenes ?? [minigame.scene])],
   });
 
   document.getElementById('boot-msg')?.remove();

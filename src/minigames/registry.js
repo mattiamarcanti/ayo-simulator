@@ -1,7 +1,7 @@
 // Elenco dei minigiochi. Aggiungere un minigioco = creare la scena e aggiungere una voce qui:
-// Home e Risultati si aggiornano da soli.
+// la pagina Minigiochi e i Risultati si aggiornano da soli.
 //
-// - icon: chiave della texture mostrata nella card della Home (createIcon la disegna se serve)
+// - icon: chiave della texture mostrata nella card della pagina Minigiochi (createIcon la disegna se serve)
 // - scene / sceneKey: la scena Phaser del minigioco (o scenes, se sono più di una: sceneKey è quella
 //   da cui si parte); a fine partita va a 'Results' con { minigameId, score, stats }
 // - scoreToPoints(score, stats): quante monete (da spendere nel negozio) vale la partita

@@ -459,7 +459,7 @@ function drawIcons(scene) {
     '11..11',
   ], { 1: '#f4f4f4' });
 
-  // icona della card nella Home: cielo, prato, moneta e skate
+  // icona della card nella pagina Minigiochi: cielo, prato, moneta e skate
   makeSheet(scene, 'saw:icon', 36, 36, 1, (p) => {
     p.rect(0, 0, 36, 24, '#3b7fd9').rect(0, 12, 36, 12, '#5ea8ef');
     p.circle(8, 6, 3, '#ffffff').circle(12, 6, 2, '#ffffff').rect(6, 7, 9, 2, '#ffffff');

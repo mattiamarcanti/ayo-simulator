@@ -17,7 +17,7 @@ const LOGO = `${ROOT}icons/icon-192.png`; // lo stesso logo del gioco
 
 const MINIGAMES = { super_ayo_world: 'Super Ayo World', ayo_volley: 'Ayo Volley', ayo_kart: 'Ayo Kart', ayo_royale: 'Ayo Battle' };
 const SCENES = {
-  Boot: 'Caricamento', Welcome: 'Benvenuto', Home: 'Home', Shop: 'Negozio', Wardrobe: 'Guardaroba',
+  Boot: 'Caricamento', Welcome: 'Benvenuto', Home: 'Home', Minigames: 'Minigiochi', Shop: 'Negozio', Wardrobe: 'Guardaroba',
   Characters: 'Personaggi', Settings: 'Impostazioni', Handshake: 'Handshake', Results: 'Risultati',
   SuperAyoWorld: 'Super Ayo World', VolleySetup: 'Ayo Volley (squadre)', VolleyLobby: 'Ayo Volley (sala online)', AyoVolley: 'Ayo Volley (partita)',
   KartSetup: 'Ayo Kart (partenza)', AyoKart: 'Ayo Kart (gara)',

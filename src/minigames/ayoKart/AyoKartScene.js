@@ -1200,7 +1200,7 @@ export class AyoKartScene extends Phaser.Scene {
     }));
     y += 72;
     layer.add(new PixelButton(this, L.W / 2, y, {
-      width: w, height: 56, label: 'Esci', fontSize: TEXT_SIZE.normal, face: COLORS.red, faceLight: COLORS.orange, onClick: () => goTo(this, 'Home'),
+      width: w, height: 56, label: 'Esci', fontSize: TEXT_SIZE.normal, face: COLORS.red, faceLight: COLORS.orange, onClick: () => goTo(this, 'Minigames'),
     }));
     y += 52;
     layer.add(pixelText(this, L.W / 2, y, 'Uscendo la gara non conta\ne non vinci Ayocoins.', { size: TEXT_SIZE.small, color: COLORS.mist, align: 'center' }).setOrigin(0.5, 0));

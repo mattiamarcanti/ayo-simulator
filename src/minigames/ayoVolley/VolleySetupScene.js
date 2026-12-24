@@ -92,7 +92,7 @@ export class VolleySetupScene extends Phaser.Scene {
     g.fillStyle(hex(COLORS.ink)).fillRect(0, 0, L.W, L.headerBottom);
     g.fillStyle(hex(COLORS.slate)).fillRect(0, L.headerBottom, L.W, 2);
     const midY = L.safe.top + HEADER_H / 2;
-    new PixelButton(this, L.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Home') });
+    new PixelButton(this, L.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Minigames') });
     pixelText(this, L.left + 56, midY, 'Ayo Volley').setOrigin(0, 0.5);
     // sfide online con chi è nella sala d'attesa in quel momento (serve internet e il nome online)
     const online = onlineAvailability();

@@ -214,7 +214,6 @@
     "image": "assets/backgrounds/dark_ayo.png",
     "ground": 108,
     "cardColor": "#000000",
-    "lightText": true,
     "price": 6000
   },
   {
@@ -224,7 +223,6 @@
     "image": "assets/backgrounds/cyberpunk.png",
     "ground": 108,
     "cardColor": "#5a1e8c",
-    "lightText": true,
     "price": 7000
   },
   {

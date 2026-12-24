@@ -12,7 +12,7 @@ export function createKartTextures(scene) {
   }, { outline: OUT });
 }
 
-// Icona della card nella Home: un kart rosso in pista col traguardo a scacchi.
+// Icona della card nella pagina Minigiochi: un kart rosso in pista col traguardo a scacchi.
 function drawIcon(scene) {
   makeSheet(scene, 'kart:icon', 36, 36, 1, (p) => {
     p.rect(0, 0, 36, 14, '#5fb8ff').rect(0, 10, 36, 4, '#a8ddff');

@@ -116,8 +116,9 @@ export class Arena {
         c.fillRect(x * px, z * px, px, px);
       }
     }
+    if (theme.court) this.paintCourts(c, px);
     const [kind, color] = theme.specks;
-    for (let i = 0; i < 520; i++) {
+    for (let i = 0; i < (kind === 'none' ? 0 : 520); i++) {
       const x = r.range(0, SIZE) * px;
       const y = r.range(0, SIZE) * px;
       if (kind === 'flower') {
@@ -171,6 +172,49 @@ export class Arena {
     mesh.position.set(SIZE / 2, 0, SIZE / 2);
     mesh.receiveShadow = true;
     this.scene.add(mesh);
+  }
+
+  // Campetto di pallavolo: sei campi dipinti a terra con le misure vere (18 × 9, una casella = un metro), con le
+  // linee bianche, le linee dei tre metri e la rete vista dall'alto. Sono solo disegni: ci si cammina sopra.
+  paintCourts(c, px) {
+    const { theme, r } = this;
+    const [W, H] = [18, 9];
+    const [cols, rows] = [2, 3];
+    const line = 0.1 * px;
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const x0 = Math.round((SIZE / cols) * (i + 0.5) - W / 2);
+        const z0 = Math.round((SIZE / rows) * (j + 0.5) - H / 2);
+        for (let z = 0; z < H; z++) {
+          for (let x = 0; x < W; x++) {
+            // la zona d'attacco (tre metri dalla rete) è più scura
+            const attack = Math.abs(x + 0.5 - W / 2) < 3;
+            c.fillStyle = css(theme.court, (attack ? -6 : 0) + ((x + z) % 2 ? 1.2 : -1.2) + r.range(-0.6, 0.6));
+            c.fillRect((x0 + x) * px, (z0 + z) * px, px, px);
+          }
+        }
+        c.fillStyle = '#ffffff';
+        for (const x of [0, W / 2 - 3, W / 2 + 3, W]) c.fillRect((x0 + x) * px - line / 2, z0 * px - line / 2, line, H * px + line);
+        for (const z of [0, H]) c.fillRect(x0 * px - line / 2, (z0 + z) * px - line / 2, W * px + line, line);
+        // la rete, con l'ombra e i due pali
+        const nx = (x0 + W / 2) * px;
+        const top = (z0 - 0.5) * px;
+        const len = (H + 1) * px;
+        c.fillStyle = 'rgba(20, 16, 40, 0.28)';
+        c.fillRect(nx + 5, top + 5, 13, len);
+        c.fillStyle = '#23253a';
+        c.fillRect(nx - 8, top, 16, len);
+        c.fillStyle = '#f4f4f4';
+        for (let y = top; y < top + len; y += 8) c.fillRect(nx - 8, y, 16, 2);
+        for (const x of [-9, -1, 7]) c.fillRect(nx + x, top, 2, len);
+        for (const y of [top, top + len]) {
+          c.fillStyle = '#d6303f';
+          c.beginPath();
+          c.arc(nx, y, 11, 0, 7);
+          c.fill();
+        }
+      }
+    }
   }
 
   // Una sola superficie per tutti i laghetti: dove c'è acqua lo dice un'immagine SIZE × SIZE sfumata, così le
@@ -305,6 +349,39 @@ export class Arena {
         flower.translate(0, 1.42, 0);
         return mergeAll(THREE, [arm(0.24, 0.9, 0, 0.68), arm(0.12, 0.28, 0.4, 0.78), arm(0.12, 0.34, -0.4, 0.62), arm(0.11, 0.1, 0.27, 0.62), arm(0.11, 0.1, -0.27, 0.44), this.paint(flower, () => [2.6, 0.7, 1.5])]);
       }
+      case 'ball': {
+        // pallone da pallavolo gigante: un cubo gonfiato a sfera, ogni faccia con tre strisce come quello vero
+        const N = 6;
+        const box = new THREE.BoxGeometry(2, 2, 2, N, N, N);
+        const flat = box.toNonIndexed();
+        box.dispose();
+        const p = flat.attributes.position;
+        const tints = [];
+        for (let i = 0; i < p.count; i += 3) {
+          const mid = ['getX', 'getY', 'getZ'].map((get) => (p[get](i) + p[get](i + 1) + p[get](i + 2)) / 3);
+          const face = mid.findIndex((v) => Math.abs(v) > 0.999);
+          const across = mid[(face + 1) % 3];
+          tints.push(Math.abs(across) < 1 / 3 ? [1, 1, 1] : across > 0 ? [1, 0.72, 0.08] : [0.1, 0.32, 0.85]);
+        }
+        const v = new THREE.Vector3();
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).normalize().multiplyScalar(0.54);
+          p.setXYZ(i, v.x, v.y, v.z);
+        }
+        flat.rotateZ(0.5);
+        flat.rotateX(0.35);
+        const body = this.paint(flat);
+        const { color, normal } = body.attributes;
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).normalize();
+          normal.setXYZ(i, v.x, v.y, v.z); // liscio, senza spigoli
+          const k = 0.8 + 0.25 * Math.max(0, v.y);
+          const t = tints[Math.floor(i / 3)];
+          color.setXYZ(i, t[0] * k, t[1] * k, t[2] * k);
+        }
+        body.translate(0, 0.5, 0);
+        return body;
+      }
       case 'candy': {
         // cilindro a spicchi bianchi e colorati
         const g = new THREE.CylinderGeometry(0.46, 0.48, 1, 16, 1);
@@ -375,7 +452,7 @@ export class Arena {
     this.wallMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
     this.theme.walls.forEach(([shape, color], i) => {
       const flat = shape === 'block' || shape === 'candy';
-      this.instances(this.wallGeometry(shape), this.wallMaterial, this.cells(i ? T.WALL2 : T.WALL), color, { turn: !flat, spread: flat ? 0.02 : 0.12, cast: true, receive: true });
+      this.instances(this.wallGeometry(shape), this.wallMaterial, this.cells(i ? T.WALL2 : T.WALL), color, { turn: !flat, spread: flat || shape === 'ball' ? 0.02 : 0.12, cast: true, receive: true });
     });
   }
 
@@ -399,7 +476,7 @@ export class Arena {
       const z = r.int(-OUT - 4, SIZE + OUT);
       if (x < -2 || z < -2 || x > SIZE + 1 || z > SIZE + 1) far.push([x, z]);
     }
-    this.instances(this.wallGeometry(theme.walls[1][0]), this.wallMaterial, far.slice(0, 110), theme.walls[1][1], { spread: 0.3, cast: true });
+    this.instances(this.wallGeometry(theme.walls[1][0]), this.wallMaterial, far.slice(0, 110), theme.walls[1][1], { spread: theme.walls[1][0] === 'ball' ? 0.02 : 0.3, cast: true });
     this.instances(this.bushGeometry(theme.bush[0]), this.bushMaterial, far.slice(110), theme.bush[1], {});
   }
 

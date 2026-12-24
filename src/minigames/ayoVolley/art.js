@@ -684,7 +684,7 @@ function drawBall(scene) {
   }, { outline: OUT });
 }
 
-// Icona della card nella Home: pallone sopra la rete in un palazzetto.
+// Icona della card nella pagina Minigiochi: pallone sopra la rete in un palazzetto.
 function drawIcon(scene) {
   makeSheet(scene, 'volley:icon', 36, 36, 1, (p) => {
     p.rect(0, 0, 36, 24, '#2a2350').rect(0, 18, 36, 6, '#3a2f6a');

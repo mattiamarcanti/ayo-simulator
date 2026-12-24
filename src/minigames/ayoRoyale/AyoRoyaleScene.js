@@ -137,7 +137,8 @@ export class AyoRoyaleScene extends Phaser.Scene {
         className: 'box',
         children: [
           turned && { className: 'phone' },
-          { tag: 'h2', className: 'gold', text: this.mapName },
+          { tag: 'h2', className: 'gold', text: this.match.map.layout.name },
+          { tag: 'h2', className: 'gold place', text: this.theme.name },
           { tag: 'p', className: 'light', text: `${PLAYERS} giocatori, una mappa che si restringe: vince l'ultimo che resta` },
           { tag: 'p', className: 'light blink', text: turned ? 'Gira il telefono e tocca per iniziare' : 'Tocca per iniziare' },
         ],
@@ -525,7 +526,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
           {
             className: 'row',
             children: [
-              { tag: 'button', className: 'red', text: 'Esci', onClick: () => goTo(this, 'Home') },
+              { tag: 'button', className: 'red', text: 'Esci', onClick: () => goTo(this, 'Minigames') },
               { tag: 'button', className: 'green', text: 'Riprendi', onClick: () => this.resume() },
             ],
           },

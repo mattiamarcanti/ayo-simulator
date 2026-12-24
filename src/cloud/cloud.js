@@ -38,7 +38,7 @@ const PULL_MS = 30000; // tornando al gioco dopo almeno questo tempo si riguarda
 const CHANGES_MS = 60000; // ogni quanto, al massimo, si chiede se l'admin ha cambiato qualcosa
 const APPLIED_KEY = 'ayo-simulator-admin-changes'; // modifiche dell'admin già applicate (per non rifarle)
 // schermate che si possono ricostruire se arriva un salvataggio più recente da un altro dispositivo
-const SAFE_SCENES = ['Home', 'Shop', 'Wardrobe', 'Characters', 'Settings'];
+const SAFE_SCENES = ['Home', 'Minigames', 'Shop', 'Wardrobe', 'Characters', 'Settings'];
 
 // Messaggi per il giocatore, dagli errori di Supabase e delle funzioni del database.
 const MESSAGES = {
