@@ -31,7 +31,7 @@ import { enterScene, goTo, restartOnResize } from './nav.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
-const SHOW_H = 300; // riquadro del personaggio scelto; almeno: cresce per la scheda più lunga (`showHeight`)
+const SHOW_H = 230; // riquadro del personaggio scelto; almeno: cresce per la scheda più lunga (`showHeight`)
 const AYO_DESCRIPTION = "Il protagonista del gioco. È bellissimo e tutte lo vogliono. Ha un'ottima intesa con Lello.";
 const CARD_H = 96;
 const MIN_CARD_W = 80;
@@ -41,8 +41,14 @@ const BONUS_W = 40; // " (+n)" accanto al valore
 const LABEL_W = 96; // nome della statistica ("Schiacciata", "Effetto Wow")
 const TABS = [['info', 'INFO'], ['sport', 'SPORT'], ['battle', 'BATTLE']];
 const TAB_GAP = 4;
-const TAB_H = 22;
-const BODY_Y = 82; // dove comincia il contenuto della scheda, dall'alto del riquadro
+const COURT_W = 88; // il pezzo di campo col personaggio, a sinistra
+const COURT_MID = 8 + COURT_W / 2;
+const INFO_X = 8 + COURT_W + 10; // dove comincia la colonna di destra
+const TAB_Y = 41;
+const TAB_H = 20;
+const BODY_Y = 68; // dove comincia il contenuto della scheda, dall'alto del riquadro
+const STAT_ROW = 14;
+const DESC_TEXT = { size: TEXT_SIZE.small, color: COLORS.mist, lineSpacing: 3, add: false };
 const MOVES = [['attack', 'ATTACCO'], ['super', 'SUPER ATTACCO']];
 
 export class CharactersScene extends Phaser.Scene {
@@ -83,7 +89,9 @@ export class CharactersScene extends Phaser.Scene {
     const right = W - safe.right - MARGIN;
     const headerBottom = safe.top + HEADER_H;
     const showTop = headerBottom + 10;
-    const showH = this.showHeight(right - (left + 124) - 10);
+    const infoW = right - (left + INFO_X) - 10;
+    const descH = this.descHeight(infoW);
+    const showH = this.showHeight(infoW, descH);
     const gridTop = showTop + showH + 34;
     const bottom = H - safe.bottom - 12;
     const width = right - left;
@@ -91,31 +99,35 @@ export class CharactersScene extends Phaser.Scene {
     const cardW = evenDown((width - GAP * (cols - 1)) / cols);
     const gridW = cols * cardW + GAP * (cols - 1);
     return {
-      W, H, safe, left, right, headerBottom, showTop, showH, gridTop, cols, cardW,
+      W, H, safe, left, right, headerBottom, showTop, showH, descH, gridTop, cols, cardW,
       gridLeft: left + Math.floor((width - gridW) / 2), gridW, gridH: Math.max(CARD_H, bottom - gridTop),
     };
+  }
+
+  // Altezza della descrizione più lunga: DOTI comincia sotto a quella, alla stessa altezza per tutti.
+  descHeight(maxW) {
+    // Ayo Robot e Baby Ayo hanno la loro descrizione
+    const texts = [AYO_DESCRIPTION, ...specialItems().map((item) => item.bio ?? ''), ...getCharacters().map((c) => c.description ?? '')];
+    return Math.max(...texts.map((text) => {
+      const desc = pixelText(this, 0, 0, text, { ...DESC_TEXT, wrapWidth: maxW });
+      const h = Math.ceil(desc.height);
+      desc.destroy();
+      return h;
+    }));
   }
 
   // Altezza del riquadro del personaggio scelto: quanto basta per la scheda più lunga di tutti i personaggi
   // e, per chi si compra, per il pulsante col prezzo in basso a destra (INFO e SPORT).
   // È la stessa per tutti e per tutte le schede, così niente si sposta cambiando personaggio o scheda.
-  showHeight(maxW) {
-    const groupsH = (tab) => tabGroups(tab).reduce((h, [, info]) => h + 16 + info.stats.length * 15 + 6, 0);
+  showHeight(maxW, descH) {
+    const groupsH = (tab) => tabGroups(tab).reduce((h, [, info]) => h + 16 + info.stats.length * STAT_ROW + 6, 0);
     const sport = BODY_Y + groupsH('sport') + 16 + 34; // le frecce dello stile di guida arrivano 34 sotto l'etichetta
+    const info = BODY_Y + descH + 10 + groupsH('info');
     let height = SHOW_H;
     for (const id of this.ids()) {
       const c = getCharacter(id);
-      // per Ayo la descrizione più lunga tra le sue versioni (Ayo Robot, Baby Ayo hanno la loro)
-      const texts = id === AYO_ID ? [AYO_DESCRIPTION, ...specialItems().map((item) => item.bio ?? '')] : [characterDescription(id)];
-      const descH = Math.max(...texts.map((text) => {
-        const desc = pixelText(this, 0, 0, text, { size: TEXT_SIZE.small, wrapWidth: maxW, add: false });
-        const h = Math.ceil(desc.height);
-        desc.destroy();
-        return h;
-      }));
-      const info = BODY_Y + Math.max(14, descH) + 14 + groupsH('info');
       const buyable = !canPlayCharacter(id) && Number.isFinite(c?.price);
-      height = Math.max(height, Math.max(info, sport) + (buyable ? 56 : 12), this.battleHeight(id, maxW) + 12);
+      height = Math.max(height, Math.max(info, sport) + (buyable ? 56 : 12), this.battleHeight(id, maxW) + 10);
     }
     return height;
   }
@@ -213,11 +225,11 @@ export class CharactersScene extends Phaser.Scene {
 
     const g = new Phaser.GameObjects.Graphics(this);
     // un pezzo di campo sotto al personaggio
-    g.fillStyle(hex('#2f6fd6')).fillRoundedRect(L.left + 8, top + 8, 104, L.showH - 16, 6);
+    g.fillStyle(hex('#2f6fd6')).fillRoundedRect(L.left + 8, top + 8, COURT_W, L.showH - 16, 6);
     g.fillStyle(hex('#2c68cc'));
     const stripesEnd = top + L.showH - 14; // prima degli angoli tondi
-    for (let y = top + 14; y < stripesEnd; y += 16) g.fillRect(L.left + 8, y, 104, Math.min(8, stripesEnd - y));
-    g.fillStyle(hex('#f4f4f4')).fillRect(L.left + 8, top + L.showH - 48, 104, 2);
+    for (let y = top + 14; y < stripesEnd; y += 16) g.fillRect(L.left + 8, y, COURT_W, Math.min(8, stripesEnd - y));
+    g.fillStyle(hex('#f4f4f4')).fillRect(L.left + 8, top + L.showH - 48, COURT_W, 2);
     this.show.add(g);
 
     // il personaggio in piedi (grande se c'è posto): Ayo vestito come nel guardaroba, gli altri con la
@@ -225,8 +237,8 @@ export class CharactersScene extends Phaser.Scene {
     // se ce l'hanno (le ragazze: "torso" e "legs" nel catalogo)
     const S = L.W >= 360 ? 2 : 1;
     this.player = id === AYO_ID
-      ? new AyoSprite(this, L.left + 60, top + L.showH - 14, this.equipped, { scale: S })
-      : new AyoSprite(this, L.left + 60, top + L.showH - 14, CHARACTER_OUTFIT, {
+      ? new AyoSprite(this, L.left + COURT_MID, top + L.showH - 14, this.equipped, { scale: S })
+      : new AyoSprite(this, L.left + COURT_MID, top + L.showH - 14, CHARACTER_OUTFIT, {
         scale: S,
         head: headLayerTexture(this, id),
         arms: armsLayerTexture(this, id),
@@ -236,14 +248,14 @@ export class CharactersScene extends Phaser.Scene {
     this.player.startIdle();
 
     // nome, stato, descrizione
-    const x = L.left + 124;
+    const x = L.left + INFO_X;
     const maxW = L.right - x - 10;
     // con almeno una versione speciale (Ayo Robot, Baby Ayo) il nome di Ayo sta tra due frecce: si passa
     // da un Ayo all'altro, ed è quello che si vede ovunque (si indossa come nella scheda SPECIALI)
     const versions = id === AYO_ID ? ayoVersions() : [];
-    const name = pixelText(this, x, top + 12, characterName(id), { size: TEXT_SIZE.normal, add: false });
+    const name = pixelText(this, x, top + 8, characterName(id), { size: TEXT_SIZE.normal, add: false });
     if (versions.length > 1) {
-      this.versionPicker(name, x, top + 16, maxW, versions);
+      this.versionPicker(name, x, top + 14, maxW, versions);
     } else if (name.width > maxW) name.setFontSize(TEXT_SIZE.small);
     // dalla scritta più lunga alla più corta: la prima che sta nel riquadro (con un prezzo alto,
     // es. 1000000, "Si sblocca con 1000000 Ayocoins" esce dalla card sugli schermi stretti)
@@ -256,13 +268,13 @@ export class CharactersScene extends Phaser.Scene {
       else status = ['Presto disponibile'];
       statusColor = COLORS.gold;
     }
-    const statusText = pixelText(this, x, top + 34, status[0], { size: TEXT_SIZE.small, color: statusColor, add: false });
+    const statusText = pixelText(this, x, top + 28, status[0], { size: TEXT_SIZE.small, color: statusColor, add: false });
     for (const text of status.slice(1)) {
       if (statusText.width <= maxW) break;
       statusText.setText(text);
     }
     this.show.add([name, statusText]);
-    this.tabRow(x, top + 50, maxW);
+    this.tabRow(x, top + TAB_Y, maxW);
     const battle = this.tab === 'battle';
     let photos = [];
     if (battle) photos = this.battleInfo(id, x, top + BODY_Y, maxW).photos;
@@ -275,15 +287,15 @@ export class CharactersScene extends Phaser.Scene {
     for (const p of photos) panel.strokeRect(p.x, p.y, p.w, p.h);
     this.show.addAt(panel, 0);
     // il pulsante col prezzo: in INFO e SPORT in basso a destra; in BATTLE lì ci sono le mosse, quindi sopra al personaggio
-    if (battle) this.buyButton(c, owned, L.left + 60, top + 38, 92);
+    if (battle) this.buyButton(c, owned, L.left + COURT_MID, top + 36, COURT_W - 8);
     else this.buyButton(c, owned, L.right - 58, top + L.showH - 30, 100);
   }
 
   // Scheda INFO: descrizione e doti.
   characterInfo(id, x, y, maxW) {
-    const desc = pixelText(this, x, y, characterDescription(id), { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: maxW, add: false });
+    const desc = pixelText(this, x, y, characterDescription(id), { ...DESC_TEXT, wrapWidth: maxW });
     this.show.add(desc);
-    this.statGroups(id, 'info', x, y + Math.max(14, Math.ceil(desc.height)) + 14, maxW);
+    this.statGroups(id, 'info', x, y + this.L.descH + 10, maxW);
   }
 
   // I gruppi di statistiche di una scheda, uno sotto l'altro. Restituisce la y dopo l'ultimo.
@@ -372,13 +384,13 @@ export class CharactersScene extends Phaser.Scene {
   // accanto alla foto c'è il nome, e la spiegazione sta sotto. Restituisce dove finisce (end) e le foto da mostrare.
   battleInfo(id, x, y, maxW) {
     for (const [label, text, value] of kitStats(id)) y = this.statBar(x, y, label, value, maxW - 8, 0, text);
-    y += 6;
+    y += 5;
     const narrow = maxW < 200;
-    const w = narrow ? 56 : evenDown(maxW * 0.4);
+    const w = narrow ? 56 : evenDown(Math.min(88, maxW * 0.36));
     const h = Math.round(w * 0.64);
     const photos = [];
     const write = (text, tx, ty, wrapWidth, color = COLORS.white) => {
-      const t = pixelText(this, tx, ty, text, { size: TEXT_SIZE.small, color, wrapWidth, add: false });
+      const t = pixelText(this, tx, ty, text, { ...DESC_TEXT, color, wrapWidth });
       this.show.add(t);
       return ty + Math.ceil(t.height);
     };
@@ -386,15 +398,15 @@ export class CharactersScene extends Phaser.Scene {
       const move = kitFor(id)[key];
       const side = x + w + 8;
       write(label, x, y, maxW, COLORS.gold);
-      y += 14;
-      if (!narrow) y = write(move.name, x, y, maxW) + 5;
+      y += 12;
+      if (!narrow) y = write(move.name, x, y, maxW) + 4;
       photos.push({ src: movePhoto(id, key), x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
       const beside = write(narrow ? move.name : move.text, side, y, x + maxW - side, narrow ? COLORS.white : COLORS.mist);
       y = Math.max(y + h, beside);
-      if (narrow) y = write(move.text, x, y + 5, maxW, COLORS.mist);
-      y += 9;
+      if (narrow) y = write(move.text, x, y + 4, maxW, COLORS.mist);
+      y += 7;
     }
-    return { end: y - 9, photos };
+    return { end: y - 7, photos };
   }
 
   // Una riga di statistica: nome, barra e valore (0-100). Restituisce la y della riga dopo.
@@ -412,7 +424,7 @@ export class CharactersScene extends Phaser.Scene {
       g,
       pixelText(this, bx + barW + 6, y, bonus > 0 ? `${value} (+${bonus})` : text, { size: TEXT_SIZE.small, color, add: false }),
     ]);
-    return y + 15;
+    return y + STAT_ROW;
   }
 
   // Lo stile di guida di Ayo tra due frecce, centrato sulla riga cy: ogni freccia passa allo stile
