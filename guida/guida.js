@@ -53,6 +53,9 @@ const AYO = {
 // da src/minigames/ayoKart/AyoKartScene.js
 const POSITION_POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 const POSITION_MONEY = [500, 400, 330, 280, 240, 210, 180, 160, 140, 120, 110, 100];
+// da src/minigames/ayoRoyale/AyoRoyaleScene.js
+const PLACE_POINTS = [3000, 2200, 1800, 1500, 1200, 1000, 800, 600, 400, 200];
+const PLACE_MONEY = [500, 350, 280, 240, 210, 180, 160, 140, 120, 100];
 
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
@@ -243,6 +246,18 @@ function fillKart() {
   });
 }
 
+function fillRoyale() {
+  const table = $('royale-table');
+  table.append(el('tr', {}, [el('th', { text: 'Posizione' }), el('th', { text: 'Punteggio di base' }), el('th', { text: 'Ayocoins' })]));
+  PLACE_POINTS.forEach((points, i) => {
+    table.append(el('tr', {}, [
+      el('td', { class: 'center', text: `${i + 1}°` }),
+      el('td', { class: 'num', text: num(points) }),
+      el('td', { class: 'num', text: num(PLACE_MONEY[i]) }),
+    ]));
+  });
+}
+
 function fillLevels(characters) {
   const table = $('levels-table');
   table.replaceChildren(el('tr', {}, [el('th', { text: 'Livello' }), el('th', { text: 'Aura per salire' }), el('th', { text: 'Aura totale' }), el('th', { text: 'Colore' }), el('th', { text: 'Si sblocca' })]));
@@ -370,6 +385,7 @@ async function start() {
   fillCoinPacks();
   fillHappiness();
   fillKart();
+  fillRoyale();
 
   const [items, characters, quotes, info] = await Promise.all([
     getJSON('data/items.json'), getJSON('data/characters.json'), getJSON('data/quotes.json'), getJSON('data/version.json'),

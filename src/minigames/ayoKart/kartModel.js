@@ -565,7 +565,7 @@ export class KartModel {
 
 // ------------------------------------------------------------------ pilota VRM
 
-class VrmDriver {
+export class VrmDriver {
   constructor(vrm, parent, rig) {
     const THREE = getThree();
     this.THREE = THREE;

@@ -1,0 +1,183 @@
+// Ayo Royale: il personaggio 3D nell'arena. Usa gli stessi modelli .vrm di Ayo Volley e Ayo Kart (e lo stesso
+// scheletro dei piloti, VrmDriver), con la testa più grande così si riconosce dall'alto. Le pose sono calcolate
+// qui: fermo, corsa, lancio, colpo a due mani, esultanza, stordito.
+import { getThree } from '../ayoVolley/three.js';
+import { VrmDriver } from '../ayoKart/kartModel.js';
+import { VrmBody } from '../ayoVolley/VrmBody.js';
+
+const HEIGHT = 1.95; // altezza del corpo in caselle (senza contare la testa ingrandita)
+const HEAD = 1.6; // quanto è ingrandita la testa
+const THROW = 0.3; // durata del gesto dell'attacco (secondi)
+
+// Maglie colorate (i modelli hanno quasi tutti vestiti neri, dall'alto non si distinguerebbero). Ayo è bianco.
+const SHIRTS = ['#ffffff', '#ff4a55', '#ffd23f', '#3cc85a', '#ff8a1a', '#b45cff', '#ff5ab4', '#1fd1c8', '#4a7dff', '#b8e04a'];
+
+const mix = (a, b, t) => a + (b - a) * t;
+
+class FighterBody extends VrmDriver {
+  constructor(vrm, parent, shirt) {
+    super(vrm, parent, { seat: { y: 0, z: 0 } });
+    const { tintKit, paintShirt, multiply } = VrmBody.prototype;
+    if (shirt) tintKit.call({ THREE: this.THREE, vrm, paintShirt, multiply }, { jersey: shirt, shorts: '#5a6a8a' });
+    const hips = this.bone('hips').position.y;
+    this.s = HEIGHT / Math.max(0.5, hips * 1.86);
+    vrm.scene.scale.setScalar(this.s);
+    vrm.scene.position.set(0, 0, 0);
+    vrm.humanoid.getRawBoneNode('head')?.scale.setScalar(HEAD);
+    vrm.scene.traverse((o) => {
+      if (o.isMesh) o.castShadow = true;
+    });
+    this.curl(0.45);
+  }
+
+  // s: { phase, run (0-1), attack (secondi dall'ultimo attacco), both (due mani), cheer, stun, time }
+  pose(s) {
+    const V = this.THREE.Vector3;
+    const d = (this.dirs ??= Array.from({ length: 4 }, () => new V()));
+    const { run } = s;
+    const sway = Math.sin(s.time * 2.2) * 0.03;
+    const lean = s.stun ? Math.sin(s.time * 5) * 0.2 : 0;
+    this.aim('spine', 'chest', this.dir(lean + sway, 1, 0.06 + run * 0.2, d[0]));
+    this.aim('neck', 'head', this.dir(lean, 1, 0.05, d[0]));
+    const head = this.bone('head');
+    if (head) head.rotation.set(s.stun ? 0.3 : -0.12, Math.sin(s.time * 0.9) * 0.12 * (1 - run), lean);
+    for (const [side, sx, k] of [['left', 1, 1], ['right', -1, -1]]) {
+      const swing = Math.sin(s.phase) * k;
+      const lift = Math.max(0, Math.cos(s.phase) * k);
+      const thigh = swing * 0.85 * run + 0.12 * run;
+      const shin = thigh - (0.3 + lift * 1.25) * run;
+      this.aim(`${side}UpperLeg`, `${side}LowerLeg`, this.dir(sx * 0.1, -Math.cos(thigh), Math.sin(thigh), d[1]));
+      this.aim(`${side}LowerLeg`, `${side}Foot`, this.dir(sx * 0.02, -Math.cos(shin), Math.sin(shin), d[2]));
+      if (this.bone(`${side}Toes`)) this.aim(`${side}Foot`, `${side}Toes`, this.dir(sx * 0.15, -0.25 - lift * run, 1, d[3]));
+      this.arm3(side, sx, -swing, s, d);
+    }
+  }
+
+  arm3(side, sx, swing, s, d) {
+    const { run } = s;
+    let upper = [sx * 0.38, -1, swing * 0.95 * run + 0.05];
+    let fore = [sx * mix(0.22, 0.02, run), mix(-1, 0.1 + swing * 0.5, run), mix(0.3, 1, run)];
+    const u = s.attack / THROW;
+    if (s.cheer) {
+      const wave = Math.sin(s.time * 9) * 0.18;
+      upper = [sx * (0.55 + wave), 1, 0.05];
+      fore = [sx * (0.1 + wave), 1, 0.05];
+    } else if (u < 1 && (s.both || side === 'right')) {
+      // il braccio parte da dietro la testa e si distende in avanti
+      const t = Math.min(1, u / 0.35);
+      const back = u > 0.6 ? (u - 0.6) / 0.4 : 0;
+      const aim = s.both ? [sx * 0.22, 0.05, 1] : [sx * 0.12, 0.08, 1];
+      const from = s.both ? [sx * 0.5, -0.2, -0.3] : [sx * 0.6, 0.75, -0.5];
+      const out = aim.map((v, i) => mix(from[i], v, t));
+      upper = out.map((v, i) => mix(v, upper[i], back));
+      fore = out.map((v, i) => mix(i === 1 ? v + (1 - t) * 0.6 : v, fore[i], back));
+    }
+    this.aim(`${side}UpperArm`, `${side}LowerArm`, this.dir(...upper, d[1]));
+    this.aim(`${side}LowerArm`, `${side}Hand`, this.dir(...fore, d[2]));
+  }
+}
+
+// Corpo semplice, se il modello manca: una capsula con la faccia del personaggio.
+class SimpleBody {
+  constructor(parent, face, color) {
+    const THREE = getThree();
+    this.group = new THREE.Group();
+    this.free = [];
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
+    const geo = new THREE.CapsuleGeometry(0.28, 0.5, 4, 12);
+    const body = new THREE.Mesh(geo, mat);
+    body.position.y = 0.55;
+    body.castShadow = true;
+    const tex = new THREE.CanvasTexture(face);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+    sprite.scale.set(1, 1.15, 1);
+    sprite.position.y = 1.45;
+    this.group.add(body, sprite);
+    this.free.push(mat, geo, tex, sprite.material);
+    parent.add(this.group);
+  }
+
+  update(s) {
+    this.group.position.y = Math.abs(Math.sin(s.phase)) * 0.12 * s.run;
+  }
+
+  dispose() {
+    this.group.removeFromParent();
+    this.free.forEach((o) => o.dispose());
+  }
+}
+
+export class FighterView {
+  constructor(arena, f, { vrm, face, plain = false }) {
+    const THREE = getThree();
+    this.f = f;
+    this.arena = arena;
+    this.root = new THREE.Group();
+    this.turn = new THREE.Group();
+    this.root.add(this.turn);
+    const color = f.isPlayer ? '#3fc8ff' : '#ff4a55';
+    this.body = vrm ? new FighterBody(vrm, this.turn, plain ? null : SHIRTS[f.index % SHIRTS.length]) : new SimpleBody(this.turn, face, color);
+    // anello a terra: azzurro Ayo, rosso gli altri; quello di Ayo ha la punta verso dove guarda
+    const ring = new THREE.RingGeometry(0.5, 0.64, 32);
+    ring.rotateX(-Math.PI / 2);
+    const fill = new THREE.CircleGeometry(0.52, 28);
+    fill.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false });
+    const soft = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false });
+    this.ring = new THREE.Mesh(ring, mat);
+    this.fill = new THREE.Mesh(fill, soft);
+    this.ring.position.y = 0.05;
+    this.fill.position.y = 0.045;
+    this.ring.renderOrder = this.fill.renderOrder = 2;
+    this.root.add(this.ring, this.fill);
+    this.free = [ring, fill, mat, soft];
+    if (f.isPlayer) {
+      const tip = new THREE.BufferGeometry();
+      tip.setAttribute('position', new THREE.Float32BufferAttribute([-0.2, 0.05, 0.69, 0.2, 0.05, 0.69, 0, 0.05, 0.98], 3));
+      const arrow = new THREE.Mesh(tip, mat);
+      arrow.renderOrder = 2;
+      this.turn.add(arrow);
+      this.free.push(tip);
+    }
+    this.yaw = Math.PI / 2 - f.dir;
+    this.phase = Math.random() * 6;
+    this.run = 0;
+    this.time = Math.random() * 10;
+    this.cheer = false;
+    arena.scene.add(this.root);
+  }
+
+  // shown: chi guarda può vederlo (non è nascosto in un cespuglio).
+  update(dt, shown) {
+    const { f, arena } = this;
+    this.time += dt;
+    const near = Math.abs(f.x - arena.look.x) < 17 && Math.abs(f.z - arena.look.z) < 13;
+    this.root.visible = f.alive && shown && near;
+    // la rotazione va avanti anche quando non si vede, così ricompare già girato
+    let d = Math.PI / 2 - f.dir - this.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.yaw += d * Math.min(1, dt * 16);
+    const speed = Math.hypot(f.vx, f.vz);
+    this.run += (Math.min(1, speed / 2.4) - this.run) * Math.min(1, dt * 12);
+    this.phase += dt * (6 + speed * 1.9);
+    if (!this.root.visible) return;
+    const hop = this.cheer ? Math.abs(Math.sin(this.time * 6)) * 0.35 : Math.abs(Math.cos(this.phase)) * 0.06 * this.run;
+    this.root.position.set(f.x, 0, f.z);
+    this.turn.position.y = hop;
+    this.turn.rotation.y = this.yaw;
+    const type = f.kit.attack.type;
+    this.body.update({
+      phase: this.phase, run: this.run, attack: f.attackTime, both: type === 'wave' || type === 'cone', cheer: this.cheer,
+      stun: f.stun > 0, time: this.time, mood: this.cheer ? 'happy' : f.stun > 0 || f.hp < f.maxHp * 0.25 ? 'sad' : null,
+    }, dt, true, null);
+  }
+
+  dispose() {
+    this.root.removeFromParent();
+    this.body.dispose();
+    this.free.forEach((o) => o.dispose());
+  }
+}

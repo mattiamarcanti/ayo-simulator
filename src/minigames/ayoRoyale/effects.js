@@ -1,0 +1,481 @@
+// Ayo Royale: quello che vola e quello che si disegna a terra: i colpi (un disegno per ogni `kind` di kits.js),
+// le esplosioni, le pozze, i coni e l'indicatore della mira.
+import { getThree } from '../ayoVolley/three.js';
+import { C } from '../ayoKart/particles.js';
+import { mergeAll } from '../ayoKart/world.js';
+
+const COLORS = {
+  volley: '#ffd23f', soccer: '#ffffff', note: '#5fe0a0', disc: '#b45cff', star: '#ffe066', teabag: '#e0b070', teapot: '#ff9a5a',
+  question: '#c07aff', coin: '#ffd23f', rocket: '#ff5a4a', fireball: '#ff7a1a', wave: '#5ab8ff', voice: '#ff7ac8', flash: '#fff6c0',
+  pulse: '#5ab8ff', heal: '#6af08a', dash: '#5fe0a0',
+};
+const linear = (hex) => {
+  const c = new (getThree().Color)(hex);
+  return [c.r * 1.4, c.g * 1.4, c.b * 1.4];
+};
+
+// Immagine dei palloni: spicchi colorati o pentagoni.
+function ballTexture(kind) {
+  const THREE = getThree();
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 32;
+  const c = canvas.getContext('2d');
+  if (kind === 'volley') {
+    ['#ffd23f', '#2f6fd6', '#ffffff', '#ffd23f', '#2f6fd6', '#ffffff', '#ffd23f', '#2f6fd6'].forEach((color, i) => {
+      c.fillStyle = color;
+      c.fillRect(i * 8, 0, 8, 32);
+    });
+  } else if (kind === 'question') {
+    c.fillStyle = '#7a35c8';
+    c.fillRect(0, 0, 64, 32);
+    c.fillStyle = '#ffffff';
+    c.font = 'bold 26px monospace';
+    c.textAlign = 'center';
+    c.fillText('?', 16, 25);
+    c.fillText('?', 48, 25);
+  } else {
+    c.fillStyle = '#ffffff';
+    c.fillRect(0, 0, 64, 32);
+    c.fillStyle = '#20222e';
+    for (const [x, y] of [[6, 8], [22, 20], [38, 8], [54, 20], [14, 30], [46, 30], [30, 0], [62, 2]]) {
+      c.beginPath();
+      c.arc(x, y, 4.5, 0, 7);
+      c.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export class Effects {
+  constructor(arena) {
+    const THREE = getThree();
+    this.THREE = THREE;
+    this.arena = arena;
+    this.scene = arena.scene;
+    this.kinds = new Map();
+    this.flying = new Map(); // colpo -> disegno
+    this.marks = []; // disegni a terra che svaniscono
+    this.puddles = new Map();
+    this.textures = [];
+    this.circle = new THREE.CircleGeometry(1, 40);
+    this.circle.rotateX(-Math.PI / 2);
+    this.ringGeo = new THREE.RingGeometry(0.88, 1, 48);
+    this.ringGeo.rotateX(-Math.PI / 2);
+    this.buildAim();
+  }
+
+  // ------------------------------------------------------------------ colpi
+
+  // Geometria e materiale di un tipo di colpo (fatti la prima volta che serve). size: raggio disegnato.
+  kind(name) {
+    if (this.kinds.has(name)) return this.kinds.get(name);
+    const THREE = this.THREE;
+    const color = COLORS[name] ?? '#ffffff';
+    const plain = (g) => {
+      const out = g.index ? g.toNonIndexed() : g;
+      out.deleteAttribute('uv');
+      return out;
+    };
+    const mat = (o = {}) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.5, ...o });
+    let geometry;
+    let material = mat();
+    switch (name) {
+      case 'volley':
+      case 'soccer':
+      case 'question': {
+        geometry = new THREE.SphereGeometry(1, 14, 10);
+        const map = ballTexture(name);
+        this.textures.push(map);
+        material = new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.35, roughness: 0.6 });
+        break;
+      }
+      case 'note': {
+        const head = plain(new THREE.SphereGeometry(0.62, 10, 8));
+        const stem = plain(new THREE.BoxGeometry(0.2, 2, 0.2));
+        stem.translate(0.5, 1, 0);
+        const flag = plain(new THREE.BoxGeometry(0.7, 0.28, 0.2));
+        flag.translate(0.85, 1.8, 0);
+        geometry = mergeAll(THREE, [head, stem, flag]);
+        break;
+      }
+      case 'disc': {
+        const disc = plain(new THREE.CylinderGeometry(1, 1, 0.22, 24));
+        geometry = disc;
+        material = mat({ color: '#241a38', emissiveIntensity: 0.5 });
+        break;
+      }
+      case 'coin':
+        geometry = new THREE.CylinderGeometry(1, 1, 0.3, 18);
+        geometry.rotateX(Math.PI / 2);
+        break;
+      case 'star': {
+        const s = new THREE.Shape();
+        for (let i = 0; i < 10; i++) {
+          const a = (i * Math.PI) / 5 + Math.PI / 2;
+          const d = i % 2 ? 0.5 : 1.15;
+          if (i) s.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+          else s.moveTo(Math.cos(a) * d, Math.sin(a) * d);
+        }
+        geometry = new THREE.ExtrudeGeometry(s, { depth: 0.35, bevelEnabled: false });
+        geometry.rotateX(-Math.PI / 2);
+        break;
+      }
+      case 'teabag': {
+        const bag = plain(new THREE.BoxGeometry(1.5, 1.7, 0.6));
+        const tag = plain(new THREE.BoxGeometry(0.7, 0.7, 0.12));
+        tag.translate(0.2, 1.7, 0);
+        geometry = mergeAll(THREE, [bag, tag]);
+        break;
+      }
+      case 'teapot': {
+        const pot = plain(new THREE.SphereGeometry(1, 14, 10));
+        const lid = plain(new THREE.SphereGeometry(0.3, 8, 6));
+        lid.translate(0, 1.1, 0);
+        const spout = plain(new THREE.CylinderGeometry(0.16, 0.3, 1.1, 8));
+        spout.rotateZ(-0.9);
+        spout.translate(1.2, 0.3, 0);
+        const handle = plain(new THREE.TorusGeometry(0.5, 0.13, 6, 14));
+        handle.translate(-1.1, 0.1, 0);
+        geometry = mergeAll(THREE, [pot, lid, spout, handle]);
+        break;
+      }
+      case 'rocket': {
+        const tube = plain(new THREE.CylinderGeometry(0.5, 0.5, 1.8, 12));
+        const nose = plain(new THREE.ConeGeometry(0.5, 0.9, 12));
+        nose.translate(0, 1.35, 0);
+        const fins = plain(new THREE.BoxGeometry(1.8, 0.6, 0.14));
+        fins.translate(0, -0.8, 0);
+        geometry = mergeAll(THREE, [tube, nose, fins]);
+        break;
+      }
+      case 'wave':
+      case 'voice': {
+        // archi uno dietro l'altro, come un'onda sonora
+        const arcs = [1, 0.72, 0.44].map((k, i) => {
+          const g = new THREE.TorusGeometry(k * 1.1, 0.11 - i * 0.015, 6, 20, 2.1);
+          g.rotateZ(-1.05);
+          g.rotateX(Math.PI / 2);
+          g.translate(-0.55, 0, 0);
+          return plain(g);
+        });
+        geometry = mergeAll(THREE, arcs);
+        material = mat({ emissiveIntensity: 0.9 });
+        break;
+      }
+      default:
+        geometry = new THREE.IcosahedronGeometry(1, 2);
+        material = mat({ color: '#ffd23f', emissive: '#ff5a10', emissiveIntensity: 1.6 });
+    }
+    const k = { geometry, material, color };
+    this.kinds.set(name, k);
+    return k;
+  }
+
+  mesh(name, size) {
+    const k = this.kind(name);
+    const m = new this.THREE.Mesh(k.geometry, k.material);
+    m.scale.setScalar(size);
+    m.castShadow = true;
+    this.scene.add(m);
+    return m;
+  }
+
+  // Prima della partita: un colpo di ogni tipo sotto il pavimento per un fotogramma, così la scheda grafica
+  // prepara tutto subito e non a metà partita (sarebbe uno scatto). Restituisce la funzione che li toglie.
+  warmUp(kits, x, z) {
+    const names = new Set(kits.flatMap((k) => [k.attack.kind, k.super.kind]));
+    const meshes = [...names].filter((n) => !['flash', 'dash', 'heal', 'pulse'].includes(n)).map((n) => this.mesh(n, 0.4));
+    meshes.push(this.flat(this.circle, '#ffffff', 0.5), this.flat(this.ringGeo, '#ffffff', 0.5));
+    for (const m of meshes) m.position.set(x, -4, z);
+    return () => meshes.forEach((m) => this.scene.remove(m));
+  }
+
+  addShot(shot) {
+    this.flying.set(shot, this.mesh(shot.kind, shot.kind === 'wave' || shot.kind === 'voice' ? shot.r : shot.r * 1.15));
+  }
+
+  addLob(lob) {
+    const size = { teabag: 0.24, teapot: 0.5, rocket: 0.45, question: 0.34 }[lob.kind] ?? 0.3;
+    const mesh = this.mesh(lob.kind, size);
+    // dove cadrà: il cerchio rosso che avvisa
+    const ring = this.flat(this.ringGeo, lob.owner.isPlayer ? '#ffffff' : '#ff4a55', 0.8);
+    const disc = this.flat(this.circle, lob.owner.isPlayer ? '#ffffff' : '#ff4a55', 0.2);
+    for (const m of [ring, disc]) {
+      m.position.set(lob.x1, 0.07, lob.z1);
+      m.scale.setScalar(lob.spec.area);
+    }
+    mesh.userData.extra = [ring, disc];
+    this.flying.set(lob, mesh);
+  }
+
+  flat(geometry, color, opacity) {
+    const mat = new this.THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: this.THREE.DoubleSide });
+    const m = new this.THREE.Mesh(geometry, mat);
+    m.renderOrder = 3;
+    this.scene.add(m);
+    return m;
+  }
+
+  remove(key) {
+    const m = this.flying.get(key);
+    if (!m) return;
+    this.scene.remove(m);
+    for (const e of m.userData.extra ?? []) {
+      this.scene.remove(e);
+      e.material.dispose();
+    }
+    this.flying.delete(key);
+  }
+
+  addPuddle(p) {
+    const m = this.flat(this.circle, '#c87830', 0.55);
+    m.position.set(p.x, 0.06, p.z);
+    this.puddles.set(p, m);
+  }
+
+  // ------------------------------------------------------------------ effetti
+
+  mark(geometry, color, x, z, from, to, life, opacity = 0.8, own = false) {
+    const m = this.flat(geometry, color, opacity);
+    m.position.set(x, 0.12, z);
+    m.scale.setScalar(from);
+    this.marks.push({ m, from, to, life, max: life, opacity, own });
+    return m;
+  }
+
+  explode(x, z, kind, area) {
+    const color = COLORS[kind] ?? '#ffffff';
+    const P = this.arena.particles;
+    this.mark(this.ringGeo, color, x, z, 0.2, area, 0.35);
+    this.mark(this.circle, color, x, z, area * 0.5, area, 0.25, 0.35);
+    P.burst(x, 0.5, z, [linear(color), C.white, C.orange], Math.round(14 + area * 8), 5 + area, 0.55, 0.4);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * 6.28;
+      P.puff({ x: x + Math.cos(a) * area * 0.4, y: 0.4, z: z + Math.sin(a) * area * 0.4, vx: Math.cos(a) * 2, vy: 1.4, vz: Math.sin(a) * 2, life: 0.6, size: 0.7, grow: 1.1, color: C.smoke, drag: 2, alpha: 0.5 });
+    }
+  }
+
+  spark(x, z, kind, n = 6) {
+    this.arena.particles.burst(x, 0.7, z, [linear(COLORS[kind] ?? '#ffffff'), C.white], n, 3.5, 0.35, 0.26);
+  }
+
+  cone(f, spec, dir) {
+    const g = this.sector(dir, spec.angle, spec.range);
+    const m = this.mark(g, COLORS[spec.kind], f.x, f.z, 1, 1, 0.3, 0.75, true);
+    m.position.y = 0.4;
+    const P = this.arena.particles;
+    for (let i = 0; i < 22; i++) {
+      const a = dir + (Math.random() - 0.5) * spec.angle;
+      const v = 6 + Math.random() * 10;
+      P.spark({ x: f.x, y: 0.9, z: f.z, vx: Math.cos(a) * v, vy: 0.5, vz: Math.sin(a) * v, life: 0.35, size: 0.3, color: linear(COLORS[spec.kind]), drag: 2 });
+    }
+  }
+
+  pulse(f, spec) {
+    for (let i = 0; i < 3; i++) this.mark(this.ringGeo, COLORS.pulse, f.x, f.z, 0.3, spec.area * (1 - i * 0.18), 0.4 + i * 0.1, 0.9);
+    this.arena.particles.burst(f.x, 0.4, f.z, [linear(COLORS.pulse), C.white], 30, 9, 0.5, 0.35);
+  }
+
+  heal(f) {
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * 6.28;
+      this.arena.particles.spark({ x: f.x + Math.cos(a) * 0.5, y: Math.random(), z: f.z + Math.sin(a) * 0.5, vy: 2 + Math.random() * 1.5, life: 0.8, size: 0.25, color: linear(COLORS.heal) });
+    }
+  }
+
+  // Eliminato: sparisce in una nuvoletta di stelline.
+  poof(x, z) {
+    const P = this.arena.particles;
+    P.burst(x, 0.9, z, [C.gold, C.white, C.purple], 34, 6, 0.8, 0.4);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * 6.28;
+      P.puff({ x, y: 0.6 + Math.random() * 0.6, z, vx: Math.cos(a) * 2.4, vy: 0.8, vz: Math.sin(a) * 2.4, life: 0.7, size: 0.6, grow: 0.9, color: [0.9, 0.9, 0.95], drag: 2.5, alpha: 0.8 });
+    }
+  }
+
+  debris(x, z, color, n = 10) {
+    const P = this.arena.particles;
+    const c = linear(color);
+    for (let i = 0; i < n; i++) {
+      P.puff({ x, y: 0.5, z, vx: (Math.random() - 0.5) * 7, vy: 2 + Math.random() * 4, vz: (Math.random() - 0.5) * 7, life: 0.6, size: 0.22, color: c, gravity: 14 });
+    }
+  }
+
+  // Spicchio di cerchio a terra, con la punta nell'origine.
+  sector(dir, angle, range, n = 18) {
+    const pos = [];
+    for (let i = 0; i < n; i++) {
+      const a = dir - angle / 2 + (angle * i) / n;
+      const b = a + angle / n;
+      pos.push(0, 0, 0, Math.cos(b) * range, 0, Math.sin(b) * range, Math.cos(a) * range, 0, Math.sin(a) * range);
+    }
+    const g = new this.THREE.BufferGeometry();
+    g.setAttribute('position', new this.THREE.Float32BufferAttribute(pos, 3));
+    return g;
+  }
+
+  // ------------------------------------------------------------------ mira
+
+  buildAim() {
+    const THREE = this.THREE;
+    this.aimGeo = new THREE.BufferGeometry();
+    this.aimPos = new Float32Array(120 * 9);
+    this.aimGeo.setAttribute('position', new THREE.BufferAttribute(this.aimPos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.aimMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
+    this.aimMesh = new THREE.Mesh(this.aimGeo, this.aimMat);
+    this.aimMesh.renderOrder = 3;
+    this.aimMesh.frustumCulled = false;
+    this.aimMesh.visible = false;
+    this.aimRing = new THREE.Mesh(this.ringGeo, this.aimMat);
+    this.aimRing.renderOrder = 3;
+    this.aimRing.visible = false;
+    this.scene.add(this.aimMesh, this.aimRing);
+  }
+
+  hideAim() {
+    this.aimMesh.visible = this.aimRing.visible = false;
+  }
+
+  // La zona che verrà colpita: striscia, ventaglio, cerchio... Si accorcia contro i muri.
+  showAim(match, f, spec, dir, dist, isSuper, ready) {
+    const pos = this.aimPos;
+    let n = 0;
+    const tri = (...v) => {
+      if (n + 9 > pos.length) return;
+      for (let i = 0; i < 9; i += 3) {
+        pos[n++] = v[i / 3][0];
+        pos[n++] = 0.09;
+        pos[n++] = v[i / 3][1];
+      }
+    };
+    const strip = (a, width, len) => {
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const p = (d, w) => [f.x + c * d - s * w, f.z + s * d + c * w];
+      tri(p(0.4, -width), p(len, -width), p(len, width));
+      tri(p(0.4, -width), p(len, width), p(0.4, width));
+    };
+    const free = (a) => (spec.breaks ? spec.range : match.rayLength(f.x, f.z, a, spec.range));
+    this.aimRing.visible = false;
+    switch (spec.type) {
+      case 'burst':
+      case 'wave':
+      case 'dash':
+        strip(dir, Math.max(spec.r ?? 0.45, 0.3), spec.bounces ? Math.min(spec.range, free(dir)) : free(dir));
+        break;
+      case 'spread':
+      case 'cone': {
+        const angle = (spec.spread ?? spec.angle) + (spec.type === 'spread' ? 0.12 : 0);
+        const N = 24;
+        for (let i = 0; i < N; i++) {
+          const a = dir - angle / 2 + (angle * i) / N;
+          const b = a + angle / N;
+          const da = free(a);
+          const db = free(b);
+          tri([f.x, f.z], [f.x + Math.cos(a) * da, f.z + Math.sin(a) * da], [f.x + Math.cos(b) * db, f.z + Math.sin(b) * db]);
+        }
+        break;
+      }
+      case 'lob':
+      case 'rain': {
+        const d = Math.min(dist, spec.range);
+        const x = f.x + Math.cos(dir) * d;
+        const z = f.z + Math.sin(dir) * d;
+        const R = spec.area + (spec.scatter ?? 0);
+        for (let i = 0; i < 28; i++) {
+          const a = (i / 28) * Math.PI * 2;
+          const b = ((i + 1) / 28) * Math.PI * 2;
+          tri([x, z], [x + Math.cos(a) * R, z + Math.sin(a) * R], [x + Math.cos(b) * R, z + Math.sin(b) * R]);
+        }
+        break;
+      }
+      default: {
+        this.aimRing.visible = true;
+        this.aimRing.position.set(f.x, 0.1, f.z);
+        this.aimRing.scale.setScalar(spec.area ?? 1.2);
+      }
+    }
+    pos.fill(0, n);
+    this.aimGeo.attributes.position.needsUpdate = true;
+    this.aimGeo.setDrawRange(0, n / 3);
+    this.aimMat.color.set(!ready ? '#ff5a5a' : isSuper ? '#ffa820' : '#ffffff');
+    this.aimMesh.visible = n > 0;
+  }
+
+  // ------------------------------------------------------------------ ciclo
+
+  // visible(owner): si vedono i colpi di chi è nascosto? (sì, sempre: escono dal cespuglio)
+  update(dt, match) {
+    const P = this.arena.particles;
+    const live = new Set([...match.shots, ...match.lobs]);
+    for (const [key, m] of this.flying) {
+      if (!live.has(key)) {
+        this.remove(key);
+        continue;
+      }
+      if (key.x1 === undefined) {
+        const a = Math.atan2(key.vz, key.vx);
+        m.position.set(key.x, 0.75, key.z);
+        if (key.kind === 'wave' || key.kind === 'voice') {
+          m.rotation.y = -a;
+          const k = Math.min(1, 0.4 + key.far * 0.25) * key.r;
+          m.scale.set(k, k, k);
+        } else if (key.kind === 'disc') m.rotation.set(0.25, key.age * 22, 0);
+        else if (key.kind === 'note' || key.kind === 'star' || key.kind === 'coin') m.rotation.y = key.age * 12;
+        else m.rotation.set(0, -a, -key.far * 1.6);
+        if (key.kind === 'fireball') {
+          for (let i = 0; i < 3; i++) {
+            P.spark({ x: key.x + (Math.random() - 0.5) * key.r, y: 0.75 + (Math.random() - 0.5) * key.r, z: key.z + (Math.random() - 0.5) * key.r, vx: -key.vx * 0.12, vy: 1, vz: -key.vz * 0.12, life: 0.35, size: 0.7, color: C.fire });
+          }
+        }
+      } else {
+        // lancio a parabola
+        const u = Math.max(0, key.t / key.time);
+        const d = Math.hypot(key.x1 - key.x0, key.z1 - key.z0);
+        const top = key.kind === 'rocket' ? 6 : 1.6 + d * 0.25;
+        m.visible = key.t >= 0;
+        m.position.set(key.x0 + (key.x1 - key.x0) * u, 0.8 * (1 - u) + 4 * top * u * (1 - u), key.z0 + (key.z1 - key.z0) * u);
+        if (key.kind === 'rocket') {
+          m.rotation.set(0, 0, Math.PI * u * Math.sign(key.x0 - key.x1 || 1));
+          P.spark({ x: m.position.x, y: m.position.y, z: m.position.z, life: 0.4, size: 0.6, color: C.fire });
+        } else m.rotation.set(key.t * 7, key.t * 5, 0);
+      }
+    }
+    for (const [p, m] of this.puddles) {
+      if (p.life <= 0) {
+        this.scene.remove(m);
+        m.material.dispose();
+        this.puddles.delete(p);
+        continue;
+      }
+      m.scale.setScalar(p.r * Math.min(1, (p.max - p.life) * 5 + 0.2));
+      m.material.opacity = 0.55 * Math.min(1, p.life);
+      if (Math.random() < dt * 20) P.puff({ x: p.x + (Math.random() - 0.5) * p.r * 1.4, y: 0.1, z: p.z + (Math.random() - 0.5) * p.r * 1.4, vy: 1.3, life: 0.8, size: 0.35, grow: 0.5, color: [0.95, 0.95, 1], alpha: 0.4 });
+    }
+    for (const k of this.marks) {
+      k.life -= dt;
+      const u = 1 - Math.max(0, k.life / k.max);
+      k.m.scale.setScalar(k.from + (k.to - k.from) * (1 - (1 - u) ** 3));
+      k.m.material.opacity = k.opacity * (1 - u);
+      if (k.life > 0) continue;
+      this.scene.remove(k.m);
+      k.m.material.dispose();
+      if (k.own) k.m.geometry.dispose();
+    }
+    this.marks = this.marks.filter((k) => k.life > 0);
+  }
+
+  dispose() {
+    for (const key of [...this.flying.keys()]) this.remove(key);
+    for (const k of this.kinds.values()) {
+      k.geometry.dispose();
+      k.material.dispose();
+    }
+    this.textures.forEach((t) => t.dispose());
+    this.circle.dispose();
+    this.ringGeo.dispose();
+  }
+}

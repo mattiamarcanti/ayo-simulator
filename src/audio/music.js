@@ -56,6 +56,20 @@ const SONGS = {
     drums: 'k.s.khs.'.repeat(4),
     volume: 0.8,
   },
+  // Partita di Ayo Royale: ritmo teso in minore, in loop, tenuto basso per far sentire i colpi.
+  royale: {
+    bpm: 132,
+    loop: true,
+    melody: seq(
+      [['A4', 1], [null, 1], ['C5', 1], ['D5', 1], ['E5', 2], ['D5', 1], ['C5', 1]],
+      [['A4', 1], [null, 1], ['C5', 1], ['A4', 1], ['G4', 2], [null, 2]],
+      [['F4', 1], [null, 1], ['A4', 1], ['C5', 1], ['D5', 2], ['C5', 1], ['A4', 1]],
+      [['B4', 2], ['G#4', 2], ['E4', 2], [null, 2]],
+    ),
+    bass: seq(...['A2', 'C3', 'F2', 'E2'].map((root) => [[root, 1], [root, 1], [null, 1], [root, 1], [root, 1], [null, 1], [root, 1], [root, 1]])),
+    drums: 'k.h.s.hhk.k.s.h.'.repeat(2),
+    volume: 0.5,
+  },
 };
 
 let noiseBuffer = null;

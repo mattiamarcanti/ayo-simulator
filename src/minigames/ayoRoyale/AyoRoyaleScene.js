@@ -1,0 +1,572 @@
+// Ayo Royale: battle royale in 3D visto dall'alto, in orizzontale. Ayo (il giocatore) e nove personaggi guidati
+// dal computer in una mappa a caso che si restringe: vince l'ultimo che resta.
+//
+// Comandi (stage.js): joystick sinistro = movimento; joystick destro = attacco (trascinando si mira, un tocco
+// veloce spara da solo al nemico più vicino); pulsante giallo = Super, che si carica colpendo i nemici.
+//
+// Le regole stanno in match.js (senza grafica), i bot in bots.js, la mappa in map.js, gli attacchi in kits.js,
+// gli ambienti in themes.js, il mondo 3D in arena.js, i personaggi in fighterView.js, i colpi in effects.js,
+// le scritte e i comandi in hud.js. Questa scena li mette insieme; Phaser qui fa solo da orologio.
+import { playMusic } from '../../audio/music.js';
+import { playSfx } from '../../audio/sfx.js';
+import { AYO_ID, ayoSpecial, characterName, faceTexture, getCharacters, statValues } from '../../characters.js';
+import { COLORS } from '../../config.js';
+import { getEquipped } from '../../save.js';
+import { enterScene, goTo } from '../../scenes/nav.js';
+import { createProgressBar } from '../../ui/progressBar.js';
+import { loadKartModels } from '../ayoKart/AyoKartScene.js';
+import { getRenderer } from '../ayoKart/world.js';
+import { getThree, isThreeLoaded } from '../ayoVolley/three.js';
+import { Arena } from './arena.js';
+import { Effects } from './effects.js';
+import { FighterView } from './fighterView.js';
+import { Hud } from './hud.js';
+import { PLAYERS, T, generateMap, makeRng } from './map.js';
+import { Match, ZONE } from './match.js';
+import { Stage } from './stage.js';
+import { css, pickTheme } from './themes.js';
+
+export const MINIGAME_ID = 'ayo_royale';
+
+// Punteggio e Ayocoins per posizione (dal primo al decimo); poi 150 punti e 20 Ayocoins per eliminazione.
+export const PLACE_POINTS = [3000, 2200, 1800, 1500, 1200, 1000, 800, 600, 400, 200];
+export const PLACE_MONEY = [500, 350, 280, 240, 210, 180, 160, 140, 120, 100];
+export const KILL_POINTS = 150;
+export const KILL_MONEY = 20;
+
+const COUNTDOWN = 3;
+const HEAR = 13; // caselle: oltre, i suoni degli altri non si sentono
+
+// Ayo e nove avversari a caso tra tutti i personaggi (anche quelli da sbloccare).
+export function pickRoster() {
+  const others = getCharacters().map((c) => c.id);
+  Phaser.Utils.Array.Shuffle(others);
+  return [AYO_ID, ...others.slice(0, PLAYERS - 1)];
+}
+
+export class AyoRoyaleScene extends Phaser.Scene {
+  constructor() {
+    super('AyoRoyale');
+  }
+
+  init(data) {
+    this.minigameId = data?.minigameId ?? MINIGAME_ID;
+    this.ids = data?.ids ?? pickRoster();
+    this.models = data?.models ?? null;
+    this.seed = data?.seed ?? Math.floor(Math.random() * 1e9);
+    if (data) data.models = null; // i modelli valgono per una partita sola
+  }
+
+  create() {
+    // Phaser riusa la stessa scena: niente resta dalla partita prima
+    this.arena = null;
+    this.stage = null;
+    this.cameras.main.setBackgroundColor(COLORS.ink);
+    if (!isThreeLoaded() || !this.models) {
+      const { width, height } = this.scale;
+      const bar = createProgressBar(this, width / 2, Math.round(height / 2), Math.min(240, width - 64));
+      loadKartModels(this.ids, (v) => bar.set(v))
+        .then((models) => this.sys.isActive() && this.scene.restart({ minigameId: this.minigameId, ids: this.ids, seed: this.seed, models }))
+        .catch(() => bar.fail('Errore nel caricamento'));
+      return;
+    }
+    const r = makeRng(this.seed);
+    const map = generateMap(this.seed);
+    this.theme = pickTheme(r);
+    this.mapName = `${map.layout.name} ${this.theme.name}`;
+    const equipped = getEquipped();
+    const roster = this.ids.map((id) => ({
+      id,
+      name: characterName(id),
+      isPlayer: id === AYO_ID,
+      // bravura del computer: dall'Aura del personaggio (DOTI), un po' a caso
+      skill: Math.max(0.3, Math.min(0.85, (statValues(id, 'traits').aura - 60) / 80 + 0.3 + Math.random() * 0.15)),
+    }));
+    this.match = new Match({ map, roster, seed: this.seed + 1, on: (type, data) => this.onEvent(type, data) });
+    this.me = this.match.player;
+    this.viewer = this.me; // chi segue la telecamera (dopo l'eliminazione, chi ci ha eliminato)
+
+    this.stage = new Stage({
+      canvas: getRenderer(getThree()).domElement,
+      on: {
+        attack: (aim) => this.act(aim, false),
+        super: (aim) => this.act(aim, true),
+        resize: () => this.arena?.resize(this.stage.W, this.stage.H),
+        key: (code) => this.key(code),
+      },
+    });
+    this.stage.superReady = () => this.me.charge >= 1;
+    this.arena = new Arena({ map, theme: this.theme, width: this.stage.W, height: this.stage.H });
+    this.effects = new Effects(this.arena);
+    this.faces = new Map();
+    this.views = this.match.fighters.map((f) => {
+      const face = this.textures.get(faceTexture(this, f.id, f.isPlayer ? equipped : null)).getSourceImage();
+      this.faces.set(f, face);
+      // le versioni speciali di Ayo (robot, baby) tengono i loro colori
+      return new FighterView(this.arena, f, { vrm: this.models.get(f.id) ?? null, face, plain: f.isPlayer && Boolean(ayoSpecial()) });
+    });
+    this.hud = new Hud(this.stage);
+    this.state = 'intro';
+    this.warm = -1; // vedi warmUp
+    this.wantsStart = false;
+    this.stateTime = 0;
+    this.paused = false;
+    this.panel = null;
+    this.finishing = false;
+    this.music = null;
+    this.lastFrame = 0;
+    this.cloudWarned = false;
+    this.arena.zoom = 1.9;
+    this.arena.follow(this.me.x, this.me.z, 0, true);
+    this.pauseButton = this.stage.add({ tag: 'button', className: 'corner', text: 'II', onClick: () => this.pause() });
+    this.placeCorner();
+    this.showIntro();
+    this.setupSystem();
+    enterScene(this);
+  }
+
+  // ------------------------------------------------------------------ inizio
+
+  showIntro() {
+    const turned = this.stage.rotated;
+    this.panel = this.stage.add({
+      className: 'veil clear',
+      onClick: () => this.startCountdown(),
+      children: [{
+        className: 'box',
+        children: [
+          turned && { className: 'phone' },
+          { tag: 'h2', className: 'gold', text: this.mapName },
+          { tag: 'p', className: 'light', text: `${PLAYERS} giocatori, una mappa che si restringe: vince l'ultimo che resta` },
+          { tag: 'p', className: 'light blink', text: turned ? 'Gira il telefono e tocca per iniziare' : 'Tocca per iniziare' },
+        ],
+      }],
+    });
+  }
+
+  // Nei primi fotogrammi, durante la schermata iniziale, si disegna ogni personaggio (e ogni tipo di colpo) una
+  // volta sotto il pavimento: immagini e shader arrivano alla scheda grafica adesso e non a metà partita.
+  warmUp() {
+    const { x, z } = this.arena.look;
+    if (this.warm < 0) this.coolDown = this.effects.warmUp(this.match.fighters.map((f) => f.kit), x, z);
+    else {
+      this.coolDown?.();
+      this.coolDown = null;
+      const { root } = this.views[this.warm];
+      root.visible = true;
+      root.position.set(x, -4, z);
+    }
+    this.warm++;
+  }
+
+  closePanel() {
+    this.panel?.remove();
+    this.panel = null;
+  }
+
+  startCountdown() {
+    if (this.state !== 'intro') return;
+    if (this.warm < this.views.length) {
+      this.wantsStart = true; // parte appena è tutto pronto
+      return;
+    }
+    this.closePanel();
+    this.setState('countdown');
+    this.beeps = COUNTDOWN + 1;
+  }
+
+  setState(state) {
+    this.state = state;
+    this.stateTime = 0;
+  }
+
+  // ------------------------------------------------------------------ comandi
+
+  key(code) {
+    if (code === 'Escape' || code === 'KeyP') {
+      if (this.paused) this.resume();
+      else this.pause();
+    }
+    if (code === 'Space') {
+      if (this.state === 'intro') this.startCountdown();
+      else if (this.stage.enabled && this.stage.mouse) this.act({ point: this.stage.mouse }, true);
+      else if (this.stage.enabled) this.act({ auto: true }, true);
+    }
+  }
+
+  // Direzione e distanza di una mira { dir, power } o { point } (mouse).
+  resolve(aim, spec) {
+    if (aim.point) {
+      const g = this.arena.ground(aim.point.x, aim.point.y);
+      return { dir: Math.atan2(g.z - this.me.z, g.x - this.me.x), dist: Math.hypot(g.x - this.me.x, g.z - this.me.z) };
+    }
+    return { dir: aim.dir, dist: Math.max(1, aim.power * (spec.range ?? 1)) };
+  }
+
+  act(aim, isSuper) {
+    const { match, me } = this;
+    if (this.state !== 'play' || this.paused || !me.alive) return;
+    const spec = isSuper ? me.kit.super : me.kit.attack;
+    // tocco veloce: il nemico più vicino, o dritto davanti se non c'è nessuno
+    const at = aim.auto ? match.autoAim(me, spec) ?? { dir: me.dir, dist: spec.range } : this.resolve(aim, spec);
+    if (isSuper) match.useSuper(me, at.dir, at.dist);
+    else if (!match.attack(me, at.dir, at.dist) && me.ammo < 1) playSfx('tick');
+  }
+
+  // ------------------------------------------------------------------ cosa succede nella partita
+
+  near(o, d = HEAR) {
+    return Math.hypot(o.x - this.viewer.x, o.z - this.viewer.z) < d;
+  }
+
+  sfx(name, o) {
+    if (!o || this.near(o)) playSfx(name);
+  }
+
+  onEvent(type, e) {
+    const { effects, hud } = this;
+    if (!effects) return;
+    switch (type) {
+      case 'shot':
+        effects.addShot(e.shot);
+        if (!e.silent) this.sfx(e.shot.kind === 'fireball' ? 'spike' : 'throwBall', e.shot);
+        break;
+      case 'lob':
+        effects.addLob(e.lob);
+        this.sfx('throwBall', e.lob.owner);
+        break;
+      case 'shotEnd':
+        effects.spark(e.x, e.z, e.kind);
+        break;
+      case 'bounce':
+        effects.spark(e.shot.x, e.shot.z, e.shot.kind, 4);
+        this.sfx('ball', e.shot);
+        break;
+      case 'explode':
+        effects.explode(e.x, e.z, e.kind, e.spec.area);
+        this.sfx('explosion', e);
+        if (this.near(e, 8)) this.arena.shake = 0.5;
+        break;
+      case 'puddle':
+        effects.addPuddle(e.puddle);
+        break;
+      case 'cone':
+        effects.cone(e.f, e.spec, e.dir);
+        this.sfx(e.spec.kind === 'flash' ? 'flash' : 'whoosh', e.f);
+        break;
+      case 'pulse':
+        effects.pulse(e.f, e.spec);
+        this.sfx('spike', e.f);
+        if (this.near(e.f, 7)) this.arena.shake = 0.5;
+        break;
+      case 'heal':
+        effects.heal(e.f);
+        this.sfx('powerup', e.f);
+        break;
+      case 'dash':
+        this.sfx('boost', e.f);
+        break;
+      case 'super':
+        if (e.f.isPlayer) hud.message(e.spec.name.toUpperCase(), COLORS.gold, 1);
+        break;
+      case 'superReady':
+        if (e.f.isPlayer) {
+          hud.superPop = 1;
+          playSfx('superReady');
+        }
+        break;
+      case 'hit':
+        this.onHit(e);
+        break;
+      case 'crateHit':
+        effects.debris(e.crate.x, e.crate.z, '#c98a45', 4);
+        this.sfx('crack', e.crate);
+        if (e.by === this.me) hud.damage(e.crate, e.dmg, COLORS.white);
+        break;
+      case 'crateBroken':
+        effects.debris(e.crate.x, e.crate.z, '#c98a45', 16);
+        this.sfx('break', e.crate);
+        break;
+      case 'cube':
+        this.arena.particles.burst(e.f.x, 1, e.f.z, [[1.2, 0.35, 1.8], [1, 1, 1]], 12, 4, 0.5, 0.3);
+        if (e.f.isPlayer) playSfx('cube');
+        break;
+      case 'wallBroken':
+        this.arena.breakTile(e.index);
+        effects.debris(e.x, e.z, css(e.type === T.BUSH ? this.theme.bush[1] : this.theme.walls[e.type === T.WALL2 ? 1 : 0][1]), e.type === T.BUSH ? 5 : 9);
+        break;
+      case 'death':
+        this.onDeath(e);
+        break;
+      default:
+    }
+  }
+
+  onHit({ f, by, dmg, cloud }) {
+    const { hud, me, effects } = this;
+    if (f === me) {
+      hud.damage(f, dmg, cloud ? '#ff9ae0' : '#ff6a75');
+      hud.hurt = 1;
+      this.arena.shake = Math.max(this.arena.shake, 0.22);
+      playSfx(cloud ? 'pat' : 'hit');
+    } else if (by === me) {
+      hud.damage(f, dmg, COLORS.gold);
+      playSfx('hitEnemy');
+    }
+    if (!cloud && this.match.canSee(this.viewer, f)) effects.spark(f.x, f.z, 'star', 5);
+  }
+
+  onDeath({ f, by }) {
+    const { hud, me } = this;
+    this.effects.poof(f.x, f.z);
+    this.sfx('explosion', f);
+    hud.kill(by, f);
+    if (by === me) {
+      hud.message('ELIMINATO!', COLORS.gold, 1.4, f.name);
+      playSfx('elimination');
+    }
+    if (f === me) {
+      // da qui si guarda chi ci ha eliminato
+      this.viewer = by ?? this.match.fighters.find((o) => o.alive) ?? me;
+      this.lose(by);
+    } else if (f === this.viewer) this.viewer = by ?? this.match.fighters.find((o) => o.alive) ?? me;
+  }
+
+  lose(by) {
+    this.setState('dead');
+    this.stage.enabled = false;
+    this.stage.release();
+    this.effects.hideAim();
+    this.music?.stop(0.6);
+    playSfx('gameover');
+    this.hud.message('ELIMINATO', '#ff6a75', 1.6, by ? `da ${by.name}` : 'dalla nube di lacca');
+  }
+
+  win() {
+    this.setState('won');
+    this.stage.enabled = false;
+    this.stage.release();
+    this.effects.hideAim();
+    this.views[this.me.index].cheer = true;
+    this.music?.stop(0.6);
+    playSfx('oneup');
+    this.hud.message('VITTORIA AYOREALE!', COLORS.gold, 2.4);
+  }
+
+  // Pannello di fine: posizione e numeri. Chi è stato eliminato può restare a guardare.
+  showEnd() {
+    const { me, match } = this;
+    if (this.panel || this.finishing) return;
+    this.pauseButton.style.display = 'none';
+    this.watchButton?.remove();
+    this.watchButton = null;
+    const won = me.place === 1;
+    const stat = (value, label) => ({ text: String(value), children: [{ tag: 'span', text: label }] });
+    this.panel = this.stage.add({
+      className: 'veil',
+      children: [{
+        className: 'box',
+        children: [
+          { tag: 'h2', className: won ? 'gold' : '', text: won ? 'SEI L\'ULTIMO RIMASTO!' : `${me.place}° POSTO` },
+          { className: 'stats', children: [stat(me.kills, 'ELIMINATI'), stat(Math.round(me.damage), 'DANNI'), stat(me.cubes, 'CUBI')] },
+          {
+            className: 'row',
+            children: [
+              !match.over && { tag: 'button', text: 'Guarda', onClick: () => this.watch() },
+              { tag: 'button', className: 'green', text: 'Continua', onClick: () => this.finish() },
+            ],
+          },
+        ],
+      }],
+    });
+  }
+
+  watch() {
+    this.closePanel();
+    this.watching = true;
+    this.watchButton = this.stage.add({ tag: 'button', className: 'corner green', text: 'Continua', onClick: () => this.finish() });
+    this.placeCorner();
+  }
+
+  finish() {
+    if (this.finishing) return;
+    this.finishing = true;
+    const { me, match } = this;
+    const place = me.place || 1;
+    goTo(this, 'Results', {
+      minigameId: this.minigameId,
+      score: PLACE_POINTS[place - 1] + me.kills * KILL_POINTS + Math.floor(me.damage / 100),
+      stats: {
+        position: place,
+        players: PLAYERS,
+        kills: me.kills,
+        damage: Math.round(me.damage),
+        cubes: me.cubes,
+        won: place === 1,
+        survivedMs: Math.round((me.alive ? match.time : me.deathTime) * 1000),
+        map: this.mapName,
+      },
+    });
+  }
+
+  // ------------------------------------------------------------------ ciclo
+
+  update() {
+    if (!this.arena) return;
+    const now = performance.now();
+    const ms = this.lastFrame ? now - this.lastFrame : 16;
+    this.lastFrame = now;
+    if (this.paused) return;
+    const dt = Math.min(ms, 60) / 1000;
+    if (this.state === 'play') this.arena.adapt(ms);
+    this.stateTime += dt;
+    const { match, me, stage, arena, effects } = this;
+
+    if (this.state === 'countdown') {
+      const left = Math.ceil(COUNTDOWN - this.stateTime);
+      if (left < this.beeps && left > 0) {
+        this.beeps = left;
+        playSfx('kartBeep');
+      }
+      if (this.stateTime >= COUNTDOWN) this.go();
+    }
+    if (this.state === 'play') {
+      const m = stage.readMove();
+      me.moveX = m.x;
+      me.moveZ = m.z;
+      this.showAim();
+    }
+    if (this.state !== 'intro' && this.state !== 'countdown') {
+      match.update(dt);
+      if (this.state === 'play' && match.over) this.win();
+      if (!this.cloudWarned && match.time > ZONE.start) {
+        this.cloudWarned = true;
+        this.hud.message('LA NUBE SI STRINGE!', '#ff9ae0', 2, 'Resta fuori dalla lacca');
+        playSfx('spray');
+      }
+      if (this.state === 'won' && this.stateTime > 2.4) this.showEnd();
+      if (this.state === 'dead') {
+        if (this.stateTime > 1.8 && !this.watching) this.showEnd();
+        // finita anche per gli altri: si torna al pannello
+        if (this.watching && match.over) {
+          this.overTime = (this.overTime ?? 0) + dt;
+          if (this.overTime > 1.5) {
+            this.watching = false;
+            this.showEnd();
+          }
+        }
+      }
+    }
+
+    // telecamera: larga all'inizio, poi vicina ad Ayo
+    const zoom = this.state === 'intro' ? 1.9 : 1;
+    arena.zoom += (zoom - arena.zoom) * Math.min(1, dt * 2.2);
+    const v = this.viewer;
+    arena.follow(v.x, v.z, dt);
+    const inBush = v.alive && v.inBush;
+    this.reveal = (this.reveal ?? 0) + ((inBush ? 2.4 : 0) - (this.reveal ?? 0)) * Math.min(1, dt * 12);
+    arena.setReveal(v.x, v.z, this.reveal);
+    for (const view of this.views) view.update(dt, match.canSee(v, view.f));
+    if (this.warm < this.views.length) this.warmUp();
+    else if (this.wantsStart) this.startCountdown();
+    effects.update(dt, match);
+    arena.update(dt, match);
+    arena.render();
+    this.hud.draw(dt, {
+      match, me, viewer: v, arena, faces: this.faces,
+      playing: this.state === 'play' || this.state === 'countdown',
+      hideTop: this.state === 'intro',
+      countdown: this.state === 'countdown' ? Math.max(0.01, COUNTDOWN - this.stateTime) : 0,
+    });
+  }
+
+  go() {
+    this.setState('play');
+    this.stage.enabled = true;
+    this.hud.message('VIA!', COLORS.grassLight, 0.9);
+    playSfx('kartGo');
+    this.music = playMusic('royale');
+  }
+
+  showAim() {
+    const { me, match, stage, effects } = this;
+    const aim = stage.readAim();
+    if (!aim) {
+      effects.hideAim();
+      return;
+    }
+    const spec = aim.isSuper ? me.kit.super : me.kit.attack;
+    const { dir, dist } = this.resolve(aim, spec);
+    effects.showAim(match, me, spec, dir, dist, aim.isSuper, aim.isSuper ? me.charge >= 1 : me.ammo >= 1);
+  }
+
+  // ------------------------------------------------------------------ pausa e sistema
+
+  placeCorner() {
+    const { safe } = this.stage;
+    for (const b of [this.pauseButton, this.watchButton]) {
+      if (b) Object.assign(b.style, { left: `${Math.max(safe.left, 12)}px`, top: `${Math.max(safe.top, 8)}px` });
+    }
+  }
+
+  pause() {
+    if (this.paused || !['play', 'countdown'].includes(this.state)) return;
+    this.paused = true;
+    this.stage.release();
+    this.music?.stop(0.2);
+    this.panel = this.stage.add({
+      className: 'veil',
+      children: [{
+        className: 'box',
+        children: [
+          { tag: 'h2', text: 'PAUSA' },
+          { tag: 'p', text: 'Uscendo la partita non conta e non vinci Ayocoins.' },
+          {
+            className: 'row',
+            children: [
+              { tag: 'button', className: 'red', text: 'Esci', onClick: () => goTo(this, 'Home') },
+              { tag: 'button', className: 'green', text: 'Riprendi', onClick: () => this.resume() },
+            ],
+          },
+        ],
+      }],
+    });
+  }
+
+  resume() {
+    if (!this.paused || this.leaving) return;
+    this.closePanel();
+    this.paused = false;
+    this.lastFrame = 0;
+    if (this.state === 'play') this.music = playMusic('royale');
+  }
+
+  setupSystem() {
+    const onHidden = () => this.pause();
+    const layout = this.stage.on.resize;
+    this.stage.on.resize = () => {
+      layout();
+      this.placeCorner();
+      if (this.state === 'intro') {
+        this.closePanel();
+        this.showIntro();
+      }
+    };
+    this.watching = false;
+    this.watchButton = null;
+    this.overTime = 0;
+    this.reveal = 0;
+    this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden);
+    this.game.events.on(Phaser.Core.Events.BLUR, onHidden);
+    this.events.once('shutdown', () => {
+      this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
+      this.game.events.off(Phaser.Core.Events.BLUR, onHidden);
+      this.music?.stop(0.2);
+      this.effects.dispose();
+      this.views.forEach((v) => v.dispose());
+      this.arena.destroy();
+      this.stage.destroy();
+      this.arena = this.effects = this.stage = null;
+    });
+  }
+}

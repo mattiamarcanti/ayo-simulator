@@ -128,6 +128,12 @@ const SOUNDS = {
   flash: () => { noise(0.12, { volume: 0.4, from: 9000, to: 3000 }); tone(2400, 0.3, { to: 600, type: 'sine', volume: 0.15 }); },
   spray: () => { noise(0.6, { volume: 0.4, from: 7500, to: 2500 }); noise(0.25, { volume: 0.25, from: 3000, to: 900, delay: 0.05 }); }, // lacca in faccia
   splash: () => { noise(0.6, { volume: 0.45, from: 2400, to: 150 }); tone(300, 0.3, { to: 80, type: 'sine', volume: 0.2 }); },
+  // Ayo Royale
+  throwBall: () => { noise(0.09, { volume: 0.16, from: 1400, to: 4200 }); tone(420, 0.09, { to: 220, type: 'triangle', volume: 0.16 }); },
+  hitEnemy: () => { noise(0.05, { volume: 0.22, from: 4200, to: 900 }); tone(720, 0.07, { to: 420, volume: 0.13 }); },
+  superReady: () => notes([784, 988, 1175, 1568], 0.06, { volume: 0.18 }),
+  cube: () => { tone(660, 0.08, { type: 'triangle', volume: 0.28 }); tone(990, 0.16, { type: 'triangle', volume: 0.28, delay: 0.07 }); },
+  elimination: () => notes([523, 784, 1047], 0.08, { volume: 0.2 }),
 };
 
 // Contesto audio e volume generale, per chi fa suoni continui (es. il motore di Ayo Kart).

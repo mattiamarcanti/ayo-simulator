@@ -26,8 +26,9 @@ const HEADER_H = 56;
 const HEADER_COIN_DIGITS = 5; // monete a grandezza normale fino a 99999, oltre col font piccolo
 const BAR_H = 72;
 const BUTTON_H = 56;
-const CARD_H = 56;
-const CARD_GAP = 8;
+// con più di tre minigiochi le card sono più basse, così Ayo resta grande
+const CARD_H = MINIGAMES.length > 3 ? 46 : 56;
+const CARD_GAP = MINIGAMES.length > 3 ? 6 : 8;
 const LIST_LABEL_H = 20;
 // riga della felicità, tra Ayo e i minigiochi
 const HAPPY_H = 48;

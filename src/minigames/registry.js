@@ -17,6 +17,9 @@ import { VolleyLobbyScene } from './ayoVolley/VolleyLobbyScene.js';
 import { createKartTextures } from './ayoKart/art.js';
 import { AyoKartScene, MINIGAME_ID as AYO_KART, POSITION_MONEY, timeText } from './ayoKart/AyoKartScene.js';
 import { KartSetupScene } from './ayoKart/KartSetupScene.js';
+import { createRoyaleTextures } from './ayoRoyale/art.js';
+import { AyoRoyaleScene, KILL_MONEY, MINIGAME_ID as AYO_ROYALE, PLACE_MONEY } from './ayoRoyale/AyoRoyaleScene.js';
+import { RoyaleSetupScene } from './ayoRoyale/RoyaleSetupScene.js';
 import { createCommonTextures } from './superAyoWorld/art.js';
 import { MINIGAME_ID as SUPER_AYO_WORLD, SuperAyoWorldScene } from './superAyoWorld/SuperAyoWorldScene.js';
 
@@ -66,6 +69,25 @@ export const MINIGAMES = [
       // tempo di questa gara e, sotto, il miglior tempo di Ayo su questo circuito (dorato se battuto ora)
       ['TEMPO', stats.timeMs ? timeText(stats.timeMs / 1000) : '-'],
       ['RECORD TEMPO', stats.bestTimeMs ? timeText(stats.bestTimeMs / 1000) : '-', stats.newBestTime ? COLORS.gold : COLORS.white],
+    ],
+  },
+  {
+    id: AYO_ROYALE,
+    name: 'Ayo Royale',
+    icon: 'royale:icon',
+    createIcon: (scene) => createRoyaleTextures(scene),
+    // prima la schermata coi giocatori e i comandi, poi la partita (in orizzontale)
+    scenes: [RoyaleSetupScene, AyoRoyaleScene],
+    sceneKey: 'RoyaleSetup',
+    // monete secondo la posizione (500 al primo, 100 al decimo) più 20 per ogni eliminazione
+    scoreToPoints: (score, stats) => (PLACE_MONEY[(stats?.position ?? 10) - 1] ?? 100) + (stats?.kills ?? 0) * KILL_MONEY,
+    // punti aura: il punteggio finale (già moltiplicato per la felicità) diviso 10, arrotondato per eccesso
+    scoreToAura: (score) => Math.ceil(score / 10),
+    resultRows: (stats) => [
+      ['POSIZIONE', `${stats.position ?? '-'}° su ${stats.players ?? 10}`, stats.won ? COLORS.gold : COLORS.white],
+      ['ELIMINATI', String(stats.kills ?? 0)],
+      ['DANNI FATTI', String(stats.damage ?? 0)],
+      ['CUBI POTENZA', String(stats.cubes ?? 0)],
     ],
   },
 ];

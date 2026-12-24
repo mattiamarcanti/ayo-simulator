@@ -1,0 +1,689 @@
+// Ayo Royale: le regole della partita (movimento, colpi, danni, cespugli, casse, nube), senza disegnare niente:
+// quello che succede lo racconta con gli eventi (`on(tipo, dati)`), che la scena trasforma in effetti e suoni.
+// Unità: caselle e secondi. Le direzioni sono angoli: x = cos, z = sin.
+//
+// Eventi: shot, super, hit, crateHit, crateBroken, cube, wallBroken, explode, cone, pulse, heal, dash, landing,
+// death, end.
+import { SIZE, T, isSolid, makeRng } from './map.js';
+import { MAX_AMMO, kitFor } from './kits.js';
+import { BotBrain } from './bots.js';
+
+export const BODY_R = 0.38;
+const HIT_R = 0.5; // raggio con cui si viene colpiti
+export const BUSH_SIGHT = 2.6; // da più vicino di così si vede anche chi è in un cespuglio
+const REVEAL = 0.8; // chi attacca o viene colpito si vede per un attimo anche nel cespuglio
+const REGEN_DELAY = 3; // secondi senza combattere prima di recuperare vita
+const REGEN = 0.13; // parte della vita recuperata ogni secondo
+const CUBE_HP = 400;
+const CUBE_DMG = 0.1;
+const CRATE_HP = 2600;
+const FIRE_GAP = 0.38; // tempo minimo tra un attacco e l'altro
+// Tra di loro i personaggi del computer si fanno meno male: così non si eliminano tutti nei primi secondi e
+// chi gioca trova ancora qualcuno.
+const BOT_VS_BOT = 0.45;
+
+// Nube di lacca: la zona sicura passa da tutta la mappa al punto finale tra start e end (secondi).
+export const ZONE = { start: 15, end: 150, damage: 0.07, grow: 0.035 };
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export class Match {
+  // roster: [{ id, name, isPlayer, skill }], il primo è Ayo. on(tipo, dati): cosa succede.
+  constructor({ map, roster, on = () => {}, seed = 1 }) {
+    this.map = map;
+    this.tiles = map.tiles.slice(); // i muri si possono rompere
+    this.on = on;
+    this.rng = makeRng(seed);
+    this.time = 0;
+    this.over = false;
+    this.shots = [];
+    this.lobs = [];
+    this.puddles = [];
+    this.cubes = [];
+    this.pending = []; // colpi di una raffica ancora da sparare
+    this.crates = map.crates.map((c, i) => ({ ...c, index: i, hp: CRATE_HP, maxHp: CRATE_HP, alive: true }));
+    this.crateGrid = new Map(this.crates.map((c) => [Math.floor(c.z) * SIZE + Math.floor(c.x), c]));
+    this.zone = { x0: 0, z0: 0, x1: SIZE, z1: SIZE, moving: false };
+    const places = [...map.spawns];
+    this.fighters = roster.map((who, index) => {
+      const spot = places.splice(Math.floor(this.rng() * places.length), 1)[0];
+      const kit = kitFor(who.id);
+      const f = {
+        ...who, index, kit,
+        x: spot.x, z: spot.z, vx: 0, vz: 0,
+        dir: Math.atan2(SIZE / 2 - spot.z, SIZE / 2 - spot.x),
+        moveX: 0, moveZ: 0,
+        hp: kit.hp, maxHp: kit.hp, cubes: 0,
+        ammo: MAX_AMMO, charge: 0, cooldown: 0,
+        calm: REGEN_DELAY, reveal: 0, slow: 0, stun: 0, haste: 0, cloud: 0, cloudTick: 0,
+        pushX: 0, pushZ: 0, dash: null, attackTime: 9, aimDir: 0,
+        alive: true, inBush: false, kills: 0, damage: 0, place: 0, lastHitBy: null,
+      };
+      f.brain = who.isPlayer && !who.auto ? null : new BotBrain(this, f);
+      return f;
+    });
+    this.player = this.fighters.find((f) => f.isPlayer) ?? this.fighters[0];
+  }
+
+  // ------------------------------------------------------------------ mappa
+
+  tile(x, z) {
+    const i = Math.floor(x);
+    const j = Math.floor(z);
+    if (i < 0 || j < 0 || i >= SIZE || j >= SIZE) return T.WALL;
+    return this.tiles[j * SIZE + i];
+  }
+
+  crateAt(x, z) {
+    const c = this.crateGrid.get(Math.floor(z) * SIZE + Math.floor(x));
+    return c?.alive ? c : null;
+  }
+
+  // Qui non si passa a piedi (muri, acqua, casse).
+  blocked(x, z) {
+    return isSolid(this.tile(x, z)) || this.crateAt(x, z) !== null;
+  }
+
+  // Qui si fermano i colpi (muri e casse; sull'acqua passano).
+  isWall(x, z) {
+    const t = this.tile(x, z);
+    return t === T.WALL || t === T.WALL2;
+  }
+
+  // Strada libera per un colpo da a a b? `ignore`: la cassa a cui si sta mirando.
+  clearShot(ax, az, bx, bz, ignore = null) {
+    const d = Math.hypot(bx - ax, bz - az);
+    const n = Math.ceil(d / 0.25);
+    for (let i = 1; i < n; i++) {
+      const x = ax + ((bx - ax) * i) / n;
+      const z = az + ((bz - az) * i) / n;
+      if (this.isWall(x, z)) return false;
+      const c = this.crateAt(x, z);
+      if (c && c !== ignore) return false;
+    }
+    return true;
+  }
+
+  // Quanto va lontano un colpo in una direzione prima di un muro (per la striscia della mira).
+  rayLength(x, z, dir, max) {
+    const dx = Math.cos(dir);
+    const dz = Math.sin(dir);
+    for (let d = 0.2; d < max; d += 0.15) {
+      if (this.isWall(x + dx * d, z + dz * d) || this.crateAt(x + dx * d, z + dz * d)) return d;
+    }
+    return max;
+  }
+
+  inZone(x, z, margin = 0) {
+    const s = this.zone;
+    return x > s.x0 + margin && x < s.x1 - margin && z > s.z0 + margin && z < s.z1 - margin;
+  }
+
+  // a vede b? Chi è in un cespuglio si vede solo da vicino, o per un attimo se attacca o viene colpito.
+  canSee(a, b) {
+    if (!b.alive) return false;
+    if (a === b || !b.inBush || b.reveal > 0) return true;
+    return Math.hypot(a.x - b.x, a.z - b.z) < BUSH_SIGHT;
+  }
+
+  get aliveCount() {
+    return this.fighters.reduce((n, f) => n + (f.alive ? 1 : 0), 0);
+  }
+
+  // ------------------------------------------------------------------ ciclo
+
+  update(dt) {
+    // passi corti: i colpi veloci non saltano i muri anche se il telefono rallenta
+    let left = Math.min(dt, 0.1);
+    while (left > 1e-6) {
+      const step = Math.min(left, 1 / 60);
+      this.step(step);
+      left -= step;
+    }
+  }
+
+  step(dt) {
+    this.time += dt;
+    this.updateZone();
+    for (const f of this.fighters) if (f.alive) this.updateFighter(f, dt);
+    this.separate();
+    for (let i = this.pending.length - 1; i >= 0; i--) {
+      const p = this.pending[i];
+      p.wait -= dt;
+      if (p.wait > 0) continue;
+      this.pending.splice(i, 1);
+      if (p.owner.alive && p.owner.stun <= 0) this.launch(p.owner, p.spec, p.dir, p.isSuper);
+    }
+    this.updateShots(dt);
+    this.updateLobs(dt);
+    this.updatePuddles(dt);
+    this.pickCubes();
+  }
+
+  updateZone() {
+    const { start, end } = ZONE;
+    const u = clamp((this.time - start) / (end - start), 0, 1);
+    const c = this.map.center;
+    this.zone.moving = u > 0 && u < 1;
+    this.zone.x0 = c.x * u;
+    this.zone.z0 = c.z * u;
+    this.zone.x1 = SIZE + (c.x - SIZE) * u;
+    this.zone.z1 = SIZE + (c.z - SIZE) * u;
+  }
+
+  updateFighter(f, dt) {
+    for (const key of ['cooldown', 'reveal', 'slow', 'stun', 'haste']) f[key] = Math.max(0, f[key] - dt);
+    f.calm += dt;
+    f.attackTime += dt;
+    f.ammo = Math.min(MAX_AMMO, f.ammo + dt / f.kit.reload);
+    if (f.brain && !this.over) f.brain.update(dt);
+    // vita che torna da sola stando tranquilli
+    if (f.calm > REGEN_DELAY && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + f.maxHp * REGEN * dt);
+    this.move(f, dt);
+    f.inBush = this.tile(f.x, f.z) === T.BUSH;
+    // nella nube di lacca: un colpo ogni mezzo secondo, sempre più forte
+    if (!this.inZone(f.x, f.z)) {
+      f.cloud += dt;
+      f.cloudTick += dt;
+      if (f.cloudTick >= 0.5) {
+        f.cloudTick -= 0.5;
+        this.hurt(f, f.maxHp * (ZONE.damage + f.cloud * ZONE.grow) * 0.5, null, { cloud: true });
+      }
+    } else {
+      f.cloud = Math.max(0, f.cloud - dt * 2);
+      f.cloudTick = 0;
+    }
+  }
+
+  move(f, dt) {
+    let vx = 0;
+    let vz = 0;
+    if (f.dash) {
+      const d = f.dash;
+      d.left -= d.speed * dt;
+      vx = Math.cos(d.dir) * d.speed;
+      vz = Math.sin(d.dir) * d.speed;
+      const nx = f.x + Math.cos(d.dir) * (BODY_R + 0.1);
+      const nz = f.z + Math.sin(d.dir) * (BODY_R + 0.1);
+      const crate = this.crateAt(nx, nz);
+      if (crate) this.hurtCrate(crate, d.dmg * this.power(f), f);
+      if (d.left <= 0 || this.blocked(nx, nz)) f.dash = null;
+      for (const e of this.fighters) {
+        if (e === f || !e.alive || d.hit.has(e) || Math.hypot(e.x - f.x, e.z - f.z) > 0.95) continue;
+        d.hit.add(e);
+        this.hurt(e, d.dmg * this.power(f), f, { isSuper: true });
+        this.push(e, d.dir, d.push);
+      }
+    } else if (f.stun <= 0) {
+      const len = Math.hypot(f.moveX, f.moveZ);
+      if (len > 0.05) {
+        const k = Math.min(1, len) / len;
+        const speed = f.kit.speed * (f.slow > 0 ? 0.6 : 1) * (f.haste > 0 ? 1.35 : 1);
+        vx = f.moveX * k * speed;
+        vz = f.moveZ * k * speed;
+        if (f.attackTime > 0.35) f.dir = Math.atan2(vz, vx);
+      }
+    }
+    f.vx = vx;
+    f.vz = vz;
+    f.x += (vx + f.pushX) * dt;
+    f.z += (vz + f.pushZ) * dt;
+    const drag = Math.exp(-dt * 7);
+    f.pushX *= drag;
+    f.pushZ *= drag;
+    this.collide(f);
+  }
+
+  push(f, dir, force = 0) {
+    f.pushX += Math.cos(dir) * force;
+    f.pushZ += Math.sin(dir) * force;
+  }
+
+  // Fuori dai muri: il cerchio del corpo viene spinto via dalle caselle piene, così scivola lungo i bordi.
+  collide(f) {
+    const R = BODY_R;
+    for (let pass = 0; pass < 2; pass++) {
+      const cx = Math.floor(f.x);
+      const cz = Math.floor(f.z);
+      for (let j = cz - 1; j <= cz + 1; j++) {
+        for (let i = cx - 1; i <= cx + 1; i++) {
+          if (!this.blocked(i + 0.5, j + 0.5)) continue;
+          const px = clamp(f.x, i, i + 1);
+          const pz = clamp(f.z, j, j + 1);
+          let dx = f.x - px;
+          let dz = f.z - pz;
+          const d = Math.hypot(dx, dz);
+          if (d >= R) continue;
+          if (d < 1e-5) {
+            // finito dentro la casella: esce dal lato più vicino libero
+            const sides = [[i - R - f.x, 0, i - 0.5, j + 0.5], [i + 1 + R - f.x, 0, i + 1.5, j + 0.5], [0, j - R - f.z, i + 0.5, j - 0.5], [0, j + 1 + R - f.z, i + 0.5, j + 1.5]]
+              .sort((a, b) => Math.abs(a[0] + a[1]) - Math.abs(b[0] + b[1]));
+            const out = sides.find((s) => !this.blocked(s[2], s[3])) ?? sides[0];
+            f.x += out[0];
+            f.z += out[1];
+            continue;
+          }
+          dx /= d;
+          dz /= d;
+          f.x = px + dx * R;
+          f.z = pz + dz * R;
+        }
+      }
+    }
+    f.x = clamp(f.x, R, SIZE - R);
+    f.z = clamp(f.z, R, SIZE - R);
+  }
+
+  // I personaggi non si attraversano.
+  separate() {
+    const list = this.fighters;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (!a.alive || a.dash) continue;
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j];
+        if (!b.alive || b.dash) continue;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const d = Math.hypot(dx, dz);
+        const min = BODY_R * 2;
+        if (d >= min || d < 1e-5) continue;
+        const k = (min - d) / d / 2;
+        a.x -= dx * k;
+        a.z -= dz * k;
+        b.x += dx * k;
+        b.z += dz * k;
+        this.collide(a);
+        this.collide(b);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ attacchi
+
+  power(f) {
+    return 1 + f.cubes * CUBE_DMG;
+  }
+
+  canAttack(f) {
+    return f.alive && !this.over && f.ammo >= 1 && f.cooldown <= 0 && f.stun <= 0 && !f.dash;
+  }
+
+  canSuper(f) {
+    return f.alive && !this.over && f.charge >= 1 && f.stun <= 0 && !f.dash;
+  }
+
+  // Attacco verso `dir`; dist: a che distanza cadono i lanci a parabola.
+  attack(f, dir, dist = Infinity) {
+    if (!this.canAttack(f)) return false;
+    f.ammo -= 1;
+    f.cooldown = FIRE_GAP;
+    this.use(f, f.kit.attack, dir, dist, false);
+    return true;
+  }
+
+  useSuper(f, dir, dist = Infinity) {
+    if (!this.canSuper(f)) return false;
+    f.charge = 0;
+    f.cooldown = FIRE_GAP;
+    this.on('super', { f, spec: f.kit.super });
+    this.use(f, f.kit.super, dir, dist, true);
+    return true;
+  }
+
+  use(f, spec, dir, dist, isSuper) {
+    f.dir = dir;
+    f.aimDir = dir;
+    f.attackTime = 0;
+    f.calm = 0;
+    f.reveal = REVEAL;
+    const range = Math.min(dist, spec.range ?? 0);
+    switch (spec.type) {
+      case 'burst':
+        for (let i = 0; i < spec.n; i++) {
+          const jitter = spec.jitter ? (this.rng() - 0.5) * 2 * spec.jitter : 0;
+          if (i === 0) this.launch(f, spec, dir + jitter, isSuper);
+          else this.pending.push({ owner: f, spec, dir: dir + jitter, isSuper, wait: i * spec.gap });
+        }
+        break;
+      case 'spread':
+        for (let i = 0; i < spec.n; i++) this.launch(f, spec, dir + (i / (spec.n - 1) - 0.5) * spec.spread, isSuper, i > 0);
+        break;
+      case 'wave':
+        this.launch(f, spec, dir, isSuper);
+        break;
+      case 'cone':
+        this.on('cone', { f, spec, dir });
+        for (const e of this.fighters) {
+          if (e === f || !e.alive || !this.inCone(f, e, dir, spec) || !this.clearShot(f.x, f.z, e.x, e.z)) continue;
+          this.hurt(e, spec.dmg * this.power(f), f, { spec, isSuper });
+        }
+        for (const c of this.crates) {
+          if (c.alive && this.inCone(f, c, dir, spec) && this.clearShot(f.x, f.z, c.x, c.z, c)) this.hurtCrate(c, spec.dmg * this.power(f), f);
+        }
+        break;
+      case 'lob':
+        this.lob(f, spec, f.x + Math.cos(dir) * range, f.z + Math.sin(dir) * range, isSuper);
+        break;
+      case 'rain':
+        for (let i = 0; i < spec.n; i++) {
+          const a = this.rng() * Math.PI * 2;
+          const r = Math.sqrt(this.rng()) * spec.scatter;
+          this.lob(f, spec, f.x + Math.cos(dir) * range + Math.cos(a) * r, f.z + Math.sin(dir) * range + Math.sin(a) * r, isSuper, i * 0.07);
+        }
+        break;
+      case 'dash':
+        f.dash = { dir, speed: spec.speed, left: spec.range, dmg: spec.dmg, push: spec.push, hit: new Set() };
+        this.on('dash', { f });
+        break;
+      case 'pulse':
+        this.on('pulse', { f, spec });
+        this.blast(f.x, f.z, spec, f, isSuper);
+        break;
+      case 'heal':
+        f.hp = Math.min(f.maxHp, f.hp + spec.heal);
+        f.haste = spec.haste;
+        this.on('heal', { f, spec });
+        break;
+      default:
+    }
+  }
+
+  inCone(f, e, dir, spec) {
+    const dx = e.x - f.x;
+    const dz = e.z - f.z;
+    const d = Math.hypot(dx, dz);
+    if (d > spec.range + 0.4) return false;
+    let a = Math.atan2(dz, dx) - dir;
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    return Math.abs(a) < spec.angle / 2 + 0.4 / Math.max(0.6, d);
+  }
+
+  launch(f, spec, dir, isSuper, silent = false) {
+    const shot = {
+      owner: f, spec, isSuper, kind: spec.kind, dir,
+      x: f.x + Math.cos(dir) * 0.35, z: f.z + Math.sin(dir) * 0.35,
+      vx: Math.cos(dir) * spec.speed, vz: Math.sin(dir) * spec.speed,
+      r: spec.r, far: 0, bounces: spec.bounces ?? 0, back: false, hit: new Set(), dead: false, age: 0,
+      dmg: spec.dmg * this.power(f),
+    };
+    f.attackTime = Math.min(f.attackTime, 0.05);
+    this.shots.push(shot);
+    this.on('shot', { shot, silent });
+  }
+
+  updateShots(dt) {
+    for (const s of this.shots) {
+      s.age += dt;
+      if (s.back) {
+        // boomerang: torna da chi l'ha lanciato
+        const dx = s.owner.x - s.x;
+        const dz = s.owner.z - s.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.5 || !s.owner.alive || s.age > 4) {
+          s.dead = true;
+          continue;
+        }
+        s.vx = (dx / d) * s.spec.speed;
+        s.vz = (dz / d) * s.spec.speed;
+      }
+      const ox = s.x;
+      const oz = s.z;
+      s.x += s.vx * dt;
+      s.z += s.vz * dt;
+      s.far += s.spec.speed * dt;
+      if (!s.back) this.shotWalls(s, ox, oz);
+      if (s.dead) continue;
+      for (const e of this.fighters) {
+        if (e === s.owner || !e.alive || s.hit.has(e)) continue;
+        // le onde sono larghe di lato ma sottili in avanti
+        const dx = e.x - s.x;
+        const dz = e.z - s.z;
+        const reach = s.r + HIT_R;
+        if (dx * dx + dz * dz > reach * reach) continue;
+        s.hit.add(e);
+        this.hurt(e, s.dmg, s.owner, { spec: s.spec, isSuper: s.isSuper });
+        if (s.spec.push) this.push(e, Math.atan2(s.vz, s.vx), s.spec.push);
+        if (!s.spec.pierce) {
+          this.endShot(s);
+          break;
+        }
+      }
+      if (s.dead) continue;
+      if (s.far >= s.spec.range && !s.back) {
+        if (s.spec.returns) {
+          s.back = true;
+          s.hit.clear();
+        } else this.endShot(s);
+      }
+    }
+    this.shots = this.shots.filter((s) => !s.dead);
+  }
+
+  shotWalls(s, ox, oz) {
+    const crate = this.crateAt(s.x, s.z);
+    if (crate && !s.hit.has(crate)) {
+      s.hit.add(crate);
+      this.hurtCrate(crate, s.dmg, s.owner);
+      if (!s.spec.pierce) {
+        this.endShot(s);
+        return;
+      }
+    }
+    if (s.spec.breaks) {
+      // sfonda muri e cespugli lungo la strada, ma non esce dalla mappa
+      if (s.x < 0 || s.z < 0 || s.x > SIZE || s.z > SIZE) this.endShot(s);
+      else this.breakAround(s.x, s.z, s.r);
+      return;
+    }
+    if (!this.isWall(s.x, s.z)) return;
+    if (s.bounces > 0) {
+      s.bounces -= 1;
+      // da che lato ha preso il muro
+      if (this.isWall(s.x, oz)) s.vx *= -1;
+      if (this.isWall(ox, s.z)) s.vz *= -1;
+      if (!this.isWall(s.x, oz) && !this.isWall(ox, s.z)) {
+        s.vx *= -1;
+        s.vz *= -1;
+      }
+      s.x = ox;
+      s.z = oz;
+      s.far = Math.max(0, s.far - 1.5);
+      this.on('bounce', { shot: s });
+    } else if (s.spec.returns) {
+      s.back = true;
+      s.hit.clear();
+    } else this.endShot(s);
+  }
+
+  endShot(s) {
+    if (s.dead) return;
+    s.dead = true;
+    if (s.spec.area) this.blast(s.x, s.z, { ...s.spec, dmg: s.spec.dmg * 0.6 }, s.owner, s.isSuper, s.hit);
+    this.on(s.spec.area ? 'explode' : 'shotEnd', { x: s.x, z: s.z, spec: s.spec, kind: s.kind });
+  }
+
+  lob(f, spec, x, z, isSuper, wait = 0) {
+    x = clamp(x, 0.5, SIZE - 0.5);
+    z = clamp(z, 0.5, SIZE - 0.5);
+    const lob = { owner: f, spec, isSuper, kind: spec.kind, x0: f.x, z0: f.z, x1: x, z1: z, t: -wait, time: spec.time, dead: false };
+    this.lobs.push(lob);
+    this.on('lob', { lob });
+  }
+
+  updateLobs(dt) {
+    for (const l of this.lobs) {
+      l.t += dt;
+      if (l.t < l.time) continue;
+      l.dead = true;
+      this.on('explode', { x: l.x1, z: l.z1, spec: l.spec, kind: l.kind });
+      this.blast(l.x1, l.z1, l.spec, l.owner, l.isSuper);
+      if (l.spec.puddle) {
+        const p = { x: l.x1, z: l.z1, r: l.spec.area, life: l.spec.puddle.life, max: l.spec.puddle.life, dps: l.spec.puddle.dps, owner: l.owner, tick: 0.5 };
+        this.puddles.push(p);
+        this.on('puddle', { puddle: p });
+      }
+    }
+    this.lobs = this.lobs.filter((l) => !l.dead);
+  }
+
+  updatePuddles(dt) {
+    for (const p of this.puddles) {
+      p.life -= dt;
+      p.tick -= dt;
+      if (p.tick > 0) continue;
+      p.tick += 0.5;
+      for (const e of this.fighters) {
+        if (e === p.owner || !e.alive || Math.hypot(e.x - p.x, e.z - p.z) > p.r) continue;
+        this.hurt(e, p.dps * 0.5 * this.power(p.owner), p.owner, {});
+      }
+    }
+    this.puddles = this.puddles.filter((p) => p.life > 0);
+  }
+
+  // Esplosione: danno a tutti nel raggio (skip: chi è già stato colpito).
+  blast(x, z, spec, owner, isSuper, skip = null) {
+    for (const e of this.fighters) {
+      if (e === owner || !e.alive || skip?.has(e)) continue;
+      if (Math.hypot(e.x - x, e.z - z) > spec.area + 0.3) continue;
+      this.hurt(e, spec.dmg * this.power(owner), owner, { spec, isSuper });
+      if (spec.push) this.push(e, Math.atan2(e.z - z, e.x - x), spec.push);
+    }
+    for (const c of this.crates) {
+      if (c.alive && !skip?.has(c) && Math.hypot(c.x - x, c.z - z) < spec.area + 0.3) this.hurtCrate(c, spec.dmg * this.power(owner), owner);
+    }
+    if (spec.breaks) this.breakAround(x, z, spec.area - 0.4);
+  }
+
+  breakAround(x, z, r) {
+    for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++) {
+      for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++) {
+        if (i < 0 || j < 0 || i >= SIZE || j >= SIZE) continue;
+        const k = j * SIZE + i;
+        const t = this.tiles[k];
+        if (t !== T.WALL && t !== T.WALL2 && t !== T.BUSH) continue;
+        if (Math.hypot(clamp(x, i, i + 1) - x, clamp(z, j, j + 1) - z) > r) continue;
+        this.tiles[k] = T.FLOOR;
+        this.on('wallBroken', { x: i + 0.5, z: j + 0.5, index: k, type: t });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ danni
+
+  hurt(f, amount, by, { spec = null, isSuper = false, cloud = false } = {}) {
+    if (!f.alive || this.over) return;
+    const dmg = Math.round(amount * (by?.brain && f.brain ? BOT_VS_BOT : 1));
+    f.hp -= dmg;
+    f.calm = 0;
+    if (!cloud) f.reveal = REVEAL;
+    if (by) {
+      f.lastHitBy = by;
+      f.lastHitTime = this.time;
+      by.damage += Math.min(dmg, dmg + f.hp);
+      // la Super si carica colpendo i nemici (non con i colpi della Super stessa)
+      if (!isSuper) this.addCharge(by, dmg);
+      f.brain?.onHit(by);
+    }
+    if (spec?.slow) f.slow = Math.max(f.slow, spec.slow);
+    if (spec?.stun) f.stun = Math.max(f.stun, spec.stun);
+    this.on('hit', { f, by, dmg, cloud, stun: Boolean(spec?.stun) });
+    if (f.hp <= 0) this.kill(f, by);
+  }
+
+  addCharge(f, dmg) {
+    const before = f.charge;
+    f.charge = Math.min(1, f.charge + dmg / this.power(f) / f.kit.superNeed);
+    if (before < 1 && f.charge >= 1) this.on('superReady', { f });
+  }
+
+  kill(f, by) {
+    // morto nella nube subito dopo essere stato colpito: l'eliminazione è di chi l'ha colpito
+    const killer = by ?? (f.lastHitBy?.alive && this.time - f.lastHitTime < 5 ? f.lastHitBy : null);
+    f.place = this.aliveCount;
+    f.alive = false;
+    f.hp = 0;
+    f.dash = null;
+    f.deathTime = this.time;
+    if (killer) killer.kills += 1;
+    // lascia per terra i suoi cubi (più uno)
+    const n = Math.min(8, f.cubes + 1);
+    for (let i = 0; i < n; i++) this.dropCube(f.x, f.z, i, n);
+    this.on('death', { f, by: killer });
+    const alive = this.fighters.filter((e) => e.alive);
+    if (alive.length <= 1) {
+      this.over = true;
+      if (alive[0]) alive[0].place = 1;
+      this.on('end', { winner: alive[0] ?? null });
+    }
+  }
+
+  hurtCrate(c, amount, by) {
+    if (!c.alive) return;
+    const dmg = Math.round(amount);
+    c.hp -= dmg;
+    c.shake = 0.25;
+    this.on('crateHit', { crate: c, dmg, by });
+    if (c.hp > 0) return;
+    c.alive = false;
+    this.dropCube(c.x, c.z);
+    this.on('crateBroken', { crate: c });
+  }
+
+  dropCube(x, z, i = 0, n = 1) {
+    const a = this.rng() * Math.PI * 2 + (i / n) * Math.PI * 2;
+    const r = n > 1 ? 0.8 : 0;
+    let tx = x + Math.cos(a) * r;
+    let tz = z + Math.sin(a) * r;
+    if (this.blocked(tx, tz)) [tx, tz] = [x, z];
+    this.cubes.push({ x: tx, z: tz, x0: x, z0: z, born: this.time, taken: false });
+  }
+
+  pickCubes() {
+    let any = false;
+    for (const c of this.cubes) {
+      if (this.time - c.born < 0.35) continue;
+      for (const f of this.fighters) {
+        if (!f.alive || Math.hypot(f.x - c.x, f.z - c.z) > 0.85) continue;
+        c.taken = true;
+        any = true;
+        f.cubes += 1;
+        f.maxHp += CUBE_HP;
+        f.hp += CUBE_HP;
+        this.on('cube', { f, cube: c });
+        break;
+      }
+    }
+    if (any) this.cubes = this.cubes.filter((c) => !c.taken);
+  }
+
+  // ------------------------------------------------------------------ mira automatica (tocco veloce)
+
+  // Il bersaglio più vicino che si vede: prima i nemici, poi le casse. { dir, dist } o null.
+  autoAim(f, spec) {
+    const range = (spec.range ?? 4) + 1;
+    let best = null;
+    for (const e of this.fighters) {
+      if (e === f || !this.canSee(f, e)) continue;
+      const d = Math.hypot(e.x - f.x, e.z - f.z);
+      // chi è dietro un muro viene dopo gli altri
+      const score = d + (spec.type === 'lob' || spec.type === 'rain' || this.clearShot(f.x, f.z, e.x, e.z) ? 0 : 6);
+      if (d <= range && (!best || score < best.score)) best = { e, d, score };
+    }
+    if (best) return this.lead(f, best.e, spec);
+    for (const c of this.crates) {
+      const d = Math.hypot(c.x - f.x, c.z - f.z);
+      if (c.alive && d <= range && (!best || d < best.d)) best = { e: c, d };
+    }
+    return best ? { dir: Math.atan2(best.e.z - f.z, best.e.x - f.x), dist: best.d, target: best.e } : null;
+  }
+
+  // Mira dove il bersaglio sarà quando arriva il colpo.
+  lead(f, e, spec, amount = 0.85) {
+    const d = Math.hypot(e.x - f.x, e.z - f.z);
+    const t = (spec.time ?? d / (spec.speed ?? 60)) * amount;
+    const x = e.x + (e.vx ?? 0) * t;
+    const z = e.z + (e.vz ?? 0) * t;
+    return { dir: Math.atan2(z - f.z, x - f.x), dist: Math.hypot(x - f.x, z - f.z), target: e };
+  }
+}
