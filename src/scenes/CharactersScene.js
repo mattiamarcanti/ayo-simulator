@@ -1,14 +1,15 @@
 // Personaggi: il catalogo, come un negozio. Per ogni personaggio si vedono il nome, il prezzo in monete per
-// sbloccarlo e tre schede: INFO (descrizione e doti), SPORT (le statistiche di Ayo Volley e lo stile di guida
+// sbloccarlo e tre schede: INFO (descrizione, doti e intese), SPORT (le statistiche di Ayo Volley e lo stile di guida
 // di Ayo Kart, solo una scritta: quello di Ayo si sceglie con le frecce) e BATTLE (statistiche, attacco e
 // super attacco di Ayo Battle, con le foto delle mosse). I gruppi di statistiche sono in STAT_GROUPS (characters.js).
 // Ayo c'è sempre ed è già sbloccato. Le squadre si formano poi nei minigiochi (es. Ayo Volley).
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
 import {
-  AYO_ID, CHARACTER_OUTFIT, STAT_GROUPS, armsLayerTexture, ayoSpecial, bodyLayerTexture, characterName, faceTexture,
+  AYO_ID, CHARACTER_OUTFIT, HEAD_CROP, STAT_GROUPS, armsLayerTexture, ayoSpecial, bodyLayerTexture, characterName, faceTexture,
   ayoGroupBonus, characterDriving, getCharacter, getCharacters, headLayerTexture, statValues, unlockLevel,
 } from '../characters.js';
+import { chemistryWith } from '../chemistry.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { getItems } from '../catalog.js';
 import {
@@ -32,7 +33,7 @@ import { enterScene, goTo, restartOnResize } from './nav.js';
 const MARGIN = 16;
 const HEADER_H = 56;
 const SHOW_H = 230; // riquadro del personaggio scelto; almeno: cresce per la scheda più lunga (`showHeight`)
-const AYO_DESCRIPTION = "Il protagonista del gioco. È bellissimo e tutte lo vogliono. Ha un'ottima intesa con Lello.";
+const AYO_DESCRIPTION = "Il protagonista del gioco. È bellissimo e tutte lo vogliono.";
 const CARD_H = 96;
 const MIN_CARD_W = 80;
 const GAP = 8;
@@ -48,6 +49,8 @@ const TAB_Y = 41;
 const TAB_H = 20;
 const BODY_Y = 68; // dove comincia il contenuto della scheda, dall'alto del riquadro
 const STAT_ROW = 14;
+const FRIEND_H = 30; // INTESE: riga con faccia e nome
+const FRIEND_GAP = 12;
 const DESC_TEXT = { size: TEXT_SIZE.small, color: COLORS.mist, lineSpacing: 3, add: false };
 const MOVES = [['attack', 'ATTACCO'], ['super', 'SUPER ATTACCO']];
 
@@ -127,7 +130,7 @@ export class CharactersScene extends Phaser.Scene {
     for (const id of this.ids()) {
       const c = getCharacter(id);
       const buyable = !canPlayCharacter(id) && Number.isFinite(c?.price);
-      height = Math.max(height, Math.max(info, sport) + (buyable ? 56 : 12), this.battleHeight(id, maxW) + 10);
+      height = Math.max(height, Math.max(info + this.chemistryHeight(id, maxW), sport) + (buyable ? 56 : 12), this.battleHeight(id, maxW) + 10);
     }
     return height;
   }
@@ -291,11 +294,46 @@ export class CharactersScene extends Phaser.Scene {
     else this.buyButton(c, owned, L.right - 58, top + L.showH - 30, 100);
   }
 
-  // Scheda INFO: descrizione e doti.
+  // Scheda INFO: descrizione, doti e intese.
   characterInfo(id, x, y, maxW) {
     const desc = pixelText(this, x, y, characterDescription(id), { ...DESC_TEXT, wrapWidth: maxW });
     this.show.add(desc);
-    this.statGroups(id, 'info', x, y + this.L.descH + 10, maxW);
+    y = this.statGroups(id, 'info', x, y + this.L.descH + 10, maxW);
+
+    // INTESE (src/chemistry.js): per ora solo da vedere, nei minigiochi non cambiano niente
+    this.show.add(pixelText(this, x, y, 'INTESE', { size: TEXT_SIZE.small, color: COLORS.gold, add: false }));
+    y += 16;
+    const friends = this.friendSpots(id, maxW);
+    if (!friends.length) this.show.add(pixelText(this, x, y, 'Nessuna', { size: TEXT_SIZE.small, color: COLORS.mist, add: false }));
+    for (const friend of friends) {
+      const face = new Phaser.GameObjects.Image(this, x + friend.x, y + friend.y - 2, faceTexture(this, friend.id, friend.id === AYO_ID ? this.equipped : null)).setOrigin(0);
+      this.show.add([
+        face,
+        pixelText(this, x + friend.x + face.width + 4, y + friend.y + FRIEND_H / 2, friend.name, { size: TEXT_SIZE.small, add: false }).setOrigin(0, 0.5),
+      ]);
+    }
+  }
+
+  // Dove stanno i personaggi con cui `id` ha intesa: uno accanto all'altro, a capo se non ci stanno.
+  friendSpots(id, maxW) {
+    let x = 0;
+    let y = 0;
+    return chemistryWith(id).map((friend) => {
+      const name = characterName(friend);
+      const w = HEAD_CROP.w + 4 + name.length * TEXT_SIZE.small;
+      if (x > 0 && x + w > maxW) {
+        x = 0;
+        y += FRIEND_H;
+      }
+      const spot = { id: friend, name, x, y };
+      x += w + FRIEND_GAP;
+      return spot;
+    });
+  }
+
+  chemistryHeight(id, maxW) {
+    const friends = this.friendSpots(id, maxW);
+    return 16 + (friends.length ? friends.at(-1).y + FRIEND_H : 8);
   }
 
   // I gruppi di statistiche di una scheda, uno sotto l'altro. Restituisce la y dopo l'ultimo.

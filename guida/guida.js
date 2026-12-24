@@ -1,8 +1,9 @@
 // Guida e info di Ayo Simulator: indice, sezioni che si aprono su telefono, ricerca, e le tabelle che
 // dipendono dai cataloghi del gioco (oggetti, sfondi, personaggi, livelli), lette da ../data/*.json così
 // restano aggiornate da sole. Le costanti qui sotto sono copiate dal gioco (non si può importare
-// src/config.js: usa Phaser) e vanno tenute allineate. kits.js invece non usa niente e si importa.
+// src/config.js: usa Phaser) e vanno tenute allineate. kits.js e chemistry.js invece non usano niente e si importano.
 
+import { chemistryWith } from '../src/chemistry.js';
 import { kitFor, moveNumbers, movePhoto } from '../src/minigames/ayoRoyale/kits.js';
 
 const ROOT = '../';
@@ -48,7 +49,7 @@ const AYO = {
   id: 'ayo',
   name: 'Ayo',
   default: true,
-  description: "Il protagonista del gioco. È bellissimo e tutte lo vogliono. Ha un'ottima intesa con Lello.",
+  description: "Il protagonista del gioco. È bellissimo e tutte lo vogliono.",
   driving: 'A scelta',
   stats: { traits: { wow: 80, aura: 80 }, volley: { serve: 81, receive: 75, set: 76, attack: 82 } },
 };
@@ -359,7 +360,7 @@ function fillCharacters(characters, ayoHead) {
   const table = $('characters-table');
   table.replaceChildren(el('tr', {}, [
     el('th', { text: 'Faccia' }), el('th', { text: 'Nome' }), el('th', { text: 'Si sblocca' }),
-    ...STATS.map(([, , label]) => el('th', { text: label })), el('th', { text: 'Stile di guida' }),
+    ...STATS.map(([, , label]) => el('th', { text: label })), el('th', { text: 'Stile di guida' }), el('th', { text: 'Intese' }),
   ]));
   const dl = $('characters-list');
   dl.replaceChildren();
@@ -370,6 +371,7 @@ function fillCharacters(characters, ayoHead) {
       el('td', { text: unlockText(c) }),
       ...STATS.map(([group, key]) => el('td', { class: 'num', text: String(c.stats?.[group]?.[key] ?? DEFAULT_STAT) })),
       el('td', { text: c.driving ?? '-' }),
+      el('td', { text: chemistryWith(c.id).map((id) => all.find((other) => other.id === id)?.name).filter(Boolean).join(', ') || '-' }),
     ]));
     dl.append(el('dt', { text: c.name }), el('dd', { text: c.description ?? '' }));
   }

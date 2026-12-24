@@ -6,7 +6,7 @@
     "face": "assets/characters/Morad.png",
     "model": "assets/characters/Morad.vrm",
     "price": 400,
-    "description": "Dalle cuffiette bluetooth di Ayo al campo da gioco. Ha un'ottima intesa con Baby Gang.",
+    "description": "Dalle cuffiette bluetooth di Ayo al campo da gioco.",
     "driving": "Aggressivo",
     "stats": {
       "traits": { "wow": 65, "aura": 71 },
@@ -21,7 +21,7 @@
     "model": "assets/characters/Yamal.vrm",
     "price": null,
     "unlockLevel": 7,
-    "description": "Il più giovane in assoluto ma un talento incredibile. Ha un'ottima intesa con Olise.",
+    "description": "Il più giovane in assoluto ma un talento incredibile.",
     "driving": "Fulmineo",
     "stats": {
       "traits": { "wow": 71, "aura": 88 },
@@ -51,7 +51,7 @@
     "model": "assets/characters/Lello.vrm",
     "price": null,
     "unlockLevel": 3,
-    "description": "Aura, divertimento, bustine del thè, scegli tu. Ha un'ottima intesa con Ayo.",
+    "description": "Aura, divertimento, bustine del thè, scegli tu.",
     "driving": "Norvegese",
     "stats": {
       "traits": { "wow": 78, "aura": 93 },
@@ -110,7 +110,7 @@
     "arms": "assets/characters/braccia molto scure.png",
     "model": "assets/characters/Olise.vrm",
     "price": 500,
-    "description": "Classe ed eleganza. È sempre difficile batterlo. Ha un'ottima intesa con Yamal.",
+    "description": "Classe ed eleganza. È sempre difficile batterlo.",
     "driving": "Bizzarro",
     "stats": {
       "traits": { "wow": 71, "aura": 93 },
@@ -124,7 +124,7 @@
     "face": "assets/characters/Baby Gang.png",
     "model": "assets/characters/Baby Gang.vrm",
     "price": 400,
-    "description": "Quando non è in carcere puoi anche giocare assieme. Ha un'ottima intesa con Morad.",
+    "description": "Quando non è in carcere puoi anche giocare assieme.",
     "driving": "Sbruffone",
     "stats": {
       "traits": { "wow": 73, "aura": 78 },
@@ -153,7 +153,7 @@
     "face": "assets/characters/Nucchio.png",
     "model": "assets/characters/Nucchio.vrm",
     "price": 1000000,
-    "description": "Ha fatto tantissimi soldi col trading, il suo valore è schizzato alle stelle. Ha un'ottima intesa con tutti.",
+    "description": "Ha fatto tantissimi soldi col trading, il suo valore è schizzato alle stelle.",
     "driving": "Leggendario",
     "stats": {
       "traits": { "wow": 99, "aura": 99 },
