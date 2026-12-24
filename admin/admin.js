@@ -597,6 +597,7 @@ function describe(row) {
     }
     case 'setting':
       if (d.drivingStyle) return { ico: '🏎️', text: `Stile di guida di Ayo: ${d.drivingStyle}` };
+      if ('notifications' in d) return { ico: '🔔', text: `Notifiche ${d.notifications ? 'accese' : 'spente'}` };
       return { ico: '⚙️', text: `Impostazioni: suono ${d.sound ? 'acceso' : 'spento'}` };
     default:
       return { ico: '•', text: row.kind, meta: [JSON.stringify(d).slice(0, 200)] };
@@ -900,6 +901,65 @@ async function viewPlayer(id) {
       h('pre', { class: 'mono' }, JSON.stringify(save, null, 2)))));
 }
 
+// Notifiche sul telefono dei giocatori (supabase/migrations/005_push_notifications.sql e la Edge Function "push").
+async function viewPush() {
+  let info;
+  try {
+    info = await rpc('admin_push_info');
+  } catch (error) {
+    if (error.code !== 'PGRST202' && error.status !== 404) throw error;
+    return h('div', { class: 'card' }, h('p', { class: 'error' },
+      'Le notifiche non sono ancora attive: pubblica la Edge Function "push" (supabase/functions/push/index.ts) ed esegui supabase/migrations/005_push_notifications.sql.'));
+  }
+  const devices = info.players.reduce((n, p) => n + p.devices, 0);
+  const phones = (n) => (n === 1 ? '1 telefono' : `${fmt(n)} telefoni`);
+  const to = h('select', {}, h('option', { value: '' }, `Tutti (${phones(devices)})`),
+    info.players.map((p) => h('option', { value: p.id }, `${p.name} (${phones(p.devices)})`)));
+  const title = h('input', { type: 'text', maxlength: '60', placeholder: 'Titolo' });
+  const body = h('input', { type: 'text', maxlength: '300', placeholder: 'Testo' });
+  const send = h('button', {
+    class: 'btn primary block',
+    style: 'margin-top:10px',
+    disabled: !devices,
+    onclick: async () => {
+      if (!title.value.trim() || !body.value.trim()) {
+        toast('Scrivi titolo e testo.');
+        return;
+      }
+      if (!confirm(`Mandare la notifica a ${to.selectedOptions[0].textContent}?\n\n${title.value.trim()}\n${body.value.trim()}`)) return;
+      send.disabled = true;
+      const result = await act('admin_send_push', { p_title: title.value, p_body: body.value, p_player: to.value || null },
+        (r) => `In partenza verso ${phones(r.devices)}`);
+      if (!result) send.disabled = false;
+    },
+  }, 'Manda la notifica');
+
+  return h('div', {},
+    info.ready ? null : h('div', { class: 'card' }, h('p', { class: 'error', style: 'margin:0' },
+      'Il servizio che spedisce le notifiche non ha ancora risposto. Aggiorna tra qualche secondo; se resta così, controlla che la Edge Function "push" sia pubblicata con "Verify JWT" spento.')),
+    h('div', { class: 'card' }, h('h2', {}, 'Nuova notifica'),
+      h('label', { class: 'field' }, h('span', {}, 'A chi'), to),
+      h('label', { class: 'field', style: 'margin-top:8px' }, h('span', {}, 'Titolo'), title),
+      h('label', { class: 'field', style: 'margin-top:8px' }, h('span', {}, 'Testo'), body),
+      send,
+      h('p', { class: 'small muted', style: 'margin:10px 0 0' }, devices
+        ? 'Arriva solo a chi ha acceso le notifiche nelle Impostazioni del gioco.'
+        : 'Nessuno ha ancora acceso le notifiche nelle Impostazioni del gioco.')),
+    h('div', { class: 'card' }, h('h2', {}, 'Ultime notifiche'),
+      info.messages.length
+        ? h('ul', { class: 'feed' }, info.messages.map((m) => h('li', {},
+          h('div', { class: 'ico' }, m.kind === 'handshake' ? '🤝' : '🔔'),
+          h('div', { class: 'body' },
+            h('div', { class: 'who' }, m.title),
+            h('div', { class: 'what' }, m.body),
+            h('div', { class: 'meta' }, [
+              m.kind === 'handshake' ? 'promemoria automatico' : `a ${m.player_name ?? 'tutti'}`,
+              `spedita a ${fmt(m.delivered)} di ${phones(m.devices)}`,
+            ].join(' · '))),
+          h('div', { class: 'when' }, when(m.created_at)))))
+        : h('p', { class: 'muted' }, 'Nessuna notifica mandata.')));
+}
+
 // ─── Gestione ───────────────────────────────────────────────────────────────────────────────────
 
 // Riquadro "Modifica": monete, livello e felicità. La modifica resta in attesa nel database finché il
@@ -999,6 +1059,8 @@ const RESULT_ERRORS = {
   invalid_name: 'Nome non valido: da 2 a 16 caratteri.',
   name_taken: 'Questo nome è già preso.',
   not_found: 'Giocatore non trovato.',
+  invalid_text: 'Titolo (fino a 60 caratteri) e testo (fino a 300) sono obbligatori.',
+  no_devices: 'Nessun telefono con le notifiche accese.',
 };
 
 async function act(fn, args, done) {
@@ -1085,7 +1147,7 @@ function viewNotAdmin() {
 
 // ─── Struttura della pagina e navigazione ───────────────────────────────────────────────────────
 
-const TABS = [['overview', 'Riepilogo'], ['activity', 'Attività'], ['players', 'Giocatori']];
+const TABS = [['overview', 'Riepilogo'], ['activity', 'Attività'], ['players', 'Giocatori'], ['push', 'Notifiche']];
 let isAdmin = null;
 let renderId = 0;
 
@@ -1134,7 +1196,8 @@ async function render() {
     const content = current === 'player' ? await viewPlayer(arg)
       : current === 'activity' ? await viewActivity()
         : current === 'players' ? await viewPlayers()
-          : await viewOverview();
+          : current === 'push' ? await viewPush()
+            : await viewOverview();
     if (id === renderId) main.replaceChildren(content);
   } catch (error) {
     if (id !== renderId) return;

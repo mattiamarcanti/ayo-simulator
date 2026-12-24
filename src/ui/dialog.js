@@ -4,7 +4,8 @@ import { PixelButton } from './Button.js';
 import { pixelText } from './text.js';
 
 // Finestra di conferma modale: oscura lo schermo e blocca i tocchi finché non si sceglie.
-export function confirmDialog(scene, { message, confirmLabel = 'Sì', cancelLabel = 'Annulla', onConfirm, onCancel }) {
+// `note` (facoltativa): spiegazione in piccolo sotto al messaggio.
+export function confirmDialog(scene, { message, note = null, confirmLabel = 'Sì', cancelLabel = 'Annulla', onConfirm, onCancel }) {
   const { width: W, height: H } = scene.scale;
   const panelW = evenDown(Math.min(W - 32, 320));
   const pad = 16;
@@ -17,11 +18,17 @@ export function confirmDialog(scene, { message, confirmLabel = 'Sì', cancelLabe
     add: false,
   }).setOrigin(0.5, 0);
 
+  const small = note ? pixelText(scene, 0, 0, note, {
+    size: TEXT_SIZE.small, color: COLORS.mist, align: 'center', wrapWidth: panelW - pad * 2, add: false,
+  }).setOrigin(0.5, 0) : null;
+
   const buttonH = 48;
-  const panelH = pad + Math.ceil(text.height) + pad + buttonH + pad;
+  const noteTop = pad + Math.ceil(text.height) + 12;
+  const panelH = (small ? noteTop + Math.ceil(small.height) : pad + Math.ceil(text.height)) + pad + buttonH + pad;
   const cx = Math.round(W / 2);
   const top = Math.round((H - panelH) / 2);
   text.setPosition(cx, top + pad);
+  small?.setPosition(cx, top + noteTop);
 
   const panel = new Phaser.GameObjects.Graphics(scene);
   panel.fillStyle(hex(COLORS.ink));
@@ -29,7 +36,7 @@ export function confirmDialog(scene, { message, confirmLabel = 'Sì', cancelLabe
   panel.fillStyle(hex(COLORS.slate));
   panel.fillRoundedRect(cx - panelW / 2, top, panelW, panelH, 8);
 
-  const layer = scene.add.container(0, 0, [dim, panel, text]).setDepth(2000);
+  const layer = scene.add.container(0, 0, [dim, panel, text, ...(small ? [small] : [])]).setDepth(2000);
   const close = () => layer.destroy();
 
   const buttonW = evenDown((panelW - pad * 3) / 2);

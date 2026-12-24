@@ -1,8 +1,9 @@
 // Impostazioni: account online (nome, recupero dei progressi con il codice chiesto all'admin, stato del
-// salvataggio online), guida (sito esterno, GUIDE_URL), suono e area riservata (pannello dell'admin, ADMIN_URL). Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
+// salvataggio online), guida (sito esterno, GUIDE_URL), suono, notifiche (cloud/push.js) e area riservata (pannello dell'admin, ADMIN_URL). Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
 // cambia qualcosa la scena si ricostruisce.
 import { ADMIN_URL, COLORS, GUIDE_URL, TEXT_SIZE } from '../config.js';
 import { flush, getPlayer, isCloudEnabled, syncStatus } from '../cloud/cloud.js';
+import { disablePush, enablePush, pushMessage, pushStatus } from '../cloud/push.js';
 import { fetchGameInfo, formatInfoDate } from '../gameInfo.js';
 import { isSoundOn, setSound } from '../save.js';
 import { nameStep, recoverStep, renameStep } from '../ui/accountForms.js';
@@ -64,6 +65,7 @@ export class SettingsScene extends Phaser.Scene {
     this.scroll.setScroll(data.scroll ?? 0); // ricostruita dopo un cambio: resta dove era
 
     this.panel = null;
+    this.pushBusy = false;
     this.events.once('shutdown', () => this.panel?.close());
     if (getPlayer()) flush();
     restartOnResize(this);
@@ -205,15 +207,36 @@ export class SettingsScene extends Phaser.Scene {
         setSound(!isSoundOn());
         this.scene.restart({ scroll: this.scroll.scrollY });
       }, { valueColor: on ? COLORS.grassLight : COLORS.mist });
-      return this.row(soundBottom + 14, "PER L'ADMIN", 'Area riservata', 'Entra', () => window.open(ADMIN_URL, '_blank', 'noopener'));
+      const push = pushStatus();
+      const pushOn = push === 'on';
+      this.pushBottom = this.row(soundBottom + 14, 'NOTIFICHE', pushOn ? 'Accese' : 'Spente', pushOn ? 'Spegni' : 'Accendi',
+        () => this.togglePush(pushOn), { valueColor: pushOn ? COLORS.grassLight : COLORS.mist });
+      return this.row(this.pushBottom + 14, "PER L'ADMIN", 'Area riservata', 'Entra', () => window.open(ADMIN_URL, '_blank', 'noopener'));
     });
+  }
+
+  // Accende o spegne le notifiche. enablePush va chiamata subito, dentro il tocco: iOS chiede il permesso solo lì.
+  async togglePush(on) {
+    if (this.pushBusy) return;
+    this.pushBusy = true;
+    const work = on ? disablePush() : enablePush();
+    if (on || pushStatus() === 'off') this.toastBelow(on ? 'Spengo le notifiche…' : 'Accendo le notifiche…', this.pushBottom);
+    const result = await work;
+    this.pushBusy = false;
+    if (!this.sys.isActive()) return; // nel frattempo è uscito dalle impostazioni
+    if (result.ok) this.scene.restart({ scroll: this.scroll.scrollY });
+    else this.toastBelow(pushMessage(result.error), this.pushBottom);
+  }
+
+  // Messaggio sotto una riga, sul riquadro chiaro (il fondo del messaggio è scuro come lo sfondo della scena).
+  toastBelow(message, bottom) {
+    showToast(this, message, (this.left + this.right) / 2, bottom - this.scroll.scrollY + 6, { maxWidth: this.right - this.left });
   }
 
   // Apre la guida in una pagina esterna (dall'app sulla Home di iPhone si apre in Safari).
   openGuide() {
     if (!GUIDE_URL) {
-      // sotto la riga, sul riquadro chiaro (il fondo del messaggio è scuro come lo sfondo della scena)
-      showToast(this, 'Guida in arrivo!', (this.left + this.right) / 2, this.guideBottom - this.scroll.scrollY + 6, { maxWidth: this.right - this.left });
+      this.toastBelow('Guida in arrivo!', this.guideBottom);
       return;
     }
     window.open(GUIDE_URL, '_blank', 'noopener');

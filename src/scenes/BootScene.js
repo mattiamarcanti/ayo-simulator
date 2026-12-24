@@ -2,6 +2,7 @@ import { BODY_PARTS, COLORS, GAME_TITLE, TEXT_SIZE, bodyTextureKey } from '../co
 import { imagePathsOf, initCatalog, itemTextureKey } from '../catalog.js';
 import { armsSourceKey, bodySourceKey, faceSourceKey, initCharacters } from '../characters.js';
 import { initCloud, needsName, syncAtStart } from '../cloud/cloud.js';
+import { refreshPush } from '../cloud/push.js';
 import { MINIGAMES } from '../minigames/registry.js';
 import { loadSave, requestPersistentStorage } from '../save.js';
 import { registerIcons } from '../ui/icons.js';
@@ -84,6 +85,9 @@ export class BootScene extends Phaser.Scene {
     registerIcons(this);
     // se si è giocato su un altro dispositivo, prima si prendono quei progressi (al massimo qualche secondo);
     // al primo avvio col gioco online si sceglie il nome
-    syncAtStart().then(() => this.scene.start(needsName() ? 'Welcome' : 'Home'));
+    syncAtStart().then(() => {
+      this.scene.start(needsName() ? 'Welcome' : 'Home');
+      refreshPush(); // in sottofondo
+    });
   }
 }
