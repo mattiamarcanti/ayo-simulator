@@ -3,7 +3,7 @@
 // restano aggiornate da sole. Le costanti qui sotto sono copiate dal gioco (non si può importare
 // src/config.js: usa Phaser) e vanno tenute allineate. kits.js invece non usa niente e si importa.
 
-import { KITS, kitFor, moveNumbers } from '../src/minigames/ayoRoyale/kits.js';
+import { kitFor, moveNumbers, movePhoto } from '../src/minigames/ayoRoyale/kits.js';
 
 const ROOT = '../';
 
@@ -260,13 +260,12 @@ function fillRoyale() {
   });
 }
 
-// Attacco e Super di ogni personaggio in Ayo Battle: nomi, testi e numeri da kits.js, foto in guida/img/battle/.
+// Attacco e Super di ogni personaggio in Ayo Battle: nomi, testi e numeri da kits.js, foto in assets/battle/ (movePhoto).
 function fillBattle(characters) {
   const move = (c, key, label) => {
     const spec = kitFor(c.id)[key];
-    const who = KITS[c.id] ? c.id : AYO.id; // un personaggio nuovo senza mosse sue usa quelle di Ayo
     return el('td', { 'data-label': label }, [
-      el('img', { src: `./img/battle/${who}-${key}.jpg`, width: '480', height: '300', loading: 'lazy', alt: `${c.name} usa ${spec.name}` }),
+      el('img', { src: `../${movePhoto(c.id, key)}`, width: '480', height: '300', loading: 'lazy', alt: `${c.name} usa ${spec.name}` }),
       el('b', { text: spec.name }),
       el('p', { text: spec.text }),
       el('small', { text: moveNumbers(spec) }),

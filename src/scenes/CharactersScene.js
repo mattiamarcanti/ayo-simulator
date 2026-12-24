@@ -1,7 +1,7 @@
-// Personaggi: il catalogo, come un negozio. Per ogni personaggio si vedono il nome, la descrizione,
-// le statistiche (divise per minigioco, vedi STAT_GROUPS in characters.js), lo stile di guida (KART, solo
-// una scritta: quello di Ayo si sceglie con le frecce) e il prezzo in monete per sbloccarlo. Nella scheda
-// BATTLE del riquadro ci sono statistiche, attacco e Super di Ayo Battle.
+// Personaggi: il catalogo, come un negozio. Per ogni personaggio si vedono il nome, il prezzo in monete per
+// sbloccarlo e tre schede: INFO (descrizione e doti), SPORT (le statistiche di Ayo Volley e lo stile di guida
+// di Ayo Kart, solo una scritta: quello di Ayo si sceglie con le frecce) e BATTLE (statistiche, attacco e
+// super attacco di Ayo Battle, con le foto delle mosse). I gruppi di statistiche sono in STAT_GROUPS (characters.js).
 // Ayo c'è sempre ed è già sbloccato. Le squadre si formano poi nei minigiochi (es. Ayo Volley).
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
@@ -14,13 +14,14 @@ import { getItems } from '../catalog.js';
 import {
   buyCharacter, canPlayCharacter, cycleDrivingStyle, equip, getDrivingStyle, getEquipped, getPoints, isOwned,
 } from '../save.js';
-import { kitFor, kitStats } from '../minigames/ayoRoyale/kits.js';
+import { kitFor, kitStats, movePhoto } from '../minigames/ayoRoyale/kits.js';
 import { PixelButton } from '../ui/Button.js';
 import { openCoinShop } from '../ui/coinShop.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { ScrollArea } from '../ui/ScrollArea.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { iconKey } from '../ui/icons.js';
+import { PhotoLayer, holePanel } from '../ui/photoLayer.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { drawStatBar } from '../ui/statBar.js';
 import { pixelText } from '../ui/text.js';
@@ -30,8 +31,7 @@ import { enterScene, goTo, restartOnResize } from './nav.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
-const SHOW_H = 300; // riquadro del personaggio scelto (statistiche, poi KART con lo stile di guida); almeno:
-                    // con le descrizioni lunghe cresce (`showHeight`)
+const SHOW_H = 300; // riquadro del personaggio scelto; almeno: cresce per la scheda più lunga (`showHeight`)
 const AYO_DESCRIPTION = "Il protagonista del gioco. È bellissimo e tutte lo vogliono. Ha un'ottima intesa con Lello.";
 const CARD_H = 96;
 const MIN_CARD_W = 80;
@@ -39,9 +39,11 @@ const GAP = 8;
 const BAR_W = 96;
 const BONUS_W = 40; // " (+n)" accanto al valore
 const LABEL_W = 96; // nome della statistica ("Schiacciata", "Effetto Wow")
-const TABS = [['info', 'INFO'], ['battle', 'BATTLE']];
+const TABS = [['info', 'INFO'], ['sport', 'SPORT'], ['battle', 'BATTLE']];
+const TAB_GAP = 4;
 const TAB_H = 22;
 const BODY_Y = 82; // dove comincia il contenuto della scheda, dall'alto del riquadro
+const MOVES = [['attack', 'ATTACCO'], ['super', 'SUPER ATTACCO']];
 
 export class CharactersScene extends Phaser.Scene {
   constructor() {
@@ -67,6 +69,7 @@ export class CharactersScene extends Phaser.Scene {
       align: 'center',
       wrapWidth: this.L.right - this.L.left - 16,
     }).setOrigin(0.5, 0);
+    this.photos = new PhotoLayer(this);
     this.refresh();
     restartOnResize(this, () => ({ selected: this.selectedId, tab: this.tab }));
     enterScene(this);
@@ -93,12 +96,12 @@ export class CharactersScene extends Phaser.Scene {
     };
   }
 
-  // Altezza del riquadro del personaggio scelto: quanto basta per la descrizione più lunga, con
-  // sotto le statistiche e KART (lo stile di guida; quello di Ayo con le frecce, più alto) e, per
-  // chi si compra, il pulsante col prezzo in basso a destra.
-  // È la stessa per tutti, così la griglia sotto non si sposta cambiando personaggio.
+  // Altezza del riquadro del personaggio scelto: quanto basta per la scheda più lunga di tutti i personaggi
+  // e, per chi si compra, per il pulsante col prezzo in basso a destra (INFO e SPORT).
+  // È la stessa per tutti e per tutte le schede, così niente si sposta cambiando personaggio o scheda.
   showHeight(maxW) {
-    const statsH = Object.values(STAT_GROUPS).reduce((h, info) => h + 16 + info.stats.length * 15 + 6, 0);
+    const groupsH = (tab) => tabGroups(tab).reduce((h, [, info]) => h + 16 + info.stats.length * 15 + 6, 0);
+    const sport = BODY_Y + groupsH('sport') + 16 + 34; // le frecce dello stile di guida arrivano 34 sotto l'etichetta
     let height = SHOW_H;
     for (const id of this.ids()) {
       const c = getCharacter(id);
@@ -110,20 +113,20 @@ export class CharactersScene extends Phaser.Scene {
         desc.destroy();
         return h;
       }));
-      // fine della riga KART: scritta alta 8, le frecce di Ayo arrivano 34 sotto l'etichetta
-      const info = BODY_Y + Math.max(14, descH) + 14 + statsH + 16 + (id === AYO_ID ? 34 : 8);
-      const end = Math.max(info, this.battleHeight(id, maxW));
+      const info = BODY_Y + Math.max(14, descH) + 14 + groupsH('info');
       const buyable = !canPlayCharacter(id) && Number.isFinite(c?.price);
-      height = Math.max(height, end + (buyable ? 56 : 12));
+      height = Math.max(height, Math.max(info, sport) + (buyable ? 56 : 12), this.battleHeight(id, maxW) + 12);
     }
     return height;
   }
 
   battleHeight(id, maxW) {
+    const show = this.show;
     this.show = new Phaser.GameObjects.Container(this, 0, 0);
-    const height = this.battleInfo(id, 0, BODY_Y, maxW) - 9;
+    const { end } = this.battleInfo(id, 0, BODY_Y, maxW);
     this.show.destroy();
-    return height;
+    this.show = show;
+    return end;
   }
 
   // Ayo e poi tutti i personaggi del catalogo.
@@ -209,11 +212,11 @@ export class CharactersScene extends Phaser.Scene {
     const top = L.showTop;
 
     const g = new Phaser.GameObjects.Graphics(this);
-    g.fillStyle(hex(COLORS.slate)).fillRoundedRect(L.left, top, L.right - L.left, L.showH, 8);
     // un pezzo di campo sotto al personaggio
     g.fillStyle(hex('#2f6fd6')).fillRoundedRect(L.left + 8, top + 8, 104, L.showH - 16, 6);
     g.fillStyle(hex('#2c68cc'));
-    for (let y = top + 12; y < top + L.showH - 12; y += 16) g.fillRect(L.left + 8, y, 104, 8);
+    const stripesEnd = top + L.showH - 14; // prima degli angoli tondi
+    for (let y = top + 14; y < stripesEnd; y += 16) g.fillRect(L.left + 8, y, 104, Math.min(8, stripesEnd - y));
     g.fillStyle(hex('#f4f4f4')).fillRect(L.left + 8, top + L.showH - 48, 104, 2);
     this.show.add(g);
 
@@ -260,22 +263,35 @@ export class CharactersScene extends Phaser.Scene {
     }
     this.show.add([name, statusText]);
     this.tabRow(x, top + 50, maxW);
-    if (this.tab === 'battle') this.battleInfo(id, x, top + BODY_Y, maxW);
+    const battle = this.tab === 'battle';
+    let photos = [];
+    if (battle) photos = this.battleInfo(id, x, top + BODY_Y, maxW).photos;
+    else if (this.tab === 'sport') this.sportInfo(id, x, top + BODY_Y, maxW);
     else this.characterInfo(id, x, top + BODY_Y, maxW);
-    this.buyButton(c, owned);
+    this.photos.show(photos);
+    const panel = new Phaser.GameObjects.Graphics(this);
+    holePanel(panel, L.left, top, L.right - L.left, L.showH, 8, COLORS.slate, photos);
+    panel.lineStyle(2, hex(COLORS.ink));
+    for (const p of photos) panel.strokeRect(p.x, p.y, p.w, p.h);
+    this.show.addAt(panel, 0);
+    // il pulsante col prezzo: in INFO e SPORT in basso a destra; in BATTLE lì ci sono le mosse, quindi sopra al personaggio
+    if (battle) this.buyButton(c, owned, L.left + 60, top + 38, 92);
+    else this.buyButton(c, owned, L.right - 58, top + L.showH - 30, 100);
   }
 
-  // Scheda INFO: descrizione, statistiche per minigioco, stile di guida.
+  // Scheda INFO: descrizione e doti.
   characterInfo(id, x, y, maxW) {
     const desc = pixelText(this, x, y, characterDescription(id), { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: maxW, add: false });
     this.show.add(desc);
+    this.statGroups(id, 'info', x, y + Math.max(14, Math.ceil(desc.height)) + 14, maxW);
+  }
 
-    // statistiche per minigioco
-    y += Math.max(14, Math.ceil(desc.height)) + 14;
+  // I gruppi di statistiche di una scheda, uno sotto l'altro. Restituisce la y dopo l'ultimo.
+  statGroups(id, tab, x, y, maxW) {
     // con i punti in più di Ayo, accanto al valore c'è "(+n)": le barre si accorciano tutte uguali
     const bonuses = Object.fromEntries(Object.keys(STAT_GROUPS).map((group) => [group, id === AYO_ID ? ayoGroupBonus(group) : {}]));
     const extraW = Object.values(bonuses).some((b) => Object.keys(b).length) ? BONUS_W : 0;
-    for (const [group, info] of Object.entries(STAT_GROUPS)) {
+    for (const [group, info] of tabGroups(tab)) {
       this.show.add(pixelText(this, x, y, info.label, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }));
       y += 16;
       const values = statValues(id, group);
@@ -284,7 +300,12 @@ export class CharactersScene extends Phaser.Scene {
       }
       y += 6;
     }
+    return y;
+  }
 
+  // Scheda SPORT: le statistiche dei minigiochi sportivi (VOLLEY) e KART.
+  sportInfo(id, x, y, maxW) {
+    y = this.statGroups(id, 'sport', x, y, maxW);
     // KART: lo stile di guida, solo una scritta che non cambia niente nel gioco. Quello di Ayo si
     // sceglie con le frecce (DRIVING_STYLES), quello degli altri è nel catalogo ("driving").
     this.show.add(pixelText(this, x, y, 'KART', { size: TEXT_SIZE.small, color: COLORS.gold, add: false }));
@@ -304,12 +325,11 @@ export class CharactersScene extends Phaser.Scene {
     }
   }
 
-  // Chi si compra ha il pulsante col prezzo in basso a destra.
-  buyButton(c, owned) {
-    const { L } = this;
+  // Chi si compra ha il pulsante col prezzo, col centro in (x, y).
+  buyButton(c, owned, x, y, width) {
     if (!owned && Number.isFinite(c?.price)) {
-      this.show.add(new PixelButton(this, L.right - 58, L.showTop + L.showH - 30, {
-        width: 100,
+      this.show.add(new PixelButton(this, x, y, {
+        width,
         height: 44,
         label: `${c.price}`,
         icon: iconKey('coin'),
@@ -322,13 +342,17 @@ export class CharactersScene extends Phaser.Scene {
     }
   }
 
-  // Le due schede del riquadro: INFO (descrizione, doti, volley, kart) e BATTLE (Ayo Battle: statistiche
-  // dell'arena, attacco e Super). La scheda scelta resta passando da un personaggio all'altro.
+  // Le tre schede del riquadro: INFO, SPORT e BATTLE, larghe secondo la scritta (sugli schermi stretti ci
+  // stanno appena). La scheda scelta resta passando da un personaggio all'altro.
   tabRow(x, y, maxW) {
-    const w = Math.floor((maxW - 6) / TABS.length);
-    TABS.forEach(([key, label], i) => {
+    const letters = TABS.reduce((n, [, label]) => n + label.length, 0) * TEXT_SIZE.small;
+    const pad = Math.floor((maxW - TAB_GAP * (TABS.length - 1) - letters) / TABS.length);
+    let next = x;
+    TABS.forEach(([key, label]) => {
       const on = this.tab === key;
-      const tx = x + i * (w + 6);
+      const w = label.length * TEXT_SIZE.small + pad;
+      const tx = next;
+      next += w + TAB_GAP;
       const g = new Phaser.GameObjects.Graphics(this);
       g.fillStyle(hex(on ? COLORS.gold : COLORS.ink), on ? 1 : 0.6).fillRoundedRect(tx, y, w, TAB_H, 4);
       const text = pixelText(this, tx + w / 2, y + TAB_H / 2 + 1, label, { size: TEXT_SIZE.small, color: on ? COLORS.ink : COLORS.white, add: false }).setOrigin(0.5);
@@ -343,18 +367,34 @@ export class CharactersScene extends Phaser.Scene {
     });
   }
 
-  // Scheda BATTLE: i numeri vengono da src/minigames/ayoRoyale/kits.js.
+  // Scheda BATTLE: i numeri vengono da src/minigames/ayoRoyale/kits.js. Per ogni mossa ATTACCO o SUPER ATTACCO,
+  // il nome e sotto la foto piccola del personaggio che la usa con accanto la spiegazione. Sugli schermi stretti
+  // accanto alla foto c'è il nome, e la spiegazione sta sotto. Restituisce dove finisce (end) e le foto da mostrare.
   battleInfo(id, x, y, maxW) {
     for (const [label, text, value] of kitStats(id)) y = this.statBar(x, y, label, value, maxW - 8, 0, text);
     y += 6;
-    const kit = kitFor(id);
-    for (const [label, move] of [['ATTACCO', kit.attack], ['SUPER', kit.super]]) {
-      const name = pixelText(this, x, y + 14, move.name, { size: TEXT_SIZE.small, wrapWidth: maxW, add: false });
-      const desc = pixelText(this, x, y + 14 + Math.ceil(name.height) + 5, move.text, { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: maxW, add: false });
-      this.show.add([pixelText(this, x, y, label, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }), name, desc]);
-      y = desc.y + Math.ceil(desc.height) + 9;
+    const narrow = maxW < 200;
+    const w = narrow ? 56 : evenDown(maxW * 0.4);
+    const h = Math.round(w * 0.64);
+    const photos = [];
+    const write = (text, tx, ty, wrapWidth, color = COLORS.white) => {
+      const t = pixelText(this, tx, ty, text, { size: TEXT_SIZE.small, color, wrapWidth, add: false });
+      this.show.add(t);
+      return ty + Math.ceil(t.height);
+    };
+    for (const [key, label] of MOVES) {
+      const move = kitFor(id)[key];
+      const side = x + w + 8;
+      write(label, x, y, maxW, COLORS.gold);
+      y += 14;
+      if (!narrow) y = write(move.name, x, y, maxW) + 5;
+      photos.push({ src: movePhoto(id, key), x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
+      const beside = write(narrow ? move.name : move.text, side, y, x + maxW - side, narrow ? COLORS.white : COLORS.mist);
+      y = Math.max(y + h, beside);
+      if (narrow) y = write(move.text, x, y + 5, maxW, COLORS.mist);
+      y += 9;
     }
-    return y;
+    return { end: y - 9, photos };
   }
 
   // Una riga di statistica: nome, barra e valore (0-100). Restituisce la y della riga dopo.
@@ -467,6 +507,9 @@ function characterDescription(id) {
   if (id === AYO_ID) return ayoSpecial()?.bio ?? AYO_DESCRIPTION;
   return getCharacter(id)?.description ?? '';
 }
+
+// I gruppi di statistiche di una scheda: le doti in INFO, quelli dei minigiochi in SPORT.
+const tabGroups = (tab) => Object.entries(STAT_GROUPS).filter(([group]) => (group === 'traits') === (tab === 'info'));
 
 // Tutte le versioni speciali di Ayo del catalogo (scheda SPECIALI).
 const specialItems = () => getItems().filter((item) => item.slot === 'special');

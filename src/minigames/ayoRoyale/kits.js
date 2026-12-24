@@ -125,3 +125,23 @@ export function moveNumbers(s) {
   const stun = s.stun ? `, stordisce ${comma(s.stun)} s` : '';
   return `${s.n > 1 ? `${s.n} × ` : ''}${s.dmg} danni, ${reach}${stun}`;
 }
+
+// Foto di ogni mossa (attacco, Super), prese dal gioco: nella scheda BATTLE dei Personaggi e nella guida.
+// Percorsi scritti per intero, uno per riga: così il service worker li trova e si vedono anche offline.
+const PHOTOS = {
+  ayo: { attack: 'assets/battle/ayo-attack.jpg', super: 'assets/battle/ayo-super.jpg' },
+  morad: { attack: 'assets/battle/morad-attack.jpg', super: 'assets/battle/morad-super.jpg' },
+  yamal: { attack: 'assets/battle/yamal-attack.jpg', super: 'assets/battle/yamal-super.jpg' },
+  alessia_lanza: { attack: 'assets/battle/alessia_lanza-attack.jpg', super: 'assets/battle/alessia_lanza-super.jpg' },
+  lello: { attack: 'assets/battle/lello-attack.jpg', super: 'assets/battle/lello-super.jpg' },
+  capo_plaza: { attack: 'assets/battle/capo_plaza-attack.jpg', super: 'assets/battle/capo_plaza-super.jpg' },
+  tota: { attack: 'assets/battle/tota-attack.jpg', super: 'assets/battle/tota-super.jpg' },
+  sydney_sweeney: { attack: 'assets/battle/sydney_sweeney-attack.jpg', super: 'assets/battle/sydney_sweeney-super.jpg' },
+  olise: { attack: 'assets/battle/olise-attack.jpg', super: 'assets/battle/olise-super.jpg' },
+  baby_gang: { attack: 'assets/battle/baby_gang-attack.jpg', super: 'assets/battle/baby_gang-super.jpg' },
+  elisa: { attack: 'assets/battle/elisa-attack.jpg', super: 'assets/battle/elisa-super.jpg' },
+  nucchio: { attack: 'assets/battle/nucchio-attack.jpg', super: 'assets/battle/nucchio-super.jpg' },
+};
+
+// move: 'attack' o 'super'. Chi non ha mosse sue usa quelle (e le foto) di Ayo, come kitFor.
+export const movePhoto = (id, move) => (PHOTOS[id] ?? PHOTOS.ayo)[move];
