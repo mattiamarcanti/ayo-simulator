@@ -12,22 +12,35 @@ export function createKartTextures(scene) {
   }, { outline: OUT });
 }
 
-// Icona della card nella pagina Minigiochi: un kart rosso in pista col traguardo a scacchi.
+// Icona della card nella pagina Minigiochi: un kart rosso (vuoto) che sfreccia sotto lo striscione a scacchi.
 function drawIcon(scene) {
   makeSheet(scene, 'kart:icon', 36, 36, 1, (p) => {
-    p.rect(0, 0, 36, 14, '#5fb8ff').rect(0, 10, 36, 4, '#a8ddff');
-    p.rect(0, 14, 36, 22, '#4fae3e');
-    p.poly([[13, 14], [23, 14], [36, 36], [0, 36]], '#5b5e6b');
-    p.poly([[13, 14], [14, 14], [2, 36], [0, 36]], '#f4f4f4');
-    p.poly([[22, 14], [23, 14], [36, 36], [34, 36]], '#f4f4f4');
-    for (let x = 0; x < 6; x++) p.rect(14 + x * 1.5, 16, 1.5, 1, x % 2 ? '#141418' : '#ffffff');
-    // kart
-    p.rect(10, 24, 16, 6, '#ff3340').rect(12, 21, 12, 4, '#ff3340').rect(13, 22, 10, 2, '#ff7a80');
-    p.rect(15, 17, 6, 5, '#f1c9a5').rect(15, 16, 6, 2, '#3a2a1a');
-    p.rect(8, 27, 4, 6, '#17171b').rect(24, 27, 4, 6, '#17171b');
-    p.rect(9, 28, 2, 3, '#c8ccd8').rect(25, 28, 2, 3, '#c8ccd8');
-    p.rect(11, 31, 14, 2, '#24262f');
-    p.rect(9, 22, 18, 1, '#ffd23f');
+    p.rect(0, 0, 36, 16, '#5fb8ff').rect(0, 9, 36, 7, '#a8ddff');
+    p.disc(5, 17, 5, '#3a9a35').disc(31, 17, 6, '#3a9a35');
+    p.rect(0, 16, 36, 20, '#4fae3e');
+    // strada coi cordoli bianchi e rossi
+    p.poly([[12, 16], [24, 16], [39, 36], [-3, 36]], '#ffffff');
+    for (let y = 16; y < 36; y += 4) p.rect(0, y, 36, 2, '#ff3340');
+    p.poly([[-1, 16], [12, 16], [-3, 36], [-9, 36]], '#4fae3e').poly([[24, 16], [37, 16], [45, 36], [39, 36]], '#4fae3e');
+    p.poly([[14, 16], [22, 16], [35, 36], [1, 36]], '#5b5e6b');
+    // striscione del traguardo
+    p.rect(2, 2, 3, 16, OUT).rect(31, 2, 3, 16, OUT).rect(3, 3, 1, 15, '#c8ccd8').rect(32, 3, 1, 15, '#c8ccd8');
+    p.rect(1, 1, 34, 8, OUT);
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 16; x++) p.rect(2 + x * 2, 2 + y * 2, 2, 2, (x + y) % 2 ? '#24262f' : '#ffffff');
+    // fiamme del turbo
+    p.poly([[6, 23], [8, 13], [11, 17], [13, 12], [14, 23]], '#ff7a1a').poly([[22, 23], [23, 12], [25, 17], [28, 13], [30, 23]], '#ff7a1a');
+    p.poly([[9, 23], [10, 18], [12, 16], [13, 23]], '#ffd23f').poly([[23, 23], [24, 16], [26, 18], [27, 23]], '#ffd23f');
+    // sedile e volante
+    p.rect(13, 12, 10, 11, OUT).rect(14, 13, 8, 10, '#3c4152').rect(15, 14, 6, 7, '#565d74');
+    p.disc(18, 20, 4, OUT).disc(18, 20, 3, '#8a92a8').disc(18, 20, 2, '#3c4152').rect(15, 20, 7, 1, '#8a92a8');
+    // ruote
+    for (const x of [1, 27]) p.rect(x, 22, 8, 12, OUT).rect(x + 1, 23, 6, 10, '#2c2f3a').rect(x + 1, 25, 6, 1, '#454a59').rect(x + 1, 28, 6, 1, '#454a59').rect(x + 1, 31, 6, 1, '#454a59');
+    // muso
+    p.polyOutlined([[13, 21], [23, 21], [27, 27], [26, 32], [10, 32], [9, 27]], '#ff3340', OUT);
+    p.poly([[13, 21], [23, 21], [24, 23], [12, 23]], '#ff7a80').rect(10, 30, 16, 2, '#c8201a');
+    p.disc(18, 27, 3, '#ffffff').rect(18, 25, 1, 5, OUT).px(17, 26, OUT);
+    p.rect(11, 26, 2, 2, '#fff3a8').rect(24, 26, 2, 2, '#fff3a8');
+    p.rect(9, 32, 18, 3, OUT).rect(10, 33, 16, 1, '#ffd23f');
   });
 }
 

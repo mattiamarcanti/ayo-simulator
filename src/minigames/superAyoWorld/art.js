@@ -459,14 +459,31 @@ function drawIcons(scene) {
     '11..11',
   ], { 1: '#f4f4f4' });
 
-  // icona della card nella pagina Minigiochi: cielo, prato, moneta e skate
+  // icona della card nella pagina Minigiochi: lo skate che salta tra una moneta e un blocco arcobaleno
   makeSheet(scene, 'saw:icon', 36, 36, 1, (p) => {
-    p.rect(0, 0, 36, 24, '#3b7fd9').rect(0, 12, 36, 12, '#5ea8ef');
-    p.circle(8, 6, 3, '#ffffff').circle(12, 6, 2, '#ffffff').rect(6, 7, 9, 2, '#ffffff');
-    p.rect(0, 24, 36, 12, '#38b764').rect(0, 24, 36, 2, '#a7f070');
-    p.ellipse(26, 11, 4, 5, '#f7b733').ellipse(26, 11, 3, 4, '#ffd45c').rect(25, 8, 1, 6, '#fff1a8');
-    p.rect(6, 19, 18, 2, '#2b2b36').rect(5, 18, 2, 2, '#2b2b36').rect(23, 18, 2, 2, '#2b2b36');
-    p.rect(9, 21, 1, 1, '#9aa3ad').circle(10, 22, 1, '#f3e6c4').circle(20, 22, 1, '#f3e6c4');
+    p.rect(0, 0, 36, 36, '#3b7fd9').rect(0, 9, 36, 27, '#5ea8ef').rect(0, 18, 36, 18, '#8fcaf8');
+    // nuvola e colline
+    p.disc(31, 24, 2, '#ffffff').disc(34, 23, 3, '#ffffff').rect(28, 25, 8, 2, '#ffffff');
+    p.disc(6, 34, 9, '#2f9a58').disc(30, 36, 9, '#2f9a58').disc(18, 38, 8, '#278a4d');
+    // terreno: erba e terra
+    p.rect(0, 30, 36, 6, '#a5663a').rect(0, 30, 36, 3, '#38b764').rect(0, 29, 36, 1, OUT).rect(0, 30, 36, 1, '#a7f070');
+    for (let x = 1; x < 36; x += 5) p.rect(x, 33, 2, 1, '#38b764').px(x + 3, 34, '#7d4a28');
+    // blocco arcobaleno
+    p.rect(2, 2, 13, 13, OUT);
+    ['#ff4d5e', '#ff9a3d', '#ffd23f', '#5fd35f', '#4fa8ff', '#a86aff'].forEach((c, i) => {
+      for (let y = 0; y < 11; y++) p.rect(Math.max(3, 3 + i * 3 - Math.floor(y / 2)), 3 + y, Math.min(14, 6 + i * 3 - Math.floor(y / 2)) - Math.max(3, 3 + i * 3 - Math.floor(y / 2)), 1, c);
+    });
+    p.rect(3, 3, 11, 1, '#ffffff').rect(3, 3, 1, 11, '#ffffff');
+    p.rect(8, 5, 1, 7, '#ffffff').rect(5, 8, 7, 1, '#ffffff').rect(7, 7, 3, 3, '#ffffff');
+    // moneta
+    p.disc(23, 7, 5, OUT).disc(23, 7, 4, '#f7b733').disc(23, 7, 3, '#ffd45c').rect(22, 5, 2, 5, '#f7b733').rect(22, 5, 1, 5, '#fff1a8');
+    // skate in salto, col muso in su
+    for (const [x, y] of [[12, 27], [26, 20]]) p.disc(x, y, 3, OUT);
+    p.polyOutlined([[3, 21], [8, 22], [27, 13], [30, 8], [32, 9], [30, 15], [9, 25], [3, 23]], '#ff4d5e', OUT);
+    p.line(3, 21, 8, 22, '#ff9aa4').line(9, 22, 27, 13, '#ff9aa4').line(28, 12, 30, 9, '#ff9aa4');
+    for (const [x, y] of [[12, 27], [26, 20]]) p.disc(x, y, 2, '#f3e6c4').px(x, y, '#9aa3ad');
+    // linee della velocità
+    p.rect(0, 26, 6, 1, '#ffffff').rect(2, 28, 5, 1, '#ffffff').rect(1, 18, 5, 1, '#ffffff');
   });
 }
 

@@ -684,16 +684,31 @@ function drawBall(scene) {
   }, { outline: OUT });
 }
 
-// Icona della card nella pagina Minigiochi: pallone sopra la rete in un palazzetto.
+// Icona della card nella pagina Minigiochi: il pallone che passa sopra la rete in un palazzetto.
 function drawIcon(scene) {
   makeSheet(scene, 'volley:icon', 36, 36, 1, (p) => {
-    p.rect(0, 0, 36, 24, '#2a2350').rect(0, 18, 36, 6, '#3a2f6a');
-    p.rect(0, 24, 36, 12, '#d9833a').rect(6, 24, 24, 12, '#2f6fd6').rect(0, 24, 36, 1, '#f4f4f4');
-    p.rect(17, 10, 2, 16, '#c8ccd8');
-    for (let y = 11; y < 18; y += 2) p.rect(15, y, 6, 1, '#f4f4f4');
-    p.rect(14, 9, 8, 2, '#ffffff');
-    p.circle(26, 7, 5, '#ffd23f').rect(24, 3, 2, 9, '#2f6fd6').px(24, 5, '#ffffff');
-    p.rect(6, 26, 1, 10, '#f4f4f4').rect(29, 26, 1, 10, '#f4f4f4');
+    // tribune al buio coi riflettori
+    p.rect(0, 0, 36, 24, '#2a2350').rect(0, 14, 36, 10, '#3a2f6a');
+    p.poly([[4, 0], [9, 0], [20, 24], [2, 24]], '#41357a').poly([[27, 0], [32, 0], [34, 24], [20, 24]], '#41357a');
+    p.rect(4, 0, 5, 2, '#fff3c0').rect(27, 0, 5, 2, '#fff3c0');
+    for (let i = 0; i < 12; i++) p.rect(i * 3, 16 + (i % 2) * 3, 2, 2, ['#ff6a75', '#5ea8ef', '#ffd23f', '#f4f4f4'][(i * 7) % 4]);
+    // campo
+    p.rect(0, 24, 36, 12, '#d9833a').rect(0, 24, 36, 1, '#f0a860').poly([[5, 26], [31, 26], [36, 36], [0, 36]], '#2f6fd6');
+    p.rect(5, 26, 26, 1, '#f4f4f4').line(5, 26, 0, 35, '#f4f4f4').line(30, 26, 35, 35, '#f4f4f4');
+    // rete
+    for (let x = 3; x < 36; x += 4) p.rect(x, 21, 1, 11, '#c8ccd8');
+    for (let y = 24; y < 32; y += 4) p.rect(0, y, 36, 1, '#c8ccd8');
+    p.rect(0, 31, 36, 1, '#f4f4f4');
+    p.rect(0, 18, 36, 5, OUT).rect(0, 19, 36, 3, '#ffffff').rect(0, 21, 36, 1, '#c8ccd8');
+    // antenna a strisce
+    p.rect(3, 6, 4, 26, OUT);
+    for (let y = 7; y < 31; y += 3) p.rect(4, y, 2, 3, (y - 7) % 2 ? '#ffffff' : '#ff3340');
+    // pallone che arriva dalla sinistra
+    p.rect(8, 5, 5, 1, '#ffffff').rect(9, 9, 3, 1, '#ffffff').rect(8, 14, 4, 1, '#ffffff');
+    p.disc(22, 12, 9, OUT).disc(22, 12, 8, '#ffd23f');
+    p.poly([[14, 10], [21, 7], [30, 9], [31, 13], [22, 11], [14, 15]], '#2f6fd6');
+    p.poly([[16, 18], [22, 15], [29, 17], [25, 20], [19, 20]], '#2f6fd6');
+    p.rect(17, 6, 4, 1, '#fff8d0').rect(16, 7, 3, 1, '#fff8d0');
   });
 }
 

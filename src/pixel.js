@@ -58,6 +58,15 @@ export class PixelCanvas {
     return this;
   }
 
+  // Come circle, ma senza il pixel che sporge in cima, in fondo e ai lati: più tondo da grande.
+  disc(cx, cy, r, color) {
+    for (let y = -r; y <= r; y++) {
+      const w = Math.min(r, Math.round(Math.sqrt((r + 0.4) ** 2 - y * y)));
+      this.rect(cx - w, cy + y, w * 2 + 1, 1, color);
+    }
+    return this;
+  }
+
   ellipse(cx, cy, rx, ry, color) {
     for (let dy = -ry; dy <= ry; dy++) {
       const dx = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry))));
@@ -115,6 +124,12 @@ export class PixelCanvas {
       }
     }
     return this;
+  }
+
+  // Poligono pieno con un contorno di un pixel tutto intorno.
+  polyOutlined(points, color, outline) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.poly(points.map(([x, y]) => [x + dx, y + dy]), outline);
+    return this.poly(points, color);
   }
 
   // Scacchiera di due colori (retinatura per le sfumature).
