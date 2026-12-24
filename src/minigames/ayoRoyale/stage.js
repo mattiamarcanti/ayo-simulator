@@ -39,11 +39,12 @@ body.ayo-royale-on #rotate-msg { display: none !important; }
 }
 .royale-ui .veil.clear { background: linear-gradient(rgba(26, 28, 44, 0.75), rgba(26, 28, 44, 0.15) 45%, rgba(26, 28, 44, 0.75)); }
 .royale-ui .box { max-width: 420px; padding: 18px 24px; text-align: center; background: rgba(51, 60, 87, 0.96); border: 2px solid ${COLORS.ink}; border-radius: 8px; box-shadow: 0 4px 0 ${COLORS.ink}; }
-.royale-ui .veil.clear .box { max-width: 500px; background: none; border: none; box-shadow: none; text-shadow: 0 2px 0 ${COLORS.ink}; }
+.royale-ui .veil.clear .box { max-width: 96%; padding: 18px 0; background: none; border: none; box-shadow: none; text-shadow: 0 2px 0 ${COLORS.ink}; }
 .royale-ui .veil.dark { background: rgba(26, 28, 44, 0.84); }
 .royale-ui h2 { margin: 0 0 10px; font-size: 24px; font-weight: normal; line-height: 1.4; }
 .royale-ui h2.gold { color: ${COLORS.gold}; }
-.royale-ui h2.place { margin-bottom: 14px; font-size: 16px; }
+.royale-ui h2.map { margin: 0; text-wrap: balance; font-variant-ligatures: none; }
+.royale-ui h2.place { margin-bottom: 14px; }
 .royale-ui p { margin: 0 0 12px; font-size: 8px; line-height: 2; color: ${COLORS.mist}; }
 .royale-ui p.light { color: ${COLORS.white}; }
 .royale-ui .row { display: flex; gap: 12px; justify-content: center; margin-top: 4px; }

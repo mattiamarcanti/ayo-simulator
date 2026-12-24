@@ -103,11 +103,12 @@ export const kitFor = (id) => KITS[id] ?? DEFAULT_KIT;
 
 const comma = (n) => String(n).replace('.', ',');
 
-// Le statistiche in Ayo Battle: [nome, valore mostrato, barra 0-100]. Si calcolano dai numeri qui sopra,
+// Le statistiche in Ayo Battle: [nome, valore mostrato, barra 65-100]. Si calcolano dai numeri qui sopra,
 // quindi seguono da sole ogni modifica. "Danni" è quanto fa un attacco se colpisce con tutti i colpi.
+// La barra parte da 65, da dove statBar.js la fa gialla (verde da 80): mai arancione (richiesta dell'autore).
 export function kitStats(id) {
   const { hp, speed, attack } = kitFor(id);
-  const bar = (v, lo, hi) => Math.round(Math.max(5, Math.min(100, 30 + ((v - lo) / (hi - lo)) * 70)));
+  const bar = (v, lo, hi) => Math.round(Math.max(65, Math.min(100, 65 + ((v - lo) / (hi - lo)) * 35)));
   const dmg = attack.dmg * (attack.n ?? 1) * (attack.returns ? 2 : 1); // il disco colpisce anche al ritorno
   return [
     ['Vita', String(hp), bar(hp, 3900, 6300)],
