@@ -1,4 +1,4 @@
-// Ayo Royale: la mappa, diversa a ogni partita. Solo calcoli (niente three.js), così si prova anche senza
+// Ayo Battle: la mappa, diversa a ogni partita. Solo calcoli (niente three.js), così si prova anche senza
 // disegnarla. Una griglia SIZE × SIZE di caselle; x va a destra, z verso il basso dello schermo.
 //
 // Si parte da una mappa vuota e si buttano dentro dei "pezzi" (muri, cespugli, laghetti, stanze...) in punti a

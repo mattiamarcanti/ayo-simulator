@@ -298,6 +298,21 @@ table.wikitable {
 }
 .catlinks a + a::before { content: ' | '; color: var(--muted); }
 
+/* Ayo Battle: attacchi e Super con le foto */
+.battle-table { width: 100%; }
+.battle-table td { width: 42%; vertical-align: top; padding: 8px; }
+.battle-table td img { display: block; width: 100%; max-width: 480px; height: auto; margin-bottom: 6px; border: 1px solid var(--border-light); }
+.battle-table td p { margin: 2px 0 4px; }
+.battle-table small { display: block; color: var(--muted); font-weight: normal; }
+@media (max-width: 720px) {
+  .battle-table, .battle-table tbody { display: block; }
+  .battle-table tr { display: grid; grid-template-columns: 1fr 1fr; }
+  .battle-table tr.head { display: none; }
+  .battle-table th { grid-column: 1 / -1; }
+  .battle-table td { width: auto; min-width: 0; }
+  .battle-table td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 13px; }
+}
+
 footer {
   max-width: 1200px;
   margin: 0 auto;

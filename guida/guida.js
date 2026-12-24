@@ -1,7 +1,9 @@
 // Guida e info di Ayo Simulator: indice, sezioni che si aprono su telefono, ricerca, e le tabelle che
 // dipendono dai cataloghi del gioco (oggetti, sfondi, personaggi, livelli), lette da ../data/*.json così
 // restano aggiornate da sole. Le costanti qui sotto sono copiate dal gioco (non si può importare
-// src/config.js: usa Phaser) e vanno tenute allineate.
+// src/config.js: usa Phaser) e vanno tenute allineate. kits.js invece non usa niente e si importa.
+
+import { KITS, kitFor, moveNumbers } from '../src/minigames/ayoRoyale/kits.js';
 
 const ROOT = '../';
 
@@ -258,6 +260,27 @@ function fillRoyale() {
   });
 }
 
+// Attacco e Super di ogni personaggio in Ayo Battle: nomi, testi e numeri da kits.js, foto in guida/img/battle/.
+function fillBattle(characters) {
+  const move = (c, key, label) => {
+    const spec = kitFor(c.id)[key];
+    const who = KITS[c.id] ? c.id : AYO.id; // un personaggio nuovo senza mosse sue usa quelle di Ayo
+    return el('td', { 'data-label': label }, [
+      el('img', { src: `./img/battle/${who}-${key}.jpg`, width: '480', height: '300', loading: 'lazy', alt: `${c.name} usa ${spec.name}` }),
+      el('b', { text: spec.name }),
+      el('p', { text: spec.text }),
+      el('small', { text: moveNumbers(spec) }),
+    ]);
+  };
+  $('battle-table').replaceChildren(
+    el('tr', { class: 'head' }, [el('th', { text: 'Personaggio' }), el('th', { text: 'Attacco' }), el('th', { text: 'Super' })]),
+    ...[AYO, ...characters].map((c) => el('tr', {}, [
+      el('th', { scope: 'row' }, [c.name, el('small', { text: `Vita ${kitFor(c.id).hp}` }), el('small', { text: `Velocità ${String(kitFor(c.id).speed).replace('.', ',')}` })]),
+      move(c, 'attack', 'Attacco'), move(c, 'super', 'Super'),
+    ])),
+  );
+}
+
 function fillLevels(characters) {
   const table = $('levels-table');
   table.replaceChildren(el('tr', {}, [el('th', { text: 'Livello' }), el('th', { text: 'Aura per salire' }), el('th', { text: 'Aura totale' }), el('th', { text: 'Colore' }), el('th', { text: 'Si sblocca' })]));
@@ -398,6 +421,7 @@ async function start() {
     fillCatalog(items);
   }
   fillLevels(characters ?? []);
+  fillBattle(characters ?? []);
   if (characters) fillCharacters(characters, BODY_PARTS.head);
   if (quotes) fillQuotes(quotes);
 }

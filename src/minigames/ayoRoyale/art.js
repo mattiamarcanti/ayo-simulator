@@ -1,4 +1,4 @@
-// Icona della card di Ayo Royale nella Home, in pixel art: Ayo col pallone infuocato tra i cespugli e la nube.
+// Icona della card di Ayo Battle nella Home, in pixel art: Ayo col pallone infuocato tra i cespugli e la nube.
 import { makeSheet } from '../../pixel.js';
 
 export function createRoyaleTextures(scene) {

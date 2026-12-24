@@ -1,4 +1,4 @@
-// Ayo Royale: il personaggio 3D nell'arena. Usa gli stessi modelli .vrm di Ayo Volley e Ayo Kart (e lo stesso
+// Ayo Battle: il personaggio 3D nell'arena. Usa gli stessi modelli .vrm di Ayo Volley e Ayo Kart (e lo stesso
 // scheletro dei piloti, VrmDriver), con la testa più grande così si riconosce dall'alto. Le pose sono calcolate
 // qui: fermo, corsa, lancio, colpo a due mani, esultanza, stordito.
 import { getThree } from '../ayoVolley/three.js';

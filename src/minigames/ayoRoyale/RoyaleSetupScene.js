@@ -1,4 +1,4 @@
-// Schermata iniziale di Ayo Royale (in verticale come il resto del gioco): cosa si fa, i dieci di questa
+// Schermata iniziale di Ayo Battle (in verticale come il resto del gioco): cosa si fa, i dieci di questa
 // partita, i comandi e "Gioca!". Intanto si scaricano three.js e i personaggi 3D. La partita poi è in
 // orizzontale (stage.js).
 import { faceTexture, modelPath } from '../../characters.js';
@@ -75,7 +75,7 @@ export class RoyaleSetupScene extends Phaser.Scene {
     g.fillStyle(hex(COLORS.slate)).fillRect(0, L.headerBottom, L.W, 2);
     const midY = L.safe.top + HEADER_H / 2;
     new PixelButton(this, L.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Home') });
-    pixelText(this, L.left + 56, midY, 'Ayo Royale').setOrigin(0, 0.5);
+    pixelText(this, L.left + 56, midY, 'Ayo Battle').setOrigin(0, 0.5);
   }
 
   createIntro(y) {

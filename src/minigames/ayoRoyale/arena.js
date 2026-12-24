@@ -1,4 +1,4 @@
-// Ayo Royale: il mondo 3D (three.js): pavimento, muri, cespugli, acqua, casse, cubi, la nube che stringe la
+// Ayo Battle: il mondo 3D (three.js): pavimento, muri, cespugli, acqua, casse, cubi, la nube che stringe la
 // mappa, luci e telecamera dall'alto. Tutto è disegnato nel codice coi colori dell'ambiente (themes.js).
 // Le cose ripetute (muri, cespugli) sono "instanced": una casella rotta è un'istanza rimpicciolita a zero.
 // 1 unità = 1 casella; x a destra, z verso il basso dello schermo, y in alto.

@@ -1,4 +1,4 @@
-// Ayo Royale: vita, velocità, attacco e Super di ogni personaggio (id come in data/characters.json).
+// Ayo Battle: vita, velocità, attacco e Super di ogni personaggio (id come in data/characters.json).
 // Le misure sono in caselle della mappa, i tempi in secondi, gli angoli in radianti.
 //
 // Un personaggio nuovo del catalogo senza voce qui usa DEFAULT_KIT.
@@ -16,84 +16,111 @@
 // Campi facoltativi dei colpi: pierce (attraversa i nemici), breaks (rompe muri e cespugli), bounces (rimbalzi
 // sui muri), returns (torna indietro come un boomerang), area (esplode alla fine), slow / stun (secondi),
 // push (spinta), puddle (pozza che fa danno: { dps, life }).
-// `kind` è il disegno del colpo (effects.js).
+// `kind` è il disegno del colpo (effects.js); con `kinds` i colpi di una raffica usano a turno quei disegni.
+// `name` e `text` si leggono nel gioco (sezione Personaggi, scheda BATTLE) e nella guida.
 
 export const MAX_AMMO = 3;
 
 export const KITS = {
   ayo: {
     hp: 5200, speed: 3.15, reload: 1.35,
-    attack: { name: 'Tripla pallonata', type: 'burst', kind: 'volley', n: 3, gap: 0.1, dmg: 440, range: 8.6, speed: 14.5, r: 0.27 },
-    super: { name: 'Schiacciata infuocata', type: 'burst', kind: 'fireball', n: 1, dmg: 1500, range: 10.5, speed: 15, r: 0.6, pierce: true, breaks: true, area: 2.3, push: 7 },
+    attack: { name: 'Tripla pallonata', text: "Tre palloni da pallavolo uno dietro l'altro.", type: 'burst', kind: 'volley', n: 3, gap: 0.1, dmg: 440, range: 8.6, speed: 14.5, r: 0.27 },
+    super: { name: 'Schiacciata Infuocata', text: 'Un pallone di fuoco che attraversa i nemici, rompe i muri ed esplode.', type: 'burst', kind: 'fireball', n: 1, dmg: 1500, range: 10.5, speed: 15, r: 0.6, pierce: true, breaks: true, area: 2.3, push: 7 },
     superNeed: 3600,
   },
   morad: {
     hp: 5600, speed: 3.2, reload: 1.4,
-    attack: { name: 'Raffica di note', type: 'spread', kind: 'note', n: 5, spread: 0.62, dmg: 340, range: 6.4, speed: 13.5, r: 0.24 },
-    super: { name: 'Scatto', type: 'dash', kind: 'dash', dmg: 1000, range: 6, speed: 17, push: 5 },
-    superNeed: 3600,
+    attack: { name: 'Note Trap', text: 'Cinque note a ventaglio: da vicino fanno malissimo.', type: 'spread', kind: 'note', n: 5, spread: 0.62, dmg: 340, range: 6.4, speed: 13.5, r: 0.24 },
+    super: { name: 'Pelele', text: 'Una pioggia di note trap speciali che rimbalzano sui muri.', type: 'spread', kind: 'trap_note', n: 9, spread: 1.5, dmg: 460, range: 11, speed: 13, r: 0.3, bounces: 3 },
+    superNeed: 3700,
   },
   yamal: {
     hp: 4500, speed: 3.4, reload: 1.3,
-    attack: { name: 'Tiro a rimbalzo', type: 'burst', kind: 'soccer', n: 1, dmg: 1080, range: 8.5, speed: 14, r: 0.3, bounces: 2 },
-    super: { name: 'Cinque palloni', type: 'spread', kind: 'soccer', n: 5, spread: 0.8, dmg: 760, range: 10, speed: 15, r: 0.32, bounces: 3 },
+    attack: { name: 'Tiro imparabile', text: 'Un pallone che rimbalza sui muri fino a 2 volte.', type: 'burst', kind: 'soccer', n: 1, dmg: 1080, range: 8.5, speed: 14, r: 0.3, bounces: 2 },
+    super: { name: 'Raffica di gol', text: 'Cinque palloni a ventaglio che rimbalzano sui muri.', type: 'spread', kind: 'soccer', n: 5, spread: 0.8, dmg: 760, range: 10, speed: 15, r: 0.32, bounces: 3 },
     superNeed: 3800,
   },
   alessia_lanza: {
     hp: 4600, speed: 3.15, reload: 1.5,
-    attack: { name: 'Selfie col flash', type: 'cone', kind: 'flash', angle: 0.85, dmg: 980, range: 5.2 },
-    super: { name: 'Post virale', type: 'cone', kind: 'flash', angle: 1.3, dmg: 700, range: 7, stun: 1.4 },
+    attack: { name: 'Selfie', text: 'Un flash che colpisce subito tutti quelli davanti.', type: 'cone', kind: 'flash', angle: 0.85, dmg: 980, range: 5.2 },
+    super: { name: 'Post Virale', text: 'Un flash enorme che stordisce tutti quelli davanti.', type: 'cone', kind: 'flash', angle: 1.3, dmg: 700, range: 7, stun: 1.4 },
     superNeed: 3600,
   },
   lello: {
     hp: 4700, speed: 3.1, reload: 1.6,
-    attack: { name: 'Bustine del tè', type: 'lob', kind: 'teabag', dmg: 980, range: 7.5, time: 0.75, area: 1.4 },
-    super: { name: 'Teiera bollente', type: 'lob', kind: 'teapot', dmg: 1100, range: 8, time: 0.9, area: 2.4, puddle: { dps: 420, life: 4 } },
-    superNeed: 3800,
+    attack: { name: 'Bustina del tè', text: 'Passa sopra i muri ed esplode dove cade.', type: 'lob', kind: 'teabag', dmg: 980, range: 7.5, time: 0.75, area: 1.4 },
+    super: { name: 'Bomba di Maradona', text: 'Un petardo gigante: esplosione enorme che rompe i muri.', type: 'lob', kind: 'petard', dmg: 1900, range: 8, time: 1, area: 3, breaks: true, push: 9 },
+    superNeed: 3900,
   },
   capo_plaza: {
     hp: 5300, speed: 3.1, reload: 1.5,
-    attack: { name: 'Vinile', type: 'burst', kind: 'disc', n: 1, dmg: 640, range: 7.2, speed: 13, r: 0.36, pierce: true, returns: true },
-    super: { name: 'Disco di platino', type: 'spread', kind: 'disc', n: 5, spread: 1.4, dmg: 760, range: 8, speed: 13, r: 0.4, pierce: true, returns: true },
+    attack: { name: "Disco d'oro", text: "Attraversa i nemici e torna indietro, colpendo anche al ritorno.", type: 'burst', kind: 'gold_disc', n: 1, dmg: 640, range: 7.2, speed: 13, r: 0.36, pierce: true, returns: true },
+    super: { name: 'Dischi di platino', text: 'Cinque dischi a ventaglio che vanno e tornano.', type: 'spread', kind: 'platinum_disc', n: 5, spread: 1.4, dmg: 760, range: 8, speed: 13, r: 0.4, pierce: true, returns: true },
     superNeed: 3800,
   },
   sydney_sweeney: {
     hp: 4600, speed: 3.15, reload: 1.35,
-    attack: { name: 'Pioggia di stelle', type: 'burst', kind: 'star', n: 6, gap: 0.07, dmg: 205, range: 8.4, speed: 15, r: 0.22, jitter: 0.07 },
-    super: { name: 'Applausi', type: 'heal', kind: 'heal', heal: 2400, haste: 4 },
+    attack: { name: 'Pioggia di stelle', text: 'Sei stelle velocissime in fila.', type: 'burst', kind: 'star', n: 6, gap: 0.07, dmg: 205, range: 8.4, speed: 15, r: 0.22, jitter: 0.07 },
+    super: { name: 'Applausi', text: 'Recupera vita e corre più veloce per 4 secondi.', type: 'heal', kind: 'heal', heal: 2400, haste: 4 },
     superNeed: 3600,
   },
   tota: {
     hp: 4700, speed: 3.1, reload: 1.7,
-    attack: { name: 'Boh!', type: 'rain', kind: 'question', n: 2, scatter: 0.9, dmg: 640, range: 7, time: 0.7, area: 1.2 },
-    super: { name: 'Boh boh boh!', type: 'rain', kind: 'question', n: 9, scatter: 3, dmg: 760, range: 7.5, time: 0.85, area: 1.4, breaks: true },
-    superNeed: 4000,
+    attack: { name: 'No Understand', text: 'Due punti interrogativi esplosivi, più o meno dove mira.', type: 'rain', kind: 'question', n: 2, scatter: 0.9, dmg: 640, range: 7, time: 0.7, area: 1.2 },
+    super: { name: 'You Girl', text: 'Un cuore gigante che stordisce tutti quelli che attraversa.', type: 'burst', kind: 'heart', n: 1, dmg: 1000, range: 10, speed: 13, r: 0.6, pierce: true, stun: 2 },
+    superNeed: 3700,
   },
   olise: {
     hp: 3900, speed: 3.15, reload: 1.9,
-    attack: { name: 'Tiro da lontano', type: 'burst', kind: 'soccer', n: 1, dmg: 1200, range: 10.5, speed: 19, r: 0.26 },
-    super: { name: 'Punizione', type: 'burst', kind: 'fireball', n: 1, dmg: 1700, range: 14, speed: 20, r: 0.42, pierce: true, breaks: true, push: 5 },
+    attack: { name: 'Tiro da lontano', text: 'Un tiro solo, veloce e fortissimo.', type: 'burst', kind: 'soccer', n: 1, dmg: 1200, range: 10.5, speed: 19, r: 0.26 },
+    super: { name: 'Punizione Infuocata', text: 'Un tiro lunghissimo che attraversa i nemici e rompe i muri.', type: 'burst', kind: 'fireball', n: 1, dmg: 1700, range: 14, speed: 20, r: 0.42, pierce: true, breaks: true, push: 5 },
     superNeed: 3900,
   },
   baby_gang: {
     hp: 6300, speed: 3.0, reload: 1.6,
-    attack: { name: 'Cassa a palla', type: 'wave', kind: 'wave', dmg: 1000, range: 6.8, speed: 12, r: 0.85, pierce: true },
-    super: { name: 'Bassi potenti', type: 'pulse', kind: 'pulse', dmg: 1100, area: 3.6, push: 9 },
+    attack: { name: 'Cassa a palla', text: "Un'onda sonora larga che attraversa i nemici.", type: 'wave', kind: 'wave', dmg: 1000, range: 6.8, speed: 12, r: 0.85, pierce: true },
+    super: { name: 'Bassi potenti', text: "Un'onda tutto intorno che spinge via i nemici.", type: 'pulse', kind: 'pulse', dmg: 1100, area: 3.6, push: 9 },
     superNeed: 3800,
   },
   elisa: {
     hp: 5100, speed: 3.1, reload: 1.6,
-    attack: { name: 'Voce ipnotica', type: 'wave', kind: 'voice', dmg: 860, range: 7.8, speed: 11, r: 1, pierce: true, slow: 0.9 },
-    super: { name: 'Suspense', type: 'cone', kind: 'voice', angle: 1.2, dmg: 600, range: 7.5, stun: 1.7 },
+    attack: { name: 'Voce Ipnotica', text: "Un'onda larga che attraversa i nemici e li rallenta.", type: 'wave', kind: 'voice', dmg: 860, range: 7.8, speed: 11, r: 1, pierce: true, slow: 0.9 },
+    super: { name: 'Suspense', text: 'Blocca tutti quelli davanti per quasi 2 secondi.', type: 'cone', kind: 'voice', angle: 1.2, dmg: 600, range: 7.5, stun: 1.7 },
     superNeed: 3700,
   },
   nucchio: {
     hp: 4700, speed: 3.2, reload: 1.35,
-    attack: { name: "Gettoni d'oro", type: 'burst', kind: 'coin', n: 4, gap: 0.09, dmg: 310, range: 8.8, speed: 15, r: 0.25 },
-    super: { name: 'To the moon', type: 'lob', kind: 'rocket', dmg: 1900, range: 10, time: 1, area: 2.7, breaks: true, push: 8 },
+    attack: { name: 'Patatine e Hotdog', text: 'Lancia due patatine e due hotdog in fila, da lontano.', type: 'burst', kind: 'fries', kinds: ['fries', 'hotdog'], n: 4, gap: 0.09, dmg: 310, range: 8.8, speed: 15, r: 0.28 },
+    super: { name: 'Crypto Leggendaria', text: 'Una criptovaluta che arriva dallo spazio e si schianta sui nemici.', type: 'lob', kind: 'crypto', dmg: 1900, range: 10, time: 1, area: 2.7, breaks: true, push: 8 },
     superNeed: 3900,
   },
 };
 
 export const DEFAULT_KIT = KITS.ayo;
 export const kitFor = (id) => KITS[id] ?? DEFAULT_KIT;
+
+// ---------- Per la sezione Personaggi e per la guida (niente import qui: la guida legge questo file) ----------
+
+const comma = (n) => String(n).replace('.', ',');
+
+// Le statistiche in Ayo Battle: [nome, valore mostrato, barra 0-100]. Si calcolano dai numeri qui sopra,
+// quindi seguono da sole ogni modifica. "Danni" è quanto fa un attacco se colpisce con tutti i colpi.
+export function kitStats(id) {
+  const { hp, speed, attack } = kitFor(id);
+  const bar = (v, lo, hi) => Math.round(Math.max(5, Math.min(100, 30 + ((v - lo) / (hi - lo)) * 70)));
+  const dmg = attack.dmg * (attack.n ?? 1) * (attack.returns ? 2 : 1); // il disco colpisce anche al ritorno
+  return [
+    ['Vita', String(hp), bar(hp, 3900, 6300)],
+    ['Danni', String(dmg), bar(dmg, 600, 1700)],
+    ['Distanza', comma(attack.range), bar(attack.range, 5, 10.5)],
+    ['Velocità', comma(speed), bar(speed, 2.9, 3.4)],
+  ];
+}
+
+// I numeri di un attacco o di una Super in una riga, es. "3 × 440 danni, distanza 8,6".
+export function moveNumbers(s) {
+  if (s.heal) return `+${s.heal} punti vita`;
+  const reach = s.range ? `distanza ${comma(s.range)}` : `raggio ${comma(s.area)}`;
+  const stun = s.stun ? `, stordisce ${comma(s.stun)} s` : '';
+  return `${s.n > 1 ? `${s.n} × ` : ''}${s.dmg} danni, ${reach}${stun}`;
+}

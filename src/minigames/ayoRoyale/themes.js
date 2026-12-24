@@ -1,4 +1,4 @@
-// Ayo Royale: l'ambiente della mappa. A ogni partita se ne pesca uno a caso e i suoi colori si spostano un po'
+// Ayo Battle: l'ambiente della mappa. A ogni partita se ne pesca uno a caso e i suoi colori si spostano un po'
 // (`shift`, gradi di tinta): due partite nello stesso ambiente non sono mai uguali. "Ayoverse" ha i colori del
 // tutto a caso.
 //

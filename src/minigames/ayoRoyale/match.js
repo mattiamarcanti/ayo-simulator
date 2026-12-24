@@ -1,4 +1,4 @@
-// Ayo Royale: le regole della partita (movimento, colpi, danni, cespugli, casse, nube), senza disegnare niente:
+// Ayo Battle: le regole della partita (movimento, colpi, danni, cespugli, casse, nube), senza disegnare niente:
 // quello che succede lo racconta con gli eventi (`on(tipo, dati)`), che la scena trasforma in effetti e suoni.
 // Unità: caselle e secondi. Le direzioni sono angoli: x = cos, z = sin.
 //
@@ -152,7 +152,7 @@ export class Match {
       p.wait -= dt;
       if (p.wait > 0) continue;
       this.pending.splice(i, 1);
-      if (p.owner.alive && p.owner.stun <= 0) this.launch(p.owner, p.spec, p.dir, p.isSuper);
+      if (p.owner.alive && p.owner.stun <= 0) this.launch(p.owner, p.spec, p.dir, p.isSuper, false, p.kind);
     }
     this.updateShots(dt);
     this.updateLobs(dt);
@@ -342,8 +342,9 @@ export class Match {
       case 'burst':
         for (let i = 0; i < spec.n; i++) {
           const jitter = spec.jitter ? (this.rng() - 0.5) * 2 * spec.jitter : 0;
-          if (i === 0) this.launch(f, spec, dir + jitter, isSuper);
-          else this.pending.push({ owner: f, spec, dir: dir + jitter, isSuper, wait: i * spec.gap });
+          const kind = spec.kinds?.[i % spec.kinds.length];
+          if (i === 0) this.launch(f, spec, dir + jitter, isSuper, false, kind);
+          else this.pending.push({ owner: f, spec, dir: dir + jitter, isSuper, kind, wait: i * spec.gap });
         }
         break;
       case 'spread':
@@ -399,9 +400,9 @@ export class Match {
     return Math.abs(a) < spec.angle / 2 + 0.4 / Math.max(0.6, d);
   }
 
-  launch(f, spec, dir, isSuper, silent = false) {
+  launch(f, spec, dir, isSuper, silent = false, kind = spec.kind) {
     const shot = {
-      owner: f, spec, isSuper, kind: spec.kind, dir,
+      owner: f, spec, isSuper, kind, dir,
       x: f.x + Math.cos(dir) * 0.35, z: f.z + Math.sin(dir) * 0.35,
       vx: Math.cos(dir) * spec.speed, vz: Math.sin(dir) * spec.speed,
       r: spec.r, far: 0, bounces: spec.bounces ?? 0, back: false, hit: new Set(), dead: false, age: 0,

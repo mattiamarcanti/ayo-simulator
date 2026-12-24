@@ -56,7 +56,7 @@ const SONGS = {
     drums: 'k.s.khs.'.repeat(4),
     volume: 0.8,
   },
-  // Partita di Ayo Royale: ritmo teso in minore, in loop, tenuto basso per far sentire i colpi.
+  // Partita di Ayo Battle: ritmo teso in minore, in loop, tenuto basso per far sentire i colpi.
   royale: {
     bpm: 132,
     loop: true,

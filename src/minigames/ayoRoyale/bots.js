@@ -1,4 +1,4 @@
-// Ayo Royale: i personaggi guidati dal computer. Vedono solo quello che vedrebbe un giocatore (chi è nei
+// Ayo Battle: i personaggi guidati dal computer. Vedono solo quello che vedrebbe un giocatore (chi è nei
 // cespugli no: Match.canSee) e ogni frazione di secondo scelgono cosa fare, in quest'ordine:
 // uscire dalla nube, scappare se hanno poca vita, combattere, prendere i cubi, rompere una cassa, girare
 // (volentieri tra i cespugli). `skill` (0-1) decide mira, riflessi e prudenza.

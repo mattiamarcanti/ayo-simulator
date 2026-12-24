@@ -1,4 +1,4 @@
-// Ayo Royale: battle royale in 3D visto dall'alto, in orizzontale. Ayo (il giocatore) e nove personaggi guidati
+// Ayo Battle: battle royale in 3D visto dall'alto, in orizzontale. Ayo (il giocatore) e nove personaggi guidati
 // dal computer in una mappa a caso che si restringe: vince l'ultimo che resta.
 //
 // Comandi (stage.js): joystick sinistro = movimento; joystick destro = attacco (trascinando si mira, un tocco
@@ -70,7 +70,8 @@ export class AyoRoyaleScene extends Phaser.Scene {
         .catch(() => bar.fail('Errore nel caricamento'));
       return;
     }
-    const r = makeRng(this.seed);
+    // un seme diverso da quello della mappa: con lo stesso, disposizione e ambiente uscivano sempre in coppia
+    const r = makeRng(this.seed + 7919);
     const map = generateMap(this.seed);
     this.theme = pickTheme(r);
     this.mapName = `${map.layout.name} ${this.theme.name}`;

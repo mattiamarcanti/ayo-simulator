@@ -1,14 +1,18 @@
-// Ayo Royale: quello che vola e quello che si disegna a terra: i colpi (un disegno per ogni `kind` di kits.js),
+// Ayo Battle: quello che vola e quello che si disegna a terra: i colpi (un disegno per ogni `kind` di kits.js),
 // le esplosioni, le pozze, i coni e l'indicatore della mira.
 import { getThree } from '../ayoVolley/three.js';
 import { C } from '../ayoKart/particles.js';
 import { mergeAll } from '../ayoKart/world.js';
 
 const COLORS = {
-  volley: '#ffd23f', soccer: '#ffffff', note: '#5fe0a0', disc: '#b45cff', star: '#ffe066', teabag: '#e0b070', teapot: '#ff9a5a',
-  question: '#c07aff', coin: '#ffd23f', rocket: '#ff5a4a', fireball: '#ff7a1a', wave: '#5ab8ff', voice: '#ff7ac8', flash: '#fff6c0',
-  pulse: '#5ab8ff', heal: '#6af08a', dash: '#5fe0a0',
+  volley: '#ffd23f', soccer: '#ffffff', note: '#5fe0a0', trap_note: '#ffa800', gold_disc: '#ffcf3f', platinum_disc: '#dfe9f5',
+  star: '#ffe066', teabag: '#e0b070', petard: '#ff4a3a', question: '#c07aff', heart: '#ff2f7e', fries: '#ffd23f', hotdog: '#ff9a4a',
+  crypto: '#ffcf3f', fireball: '#ff7a1a', wave: '#5ab8ff', voice: '#ff7ac8', flash: '#fff6c0', pulse: '#5ab8ff', heal: '#6af08a',
+  dash: '#5fe0a0',
 };
+// Colpi che girano su se stessi mentre volano.
+const SPIN = new Set(['note', 'trap_note', 'star', 'fries', 'hotdog']);
+
 const linear = (hex) => {
   const c = new (getThree().Color)(hex);
   return [c.r * 1.4, c.g * 1.4, c.b * 1.4];
@@ -49,6 +53,58 @@ function ballTexture(kind) {
   return t;
 }
 
+// Disegno rotondo per le facce di dischi e monete (il cilindro usa l'immagine intera su sopra e sotto).
+function roundTexture(kind) {
+  const THREE = getThree();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const c = canvas.getContext('2d');
+  const dot = (r, color) => {
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(64, 64, r, 0, 7);
+    c.fill();
+  };
+  const crypto = kind === 'crypto';
+  const [base, dark, light] = kind === 'platinum_disc' ? ['#cfdbe8', '#93a5ba', '#ffffff'] : ['#ffc21f', '#c98200', '#ffe98a'];
+  c.fillStyle = base;
+  c.fillRect(0, 0, 128, 128);
+  if (crypto) {
+    dot(64, dark);
+    dot(56, base);
+    c.fillStyle = '#7a4a00';
+    c.font = 'bold 84px sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('N', 64, 69);
+    // le due stanghette sopra e sotto, come nei simboli delle monete
+    for (const x of [48, 72]) for (const y of [14, 100]) c.fillRect(x, y, 8, 14);
+  } else {
+    // solchi, due riflessi a spicchio, etichetta e buco
+    c.strokeStyle = dark;
+    c.lineWidth = 2;
+    for (let r = 30; r < 62; r += 6) {
+      c.beginPath();
+      c.arc(64, 64, r, 0, 7);
+      c.stroke();
+    }
+    c.fillStyle = light;
+    c.globalAlpha = 0.75;
+    for (const a of [0.5, 0.5 + Math.PI]) {
+      c.beginPath();
+      c.moveTo(64, 64);
+      c.arc(64, 64, 62, a, a + 0.55);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+    dot(24, kind === 'platinum_disc' ? '#3f6fd6' : '#d6303f');
+    dot(6, '#1a1c2c');
+  }
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export class Effects {
   constructor(arena) {
     const THREE = getThree();
@@ -80,6 +136,15 @@ export class Effects {
       return out;
     };
     const mat = (o = {}) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.5, ...o });
+    // pezzi di colori diversi in una geometria sola
+    const paint = (g, hex) => {
+      const out = plain(g);
+      const { r, g: green, b } = new THREE.Color(hex);
+      const { count } = out.attributes.position;
+      out.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [r, green, b]).flat(), 3));
+      return out;
+    };
+    const colored = () => new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#ffffff', emissiveIntensity: 0.06, roughness: 0.55 });
     let geometry;
     let material = mat();
     switch (name) {
@@ -92,25 +157,38 @@ export class Effects {
         material = new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.35, roughness: 0.6 });
         break;
       }
-      case 'note': {
+      case 'note':
+      case 'trap_note': {
         const head = plain(new THREE.SphereGeometry(0.62, 10, 8));
         const stem = plain(new THREE.BoxGeometry(0.2, 2, 0.2));
         stem.translate(0.5, 1, 0);
         const flag = plain(new THREE.BoxGeometry(0.7, 0.28, 0.2));
         flag.translate(0.85, 1.8, 0);
         geometry = mergeAll(THREE, [head, stem, flag]);
+        if (name === 'trap_note') material = mat({ emissiveIntensity: 0.35 });
         break;
       }
-      case 'disc': {
-        const disc = plain(new THREE.CylinderGeometry(1, 1, 0.22, 24));
-        geometry = disc;
-        material = mat({ color: '#241a38', emissiveIntensity: 0.5 });
+      case 'gold_disc':
+      case 'platinum_disc':
+      case 'crypto': {
+        geometry = new THREE.CylinderGeometry(1, 1, 0.24, 32);
+        const map = roundTexture(name);
+        this.textures.push(map);
+        material = new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.4, roughness: 0.35 });
         break;
       }
-      case 'coin':
-        geometry = new THREE.CylinderGeometry(1, 1, 0.3, 18);
-        geometry.rotateX(Math.PI / 2);
+      case 'heart': {
+        const s = new THREE.Shape();
+        s.moveTo(0, -1);
+        s.bezierCurveTo(-0.5, -0.55, -1.15, -0.1, -1.1, 0.42);
+        s.bezierCurveTo(-1.05, 0.98, -0.25, 1.08, 0, 0.5);
+        s.bezierCurveTo(0.25, 1.08, 1.05, 0.98, 1.1, 0.42);
+        s.bezierCurveTo(1.15, -0.1, 0.5, -0.55, 0, -1);
+        geometry = new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.12, bevelSegments: 2, curveSegments: 10 });
+        geometry.rotateX(-0.95); // quasi sdraiato: dall'alto si legge bene
+        material = mat({ emissiveIntensity: 0.25 });
         break;
+      }
       case 'star': {
         const s = new THREE.Shape();
         for (let i = 0; i < 10; i++) {
@@ -130,25 +208,34 @@ export class Effects {
         geometry = mergeAll(THREE, [bag, tag]);
         break;
       }
-      case 'teapot': {
-        const pot = plain(new THREE.SphereGeometry(1, 14, 10));
-        const lid = plain(new THREE.SphereGeometry(0.3, 8, 6));
-        lid.translate(0, 1.1, 0);
-        const spout = plain(new THREE.CylinderGeometry(0.16, 0.3, 1.1, 8));
-        spout.rotateZ(-0.9);
-        spout.translate(1.2, 0.3, 0);
-        const handle = plain(new THREE.TorusGeometry(0.5, 0.13, 6, 14));
-        handle.translate(-1.1, 0.1, 0);
-        geometry = mergeAll(THREE, [pot, lid, spout, handle]);
+      case 'petard': {
+        // petardo gigante: cilindro rosso con le fasce chiare e la miccia
+        const part = (r, h, y, c) => paint(new THREE.CylinderGeometry(r, r, h, 18).translate(0, y, 0), c);
+        geometry = mergeAll(THREE, [
+          part(0.6, 2, 0, '#e02a2a'), part(0.63, 0.24, 0.72, '#ffd23f'), part(0.63, 0.24, -0.72, '#ffd23f'),
+          part(0.63, 0.5, 0, '#fff4e0'), part(0.4, 0.1, 1.04, '#5a3a22'), part(0.08, 0.6, 1.3, '#f0e0c0'),
+        ]);
+        material = colored();
         break;
       }
-      case 'rocket': {
-        const tube = plain(new THREE.CylinderGeometry(0.5, 0.5, 1.8, 12));
-        const nose = plain(new THREE.ConeGeometry(0.5, 0.9, 12));
-        nose.translate(0, 1.35, 0);
-        const fins = plain(new THREE.BoxGeometry(1.8, 0.6, 0.14));
-        fins.translate(0, -0.8, 0);
-        geometry = mergeAll(THREE, [tube, nose, fins]);
+      case 'fries': {
+        // la scatolina rossa con le patatine che spuntano
+        const parts = [paint(new THREE.CylinderGeometry(0.95, 0.62, 1.2, 4, 1).rotateY(Math.PI / 4).scale(1.1, 1, 0.7).translate(0, -0.3, 0), '#e0302f')];
+        for (let i = 0; i < 9; i++) {
+          const x = -0.55 + (i % 5) * 0.27 + (i > 4 ? 0.13 : 0);
+          parts.push(paint(new THREE.BoxGeometry(0.19, 1.3, 0.19).rotateZ(-x * 0.35).translate(x, 0.55 + ((i * 7) % 4) * 0.12, i > 4 ? 0.17 : -0.15), i % 2 ? '#ffd84a' : '#ffc425'));
+        }
+        geometry = mergeAll(THREE, parts);
+        material = colored();
+        break;
+      }
+      case 'hotdog': {
+        const roll = (r, len, y, z, c) => paint(new THREE.CapsuleGeometry(r, len, 5, 12).rotateZ(Math.PI / 2).translate(0, y, z), c);
+        const parts = [roll(0.42, 1.3, 0, 0.3, '#e8a850'), roll(0.42, 1.3, 0, -0.3, '#e8a850'), roll(0.3, 1.9, 0.34, 0, '#c8402a')];
+        // la senape a zig zag
+        for (let i = 0; i < 6; i++) parts.push(paint(new THREE.BoxGeometry(0.4, 0.1, 0.11).rotateY(i % 2 ? 0.7 : -0.7).translate(-0.75 + i * 0.3, 0.64, 0), '#ffe03a'));
+        geometry = mergeAll(THREE, parts);
+        material = colored();
         break;
       }
       case 'wave':
@@ -194,11 +281,13 @@ export class Effects {
   }
 
   addShot(shot) {
-    this.flying.set(shot, this.mesh(shot.kind, shot.kind === 'wave' || shot.kind === 'voice' ? shot.r : shot.r * 1.15));
+    // quanto è grande il disegno rispetto al colpo vero (`r`)
+    const k = { wave: 1, voice: 1, fries: 1.6, hotdog: 1.6 }[shot.kind] ?? 1.15;
+    this.flying.set(shot, this.mesh(shot.kind, shot.r * k));
   }
 
   addLob(lob) {
-    const size = { teabag: 0.24, teapot: 0.5, rocket: 0.45, question: 0.34 }[lob.kind] ?? 0.3;
+    const size = { teabag: 0.24, petard: 0.72, crypto: 1.05, question: 0.34 }[lob.kind] ?? 0.3;
     const mesh = this.mesh(lob.kind, size);
     // dove cadrà: il cerchio rosso che avvisa
     const ring = this.flat(this.ringGeo, lob.owner.isPlayer ? '#ffffff' : '#ff4a55', 0.8);
@@ -255,6 +344,12 @@ export class Effects {
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * 6.28;
       P.puff({ x: x + Math.cos(a) * area * 0.4, y: 0.4, z: z + Math.sin(a) * area * 0.4, vx: Math.cos(a) * 2, vy: 1.4, vz: Math.sin(a) * 2, life: 0.6, size: 0.7, grow: 1.1, color: C.smoke, drag: 2, alpha: 0.5 });
+    }
+    if (kind === 'petard' || kind === 'crypto') {
+      // le esplosioni più grosse: lampo, un secondo anello e una pioggia di scintille
+      this.mark(this.circle, '#ffffff', x, z, area * 0.3, area * 0.9, 0.16, 0.9);
+      this.mark(this.ringGeo, '#ffffff', x, z, 0.4, area * 1.35, 0.5);
+      P.burst(x, 0.8, z, kind === 'petard' ? [C.fire, C.gold, C.white] : [C.gold, C.purple, C.white], 46, 11, 0.8, 0.45);
     }
   }
 
@@ -423,8 +518,13 @@ export class Effects {
           m.rotation.y = -a;
           const k = Math.min(1, 0.4 + key.far * 0.25) * key.r;
           m.scale.set(k, k, k);
-        } else if (key.kind === 'disc') m.rotation.set(0.25, key.age * 22, 0);
-        else if (key.kind === 'note' || key.kind === 'star' || key.kind === 'coin') m.rotation.y = key.age * 12;
+        } else if (key.kind.endsWith('_disc')) m.rotation.set(0.25, key.age * 22, 0);
+        else if (SPIN.has(key.kind)) m.rotation.y = key.age * 12;
+        else if (key.kind === 'heart') {
+          m.rotation.y = Math.sin(key.age * 9) * 0.25;
+          m.scale.setScalar(key.r * (1.25 + Math.sin(key.age * 22) * 0.12)); // batte
+          P.spark({ x: key.x, y: 0.75, z: key.z, vx: (Math.random() - 0.5) * 2, vy: 0.6, vz: (Math.random() - 0.5) * 2, life: 0.4, size: 0.32, color: linear(COLORS.heart) });
+        }
         else m.rotation.set(0, -a, -key.far * 1.6);
         if (key.kind === 'fireball') {
           for (let i = 0; i < 3; i++) {
@@ -432,16 +532,31 @@ export class Effects {
           }
         }
       } else {
-        // lancio a parabola
+        // lancio a parabola (la criptovaluta invece arriva dallo spazio)
         const u = Math.max(0, key.t / key.time);
         const d = Math.hypot(key.x1 - key.x0, key.z1 - key.z0);
-        const top = key.kind === 'rocket' ? 6 : 1.6 + d * 0.25;
+        const top = 1.6 + d * 0.25;
         m.visible = key.t >= 0;
-        m.position.set(key.x0 + (key.x1 - key.x0) * u, 0.8 * (1 - u) + 4 * top * u * (1 - u), key.z0 + (key.z1 - key.z0) * u);
-        if (key.kind === 'rocket') {
-          m.rotation.set(0, 0, Math.PI * u * Math.sign(key.x0 - key.x1 || 1));
-          P.spark({ x: m.position.x, y: m.position.y, z: m.position.z, life: 0.4, size: 0.6, color: C.fire });
-        } else m.rotation.set(key.t * 7, key.t * 5, 0);
+        if (key.kind === 'crypto') {
+          // precipita sempre più veloce, da in alto a sinistra, con la scia infuocata
+          const far = 1 - u ** 1.4;
+          m.position.set(key.x1 - 6 * far, 0.5 + 9 * far, key.z1 - 5 * far);
+          m.rotation.set(0.35, key.t * 9, 0.2);
+          for (let i = 0; i < 3; i++) {
+            const k = () => (Math.random() - 0.5) * 0.9;
+            P.spark({ x: m.position.x - 0.4 + k(), y: m.position.y + 0.5 + k(), z: m.position.z - 0.4 + k(), life: 0.45, size: 0.7, color: i ? C.fire : C.purple });
+          }
+        } else {
+          m.position.set(key.x0 + (key.x1 - key.x0) * u, 0.8 * (1 - u) + 4 * top * u * (1 - u), key.z0 + (key.z1 - key.z0) * u);
+          if (key.kind === 'petard') {
+            // gira piano, con la miccia che sfrigola
+            m.rotation.set(0.3, 0, -key.t * 5);
+            const a = m.rotation.z;
+            for (let i = 0; i < 2; i++) {
+              P.spark({ x: m.position.x - Math.sin(a) * 1.15, y: m.position.y + Math.cos(a) * 1.15, z: m.position.z, vx: (Math.random() - 0.5) * 4, vy: 1 + Math.random() * 2, vz: (Math.random() - 0.5) * 4, life: 0.35, size: 0.35, color: i ? C.gold : C.white });
+            }
+          } else m.rotation.set(key.t * 7, key.t * 5, 0);
+        }
       }
     }
     for (const [p, m] of this.puddles) {

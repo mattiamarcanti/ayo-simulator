@@ -1,4 +1,4 @@
-// Ayo Royale: comandi e scritte sopra al 3D, disegnati su una tela 2D: barre della vita, colpi pronti, danni,
+// Ayo Battle: comandi e scritte sopra al 3D, disegnati su una tela 2D: barre della vita, colpi pronti, danni,
 // joystick, Super, quanti sono vivi, chi ha eliminato chi, avvisi. Le misure sono in pixel della vista.
 import { COLORS, FONT } from '../../config.js';
 import { MAX_AMMO } from './kits.js';

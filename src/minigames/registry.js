@@ -73,7 +73,7 @@ export const MINIGAMES = [
   },
   {
     id: AYO_ROYALE,
-    name: 'Ayo Royale',
+    name: 'Ayo Battle',
     icon: 'royale:icon',
     createIcon: (scene) => createRoyaleTextures(scene),
     // prima la schermata coi giocatori e i comandi, poi la partita (in orizzontale)

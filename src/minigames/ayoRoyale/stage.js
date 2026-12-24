@@ -1,4 +1,4 @@
-// Ayo Royale: lo schermo in orizzontale. Il resto del gioco è in verticale, quindi la partita sta in un livello
+// Ayo Battle: lo schermo in orizzontale. Il resto del gioco è in verticale, quindi la partita sta in un livello
 // HTML sopra Phaser, con la tela del 3D, una tela per comandi e scritte (hud.js) e i pannelli (pausa, fine).
 //
 // Se il telefono è in verticale (l'app di Android è bloccata così, e su iPhone lo è col blocco rotazione)

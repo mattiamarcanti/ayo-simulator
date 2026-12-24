@@ -1,6 +1,7 @@
 // Personaggi: il catalogo, come un negozio. Per ogni personaggio si vedono il nome, la descrizione,
 // le statistiche (divise per minigioco, vedi STAT_GROUPS in characters.js), lo stile di guida (KART, solo
-// una scritta: quello di Ayo si sceglie con le frecce) e il prezzo in monete per sbloccarlo.
+// una scritta: quello di Ayo si sceglie con le frecce) e il prezzo in monete per sbloccarlo. Nella scheda
+// BATTLE del riquadro ci sono statistiche, attacco e Super di Ayo Battle.
 // Ayo c'è sempre ed è già sbloccato. Le squadre si formano poi nei minigiochi (es. Ayo Volley).
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
@@ -13,6 +14,7 @@ import { getItems } from '../catalog.js';
 import {
   buyCharacter, canPlayCharacter, cycleDrivingStyle, equip, getDrivingStyle, getEquipped, getPoints, isOwned,
 } from '../save.js';
+import { kitFor, kitStats } from '../minigames/ayoRoyale/kits.js';
 import { PixelButton } from '../ui/Button.js';
 import { openCoinShop } from '../ui/coinShop.js';
 import { PointsPill } from '../ui/PointsPill.js';
@@ -37,6 +39,9 @@ const GAP = 8;
 const BAR_W = 96;
 const BONUS_W = 40; // " (+n)" accanto al valore
 const LABEL_W = 96; // nome della statistica ("Schiacciata", "Effetto Wow")
+const TABS = [['info', 'INFO'], ['battle', 'BATTLE']];
+const TAB_H = 22;
+const BODY_Y = 82; // dove comincia il contenuto della scheda, dall'alto del riquadro
 
 export class CharactersScene extends Phaser.Scene {
   constructor() {
@@ -45,6 +50,7 @@ export class CharactersScene extends Phaser.Scene {
 
   init(data) {
     this.selectedId = data?.selected ?? AYO_ID;
+    this.tab = data?.tab ?? 'info';
   }
 
   create() {
@@ -62,7 +68,7 @@ export class CharactersScene extends Phaser.Scene {
       wrapWidth: this.L.right - this.L.left - 16,
     }).setOrigin(0.5, 0);
     this.refresh();
-    restartOnResize(this, () => ({ selected: this.selectedId }));
+    restartOnResize(this, () => ({ selected: this.selectedId, tab: this.tab }));
     enterScene(this);
   }
 
@@ -105,10 +111,18 @@ export class CharactersScene extends Phaser.Scene {
         return h;
       }));
       // fine della riga KART: scritta alta 8, le frecce di Ayo arrivano 34 sotto l'etichetta
-      const end = 56 + Math.max(14, descH) + 8 + statsH + 16 + (id === AYO_ID ? 34 : 8);
+      const info = BODY_Y + Math.max(14, descH) + 14 + statsH + 16 + (id === AYO_ID ? 34 : 8);
+      const end = Math.max(info, this.battleHeight(id, maxW));
       const buyable = !canPlayCharacter(id) && Number.isFinite(c?.price);
       height = Math.max(height, end + (buyable ? 56 : 12));
     }
+    return height;
+  }
+
+  battleHeight(id, maxW) {
+    this.show = new Phaser.GameObjects.Container(this, 0, 0);
+    const height = this.battleInfo(id, 0, BODY_Y, maxW) - 9;
+    this.show.destroy();
     return height;
   }
 
@@ -244,11 +258,20 @@ export class CharactersScene extends Phaser.Scene {
       if (statusText.width <= maxW) break;
       statusText.setText(text);
     }
-    const desc = pixelText(this, x, top + 50, characterDescription(id), { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: maxW, add: false });
-    this.show.add([name, statusText, desc]);
+    this.show.add([name, statusText]);
+    this.tabRow(x, top + 50, maxW);
+    if (this.tab === 'battle') this.battleInfo(id, x, top + BODY_Y, maxW);
+    else this.characterInfo(id, x, top + BODY_Y, maxW);
+    this.buyButton(c, owned);
+  }
+
+  // Scheda INFO: descrizione, statistiche per minigioco, stile di guida.
+  characterInfo(id, x, y, maxW) {
+    const desc = pixelText(this, x, y, characterDescription(id), { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: maxW, add: false });
+    this.show.add(desc);
 
     // statistiche per minigioco
-    let y = top + 56 + Math.max(14, Math.ceil(desc.height)) + 8;
+    y += Math.max(14, Math.ceil(desc.height)) + 14;
     // con i punti in più di Ayo, accanto al valore c'è "(+n)": le barre si accorciano tutte uguali
     const bonuses = Object.fromEntries(Object.keys(STAT_GROUPS).map((group) => [group, id === AYO_ID ? ayoGroupBonus(group) : {}]));
     const extraW = Object.values(bonuses).some((b) => Object.keys(b).length) ? BONUS_W : 0;
@@ -279,9 +302,13 @@ export class CharactersScene extends Phaser.Scene {
         pixelText(this, x + labelText.width + 8, y, value, { size: TEXT_SIZE.small, color: COLORS.mist, add: false }),
       ]);
     }
+  }
 
+  // Chi si compra ha il pulsante col prezzo in basso a destra.
+  buyButton(c, owned) {
+    const { L } = this;
     if (!owned && Number.isFinite(c?.price)) {
-      this.show.add(new PixelButton(this, L.right - 58, top + L.showH - 30, {
+      this.show.add(new PixelButton(this, L.right - 58, L.showTop + L.showH - 30, {
         width: 100,
         height: 44,
         label: `${c.price}`,
@@ -295,10 +322,46 @@ export class CharactersScene extends Phaser.Scene {
     }
   }
 
+  // Le due schede del riquadro: INFO (descrizione, doti, volley, kart) e BATTLE (Ayo Battle: statistiche
+  // dell'arena, attacco e Super). La scheda scelta resta passando da un personaggio all'altro.
+  tabRow(x, y, maxW) {
+    const w = Math.floor((maxW - 6) / TABS.length);
+    TABS.forEach(([key, label], i) => {
+      const on = this.tab === key;
+      const tx = x + i * (w + 6);
+      const g = new Phaser.GameObjects.Graphics(this);
+      g.fillStyle(hex(on ? COLORS.gold : COLORS.ink), on ? 1 : 0.6).fillRoundedRect(tx, y, w, TAB_H, 4);
+      const text = pixelText(this, tx + w / 2, y + TAB_H / 2 + 1, label, { size: TEXT_SIZE.small, color: on ? COLORS.ink : COLORS.white, add: false }).setOrigin(0.5);
+      const zone = new Phaser.GameObjects.Zone(this, tx + w / 2, y + TAB_H / 2, w, 40).setInteractive({ useHandCursor: true });
+      zone.on('pointerdown', () => {
+        if (this.tab === key) return;
+        this.tab = key;
+        playSfx('tick');
+        this.buildShowcase();
+      });
+      this.show.add([g, text, zone]);
+    });
+  }
+
+  // Scheda BATTLE: i numeri vengono da src/minigames/ayoRoyale/kits.js.
+  battleInfo(id, x, y, maxW) {
+    for (const [label, text, value] of kitStats(id)) y = this.statBar(x, y, label, value, maxW - 8, 0, text);
+    y += 6;
+    const kit = kitFor(id);
+    for (const [label, move] of [['ATTACCO', kit.attack], ['SUPER', kit.super]]) {
+      const name = pixelText(this, x, y + 14, move.name, { size: TEXT_SIZE.small, wrapWidth: maxW, add: false });
+      const desc = pixelText(this, x, y + 14 + Math.ceil(name.height) + 5, move.text, { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: maxW, add: false });
+      this.show.add([pixelText(this, x, y, label, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }), name, desc]);
+      y = desc.y + Math.ceil(desc.height) + 9;
+    }
+    return y;
+  }
+
   // Una riga di statistica: nome, barra e valore (0-100). Restituisce la y della riga dopo.
   // `bonus` = punti in più di Ayo grazie agli handshake: in fondo alla barra in viola, e il valore
   // in viola con accanto "(+n)" (il posto per "(+n)" è già tolto da maxW).
-  statBar(x, y, label, value, maxW, bonus = 0) {
+  // `text`: il numero da scrivere, se non è il valore della barra.
+  statBar(x, y, label, value, maxW, bonus = 0, text = String(value)) {
     const barW = Math.min(BAR_W, maxW - LABEL_W - 28);
     const g = new Phaser.GameObjects.Graphics(this);
     const bx = x + LABEL_W;
@@ -307,7 +370,7 @@ export class CharactersScene extends Phaser.Scene {
     this.show.add([
       pixelText(this, x, y, label, { size: TEXT_SIZE.small, add: false }),
       g,
-      pixelText(this, bx + barW + 6, y, bonus > 0 ? `${value} (+${bonus})` : String(value), { size: TEXT_SIZE.small, color, add: false }),
+      pixelText(this, bx + barW + 6, y, bonus > 0 ? `${value} (+${bonus})` : text, { size: TEXT_SIZE.small, color, add: false }),
     ]);
     return y + 15;
   }

@@ -73,7 +73,7 @@ function naturalHeight(x, z) {
   return h;
 }
 
-// Un solo renderer per Ayo Kart e Ayo Royale (i contesti WebGL sono pochi, su iPhone soprattutto).
+// Un solo renderer per Ayo Kart e Ayo Battle (i contesti WebGL sono pochi, su iPhone soprattutto).
 let sharedRenderer = null;
 export function getRenderer(THREE) {
   if (!sharedRenderer) {
