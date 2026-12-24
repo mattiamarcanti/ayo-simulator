@@ -36,6 +36,8 @@ export const KILL_MONEY = 20;
 
 const COUNTDOWN = 3;
 const HEAR = 13; // caselle: oltre, i suoni degli altri non si sentono
+const RUSH_MS = 9; // millisecondi di calcolo per fotogramma quando la partita finisce di corsa
+const PODIUM = ['#ffd23f', '#dfe6f0', '#e0904a']; // oro, argento e bronzo nella classifica
 
 // Ayo e nove avversari a caso tra tutti i personaggi (anche quelli da sbloccare).
 export function pickRoster() {
@@ -346,6 +348,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
 
   win() {
     this.setState('won');
+    this.me.moveX = this.me.moveZ = 0; // si ferma a esultare
     this.stage.enabled = false;
     this.stage.release();
     this.effects.hideAim();
@@ -375,7 +378,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
             className: 'row',
             children: [
               !match.over && { tag: 'button', text: 'Guarda', onClick: () => this.watch() },
-              { tag: 'button', className: 'green', text: 'Continua', onClick: () => this.finish() },
+              { tag: 'button', className: 'green', text: 'Continua', onClick: () => this.endMatch() },
             ],
           },
         ],
@@ -386,8 +389,74 @@ export class AyoRoyaleScene extends Phaser.Scene {
   watch() {
     this.closePanel();
     this.watching = true;
-    this.watchButton = this.stage.add({ tag: 'button', className: 'corner green', text: 'Continua', onClick: () => this.finish() });
+    this.watchButton = this.stage.add({ tag: 'button', className: 'corner green', text: 'Continua', onClick: () => this.endMatch() });
     this.placeCorner();
+  }
+
+  // "Continua": prima dei Risultati c'è la classifica dei dieci. Se gli altri stanno ancora giocando, il resto
+  // della partita si gioca di corsa senza disegnarlo (stato 'ending', vedi rush), così si sa chi ha vinto.
+  endMatch() {
+    if (this.state === 'ending' || this.state === 'standings') return;
+    this.closePanel();
+    this.watchButton?.remove();
+    this.watchButton = null;
+    if (this.match.over) {
+      this.showStandings();
+      return;
+    }
+    this.setState('ending');
+    this.match.on = () => {}; // niente effetti né suoni
+    this.panel = this.stage.add({ className: 'veil dark', children: [{ tag: 'p', className: 'light', text: 'Gli altri finiscono la partita...' }] });
+  }
+
+  // Un pezzo della partita accelerata: pochi millisecondi per fotogramma, così il telefono non si blocca.
+  rush() {
+    const { match } = this;
+    const until = performance.now() + RUSH_MS;
+    while (!match.over && performance.now() < until) match.step(1 / 60);
+    if (match.over) this.showStandings();
+  }
+
+  // Classifica dei dieci: posizione, faccia, nome ed eliminazioni. Dietro si vede chi ha vinto che esulta.
+  showStandings() {
+    if (this.state === 'standings') return;
+    this.setState('standings');
+    this.closePanel();
+    this.watchButton?.remove();
+    this.watchButton = null;
+    this.pauseButton.style.display = 'none';
+    const list = [...this.match.fighters].sort((a, b) => a.place - b.place);
+    const [winner] = list;
+    if (winner.alive) {
+      winner.moveX = winner.moveZ = 0;
+      this.viewer = winner;
+      this.views[winner.index].cheer = true;
+    }
+    this.music?.stop(0.2);
+    this.music = playMusic('kartStandings');
+    this.panel = this.stage.add({
+      className: 'veil dark',
+      children: [{
+        className: 'standings',
+        children: [
+          { tag: 'h2', className: 'gold', text: 'CLASSIFICA' },
+          {
+            tag: 'ol',
+            children: list.map((f, i) => ({
+              tag: 'li',
+              className: f === this.me ? 'me' : '',
+              children: [
+                { tag: 'b', text: String(i + 1), style: { color: PODIUM[i] ?? COLORS.white } },
+                { tag: 'canvas', image: this.faces.get(f) },
+                { tag: 'span', className: 'name', text: f.name },
+                { tag: 'span', className: 'kills', text: `${f.kills} elim.` },
+              ],
+            })),
+          },
+          { tag: 'button', className: 'green', text: 'Continua', onClick: () => this.finish() },
+        ],
+      }],
+    });
   }
 
   finish() {
@@ -420,6 +489,10 @@ export class AyoRoyaleScene extends Phaser.Scene {
     this.lastFrame = now;
     if (this.paused) return;
     const dt = Math.min(ms, 60) / 1000;
+    if (this.state === 'ending') {
+      this.rush();
+      return;
+    }
     if (this.state === 'play') this.arena.adapt(ms);
     this.stateTime += dt;
     const { match, me, stage, arena, effects } = this;
@@ -441,7 +514,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
     if (this.state !== 'intro' && this.state !== 'countdown') {
       match.update(dt);
       if (this.state === 'play' && match.over) this.win();
-      if (!this.cloudWarned && match.time > ZONE.start) {
+      if (!this.cloudWarned && !match.over && match.time > ZONE.start) {
         this.cloudWarned = true;
         this.hud.message('LA NUBE SI STRINGE!', '#ff9ae0', 2, 'Resta fuori dalla lacca');
         playSfx('spray');
@@ -449,13 +522,10 @@ export class AyoRoyaleScene extends Phaser.Scene {
       if (this.state === 'won' && this.stateTime > 2.4) this.showEnd();
       if (this.state === 'dead') {
         if (this.stateTime > 1.8 && !this.watching) this.showEnd();
-        // finita anche per gli altri: si torna al pannello
+        // finita anche per gli altri: classifica
         if (this.watching && match.over) {
           this.overTime = (this.overTime ?? 0) + dt;
-          if (this.overTime > 1.5) {
-            this.watching = false;
-            this.showEnd();
-          }
+          if (this.overTime > 1.5) this.showStandings();
         }
       }
     }

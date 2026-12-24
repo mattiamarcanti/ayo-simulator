@@ -40,6 +40,7 @@ body.ayo-royale-on #rotate-msg { display: none !important; }
 .royale-ui .veil.clear { background: linear-gradient(rgba(26, 28, 44, 0.75), rgba(26, 28, 44, 0.15) 45%, rgba(26, 28, 44, 0.75)); }
 .royale-ui .box { max-width: 420px; padding: 18px 24px; text-align: center; background: rgba(51, 60, 87, 0.96); border: 2px solid ${COLORS.ink}; border-radius: 8px; box-shadow: 0 4px 0 ${COLORS.ink}; }
 .royale-ui .veil.clear .box { max-width: 500px; background: none; border: none; box-shadow: none; text-shadow: 0 2px 0 ${COLORS.ink}; }
+.royale-ui .veil.dark { background: rgba(26, 28, 44, 0.84); }
 .royale-ui h2 { margin: 0 0 10px; font-size: 24px; font-weight: normal; line-height: 1.4; }
 .royale-ui h2.gold { color: ${COLORS.gold}; }
 .royale-ui h2.place { margin-bottom: 14px; font-size: 16px; }
@@ -49,6 +50,16 @@ body.ayo-royale-on #rotate-msg { display: none !important; }
 .royale-ui .row button { flex: 1; white-space: nowrap; }
 .royale-ui .stats { display: flex; gap: 22px; justify-content: center; margin: 4px 0 16px; font-size: 16px; }
 .royale-ui .stats span { display: block; margin-top: 8px; font-size: 8px; color: ${COLORS.mist}; }
+.royale-ui .standings { width: min(94%, 640px); text-align: center; }
+.royale-ui .standings ol { display: grid; grid-template: repeat(5, 34px) / 1fr 1fr; grid-auto-flow: column; gap: 4px 12px; margin: 0 0 12px; padding: 0; list-style: none; }
+.royale-ui .standings li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px; font-size: 8px; background: rgba(51, 60, 87, 0.9); border-radius: 6px; }
+.royale-ui .standings li.me { background: #2f5fae; }
+.royale-ui .standings li.me .kills { color: #fff; }
+.royale-ui .standings b { flex: none; width: 32px; font-size: 16px; font-weight: normal; text-align: left; }
+.royale-ui .standings canvas { position: static; flex: none; width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; }
+.royale-ui .standings .name { flex: 1; min-width: 0; line-height: 1.5; text-align: left; }
+.royale-ui .standings .kills { flex: none; color: ${COLORS.mist}; }
+.royale-ui .standings button { min-width: 200px; }
 .royale-ui .blink { animation: royale-blink 1s steps(2) infinite; }
 .royale-ui .phone { display: inline-block; width: 22px; height: 40px; margin: 0 0 14px; border: 3px solid ${COLORS.white}; border-radius: 6px; animation: royale-turn 2.2s ease-in-out infinite; }
 @keyframes royale-blink { 50% { opacity: 0.25; } }
@@ -284,13 +295,19 @@ export class Stage {
 
   // ------------------------------------------------------------------ pannelli
 
-  // Elemento HTML nella vista: nodi { tag, className, text, html, onClick, children }.
+  // Elemento HTML nella vista: nodi { tag, className, text, onClick, children, style }; image (con
+  // tag 'canvas') è l'immagine da copiarci dentro.
   add(node) {
-    const build = ({ tag = 'div', className = '', text, onClick, children = [], style }) => {
+    const build = ({ tag = 'div', className = '', text, onClick, children = [], style, image }) => {
       const el = document.createElement(tag);
       if (className) el.className = className;
       if (text !== undefined) el.textContent = text;
       if (style) Object.assign(el.style, style);
+      if (image) {
+        el.width = image.width;
+        el.height = image.height;
+        el.getContext('2d').drawImage(image, 0, 0);
+      }
       if (tag === 'button') el.type = 'button';
       if (onClick) {
         el.addEventListener('click', (event) => {
