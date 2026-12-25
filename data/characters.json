@@ -170,7 +170,7 @@
     "description": "Amico storico di Ayo, sono cresciuti in Pescarola. Col tempo ha sviluppato le antiche arti dei meme e dei manga.",
     "driving": "Sud-Italiano",
     "stats": {
-      "traits": { "wow": 80, "aura": 87, "sympathy": 99 },
+      "traits": { "wow": 80, "aura": 87, "sympathy": 97 },
       "volley": { "serve": 90, "receive": 75, "set": 75, "attack": 80 }
     }
   }
