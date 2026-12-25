@@ -1,12 +1,11 @@
-// Schermata iniziale di Ayo Battle (in verticale come il resto del gioco): cosa si fa, il personaggio con cui
-// si gioca, i dieci di questa partita, i comandi e "Gioca!". Intanto si scaricano three.js e i personaggi 3D. La partita poi è in
+// Schermata iniziale di Ayo Battle (in verticale come il resto del gioco): cosa si fa, i dieci di questa
+// partita, i comandi e "Gioca!". Intanto si scaricano three.js e i personaggi 3D. La partita poi è in
 // orizzontale (stage.js).
-import { AYO_ID, changePlayer, faceTexture, modelPath } from '../../characters.js';
+import { faceTexture, modelPath } from '../../characters.js';
 import { COLORS, TEXT_SIZE } from '../../config.js';
-import { getEquipped, getPlayer, getScoreMultiplier, setPlayer } from '../../save.js';
+import { getEquipped, getScoreMultiplier } from '../../save.js';
 import { enterScene, goTo, restartOnResize } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
-import { openCharacterPicker, playerRow } from '../../ui/characterPicker.js';
 import { iconKey } from '../../ui/icons.js';
 import { createProgressBar } from '../../ui/progressBar.js';
 import { getSafeArea } from '../../ui/safeArea.js';
@@ -16,7 +15,6 @@ import { loadKartModels } from '../ayoKart/AyoKartScene.js';
 import { loadThree, preloadModel } from '../ayoVolley/three.js';
 import { MINIGAME_ID, pickRoster } from './AyoRoyaleScene.js';
 import { createRoyaleTextures } from './art.js';
-import { kitFor } from './kits.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
@@ -29,9 +27,6 @@ const HELP = [
   ['CASSE', '#d9a0ff', 'rompile: i Cubi Potenza danno più vita e colpi più forti'],
   ['NUBE', '#ff9ae0', 'la nube di lacca stringe la mappa: restane fuori'],
 ];
-
-// Sotto al nome: le sue due mosse.
-const playerLines = (id) => [kitFor(id).attack.name, kitFor(id).super.name];
 
 export class RoyaleSetupScene extends Phaser.Scene {
   constructor() {
@@ -48,7 +43,6 @@ export class RoyaleSetupScene extends Phaser.Scene {
     for (const id of this.ids) preloadModel(modelPath(id));
     createRoyaleTextures(this);
     this.starting = false;
-    this.rosterLayer = null;
     this.cameras.main.setBackgroundColor(COLORS.ink);
     const W = this.scale.width;
     const H = this.scale.height;
@@ -97,33 +91,10 @@ export class RoyaleSetupScene extends Phaser.Scene {
     return bottom;
   }
 
-  openPicker() {
-    if (this.starting) return;
-    openCharacterPicker(this, {
-      current: this.ids[0],
-      lines: playerLines,
-      onPick: (id) => {
-        setPlayer('battle', id);
-        this.ids = changePlayer(this.ids, getPlayer('battle'));
-        preloadModel(modelPath(this.ids[0]));
-        this.createRoster(this.rosterTop);
-      },
-    });
-  }
-
-  // Con chi si gioca (toccando si cambia) e le facce dei dieci, il giocatore per primo. Si ridisegna a ogni scelta.
+  // Le facce dei dieci di questa partita: Ayo per primo.
   createRoster(top) {
     const { L } = this;
-    this.rosterTop = top;
-    this.rosterLayer?.destroy();
-    const layer = this.add.container(0, 0);
-    this.rosterLayer = layer;
-    const rowH = L.H < 700 ? 52 : 72;
-    const [me] = this.ids;
-    layer.add(pixelText(this, L.left, top, 'GIOCHI CON', { size: TEXT_SIZE.small, color: COLORS.gold }));
-    layer.add(playerRow(this, { x: L.left, y: top + 14, width: L.right - L.left, height: rowH, id: me, lines: playerLines(me), onClick: () => this.openPicker() }));
-    top += 14 + rowH + 12;
-    layer.add(pixelText(this, L.left, top, 'IN QUESTA PARTITA', { size: TEXT_SIZE.small, color: COLORS.gold }));
+    pixelText(this, L.left, top, 'IN QUESTA PARTITA', { size: TEXT_SIZE.small, color: COLORS.gold });
     const cols = 5;
     const cell = Math.floor((L.right - L.left) / cols);
     const face = Math.min(L.H < 700 ? 42 : 56, cell - 8);
@@ -133,10 +104,9 @@ export class RoyaleSetupScene extends Phaser.Scene {
       const g = this.add.graphics();
       g.fillStyle(i === 0 ? 0x2f5fae : hex(COLORS.slate), 1).fillRoundedRect(cx - face / 2, cy - face / 2, face, face, 6);
       if (i === 0) g.lineStyle(2, hex(COLORS.gold), 1).strokeRoundedRect(cx - face / 2, cy - face / 2, face, face, 6);
-      const key = faceTexture(this, id, id === AYO_ID ? getEquipped() : null);
+      const key = faceTexture(this, id, i === 0 ? getEquipped() : null);
       const src = this.textures.get(key).getSourceImage();
-      const img = this.add.image(cx, cy, key).setScale(Math.max(1, Math.floor((face - 4) / Math.max(src.width, src.height))));
-      layer.add([g, img]);
+      this.add.image(cx, cy, key).setScale(Math.max(1, Math.floor((face - 4) / Math.max(src.width, src.height))));
     });
     return top + 18 + Math.ceil(this.ids.length / cols) * (face + 8);
   }

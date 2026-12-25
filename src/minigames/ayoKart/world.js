@@ -2,7 +2,11 @@
 // cordoli e muretti, il trampolino sul lago, il paese bianco, palme, alberi, tribuna, faro, mongolfiere, cubi
 // degli oggetti, monete e pannelli turbo. Il mondo di Ayolandia Beach (BeachWorld in beachWorld.js) parte
 // da questo e cambia terreno, acqua, bordi della pista e paesaggio. Il mondo di Ayoplanet (SpaceWorld in
-// spaceWorld.js) ne tiene cubi, monete, pannelli turbo e luci, e mette lo spazio al posto del resto.
+// spaceWorld.js) ne tiene cubi, monete, pannelli turbo e luci, e mette lo spazio al posto del resto. Quello di
+// Ayolandia SkyFly (SkyWorld in skyWorld.js) costruisce tutto questo mondo come isola vista dall'alto e ci
+// mette sopra la corrente d'aria in cui si vola. Da questo partono anche la miniera (MineWorld in mineWorld.js) e la
+// montagna (SnowWorld in snowWorld.js), il deserto (DesertWorld in desertWorld.js) e la giungla (JungleWorld in
+// jungleWorld.js), che cambiano il terreno coi metodi da terrainArea a naturalHeight.
 //
 // Diversamente da Ayo Volley, three.js disegna su una sua tela messa SOTTO quella di Phaser (che per questo
 // ha lo sfondo trasparente, `transparent` in PHASER_CONFIG): così il 3D è alla risoluzione vera dello
@@ -283,7 +287,7 @@ export class KartWorld {
   buildTerrain() {
     const THREE = this.THREE;
     const track = this.track;
-    const { size, segments, cx, cz } = TERRAIN;
+    const { size, segments, cx, cz } = this.terrainArea();
     const n = segments + 1;
     const step = size / segments;
     const x0 = cx - size / 2;
@@ -294,7 +298,8 @@ export class KartWorld {
     const dLake = new Float32Array(n * n).fill(1e9);
     const reach = track.wallAt + 26;
     for (const s of track.samples) {
-      const R = s.gap ? 50 : reach;
+      const hole = this.isVoid(s);
+      const R = hole ? this.voidReach()[1] : reach;
       const r = Math.ceil(R / step);
       const gx = Math.round((s.pos.x - x0) / step);
       const gz = Math.round((s.pos.z - z0) / step);
@@ -302,11 +307,11 @@ export class KartWorld {
         for (let i = Math.max(0, gx - r); i <= Math.min(segments, gx + r); i++) {
           const k = j * n + i;
           const d = Math.hypot(x0 + i * step - s.pos.x, z0 + j * step - s.pos.z);
-          if (s.gap) {
+          if (hole) {
             if (d < dLake[k]) dLake[k] = d;
           } else if (d < dTrack[k]) {
             dTrack[k] = d;
-            yTrack[k] = s.pos.y;
+            yTrack[k] = s.ground ?? s.pos.y;
           }
         }
       }
@@ -317,11 +322,12 @@ export class KartWorld {
         const k = j * n + i;
         const x = x0 + i * step;
         const z = z0 + j * step;
-        let h = naturalHeight(x, z);
-        // il lago sotto il volo col deltaplano
-        h = mix(h, -6.5, 1 - smooth(16, 52, dLake[k]));
+        let h = this.naturalHeight(x, z);
+        // il lago sotto il volo col deltaplano (o il burrone sotto i ponti, o il crepaccio)
+        h = mix(h, this.voidHeight(), 1 - smooth(...this.voidReach(), dLake[k]));
         // attorno alla pista il terreno è spianato all'altezza della strada (un po' sotto)
         if (dTrack[k] < 1e8) h = mix(yTrack[k] - 0.4, h, smooth(track.wallAt + 1.5, track.wallAt + 24, dTrack[k]));
+        h = this.carve(x, z, h, dTrack[k]);
         heights[k] = h;
       }
     }
@@ -370,7 +376,9 @@ export class KartWorld {
       const x = pos[k * 3];
       const z = pos[k * 3 + 2];
       const ny = normals[k * 3 + 1];
-      if (h < 0) {
+      if (this.terrainColor(c, { x, z, h, ny, d: dTrack[k] })) {
+        // colore deciso dal mondo (neve, roccia della miniera)
+      } else if (h < 0) {
         c.copy(wetSand).lerp(deep, smooth(-0.3, -5, h));
       } else if (h < 1.7 && dTrack[k] > track.wallAt + 2) {
         c.copy(sand).lerp(wetSand, smooth(0.6, 0, h));
@@ -390,6 +398,40 @@ export class KartWorld {
     mesh.receiveShadow = true;
     this.scene.add(mesh);
     this.terrain = mesh;
+  }
+
+  // Quello che cambia da un mondo all'altro senza rifare buildTerrain: zona coperta dal terreno, dove sotto
+  // la pista non c'è terreno (salto, ponti), quanto è profondo e largo quel vuoto, colore di un vertice
+  // (true se lo ha deciso; `d` = distanza dalla pista).
+  terrainArea() {
+    return TERRAIN;
+  }
+
+  isVoid(s) {
+    return s.gap;
+  }
+
+  voidHeight() {
+    return -6.5;
+  }
+
+  voidReach() {
+    return [16, 52];
+  }
+
+  terrainColor() {
+    return false;
+  }
+
+  // Ultimo ritocco all'altezza del terreno, dopo che è stato spianato attorno alla pista (il letto del fiume nella
+  // giungla); `d` = distanza dalla pista.
+  carve(x, z, h) {
+    return h;
+  }
+
+  // Altezza naturale del terreno (SkyWorld la abbassa nel mare lontano dal centro: un'isola).
+  naturalHeight(x, z) {
+    return naturalHeight(x, z);
   }
 
   // Altezza del terreno in (x, z) (bilineare sulla griglia).
@@ -437,7 +479,7 @@ export class KartWorld {
 
   // Nastro lungo la pista: per ogni campione (saltando quelli di `skip`) due punti, a(s) e b(s), e la coordinata
   // v che scorre lungo la pista (vScale metri per ripetizione dell'immagine).
-  ribbon(a, b, { vScale = 10, colors = null, skip = (s) => s.gap, uv: uvOf = (v) => [0, v, 1, v] } = {}) {
+  ribbon(a, b, { vScale = 10, colors = null, skip = (s) => s.gap || s.step, uv: uvOf = (v) => [0, v, 1, v] } = {}) {
     const THREE = this.THREE;
     const track = this.track;
     const pos = [];
@@ -596,8 +638,8 @@ export class KartWorld {
     }
     const beam = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 0.7, 2.0, 0.6), [
       pillarMat, pillarMat, pillarMat, pillarMat,
-      new THREE.MeshStandardMaterial({ map: bannerTexture(), roughness: 0.5 }),
-      new THREE.MeshStandardMaterial({ map: bannerTexture(), roughness: 0.5 }),
+      new THREE.MeshStandardMaterial({ map: this.startBanner(), roughness: 0.5 }),
+      new THREE.MeshStandardMaterial({ map: this.startBanner(), roughness: 0.5 }),
     ]);
     beam.position.y = 7.6;
     beam.castShadow = true;
@@ -613,6 +655,11 @@ export class KartWorld {
     gate.position.copy(this.at(s, 0, 0));
     gate.rotation.y = s.heading;
     this.scene.add(gate);
+  }
+
+  // Striscione del via (ogni mondo può avere il suo).
+  startBanner() {
+    return bannerTexture();
   }
 
   // n luci accese, di colore 'red' o 'green' (0 = spente)
@@ -640,27 +687,34 @@ export class KartWorld {
     const F = T.def.features;
     for (const row of F.itemRows) {
       const idx = T.indexAt(row.seg, row.at);
-      for (const lateral of [-4.8, -1.6, 1.6, 4.8]) {
+      // sulle rotaie un cubo per ogni rotaia (non quella d'oro)
+      const spots = T.rails
+        ? T.rails.filter((R) => !R.gold && T.railOn(R.id, idx)).map((R) => ({ rail: R.id, lateral: T.railLat(R.id, idx), up: T.railUp(R.id, idx) }))
+        : [-4.8, -1.6, 1.6, 4.8].map((lateral) => ({ lateral, up: 0 }));
+      for (const { lateral, up, rail } of spots) {
         const m = new THREE.Mesh(boxGeo, this.boxMat);
-        const p = T.pointAt(idx, lateral, 1.15);
+        const p = T.pointAt(idx, lateral, up + 1.15);
         m.position.copy(p);
         m.castShadow = true;
         this.scene.add(m);
-        this.itemBoxes.push({ mesh: m, pos: p.clone(), idx, lateral, respawn: 0, spin: this.r() * 6 });
+        this.itemBoxes.push({ mesh: m, pos: p.clone(), idx, lateral, rail, respawn: 0, spin: this.r() * 6 });
       }
     }
     // monete (tutte in un InstancedMesh)
     const coinSpots = [];
     for (const c of F.coins) {
       const idx = T.indexAt(c.seg, c.at);
-      for (let k = 0; k < c.count; k++) coinSpots.push({ idx: idx + (k * 3) / T.spacing, lateral: c.lateral });
+      for (let k = 0; k < c.count; k++) {
+        const i = idx + (k * 3) / T.spacing;
+        coinSpots.push(c.rail == null ? { idx: i, lateral: c.lateral, up: 0 } : { idx: i, lateral: T.railLat(c.rail, i), up: T.railUp(c.rail, i), rail: c.rail });
+      }
     }
     const coinGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.12, 24);
     coinGeo.rotateX(Math.PI / 2);
     const coinMat = new THREE.MeshStandardMaterial({ color: '#ffc928', metalness: 1, roughness: 0.22, emissive: '#7a4a00', emissiveIntensity: 0.35 });
     this.coinMesh = new THREE.InstancedMesh(coinGeo, coinMat, coinSpots.length);
     this.coinMesh.castShadow = true;
-    this.coins = coinSpots.map((c, i) => ({ ...c, i, pos: T.pointAt(c.idx, c.lateral, 0.9), taken: 0 }));
+    this.coins = coinSpots.map((c, i) => ({ ...c, i, pos: T.pointAt(c.idx, c.lateral, c.up + 0.9), taken: 0 }));
     this.scene.add(this.coinMesh);
     // pannelli turbo
     const boostTex = boostTexture();
@@ -670,14 +724,16 @@ export class KartWorld {
     this.boostPads = F.boostPads.map((b) => {
       const idx = T.indexAt(b.seg, b.at);
       const s = T.sample(Math.round(idx));
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 5.2), padMat);
+      const lateral = b.rail == null ? b.lateral : T.railLat(b.rail, idx);
+      const up = b.rail == null ? 0 : T.railUp(b.rail, idx);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(b.rail == null ? 3.4 : 2.3, 5.2), padMat);
       m.rotation.order = 'YXZ';
       m.rotation.set(-Math.PI / 2 + Math.atan(s.slope), s.heading + Math.PI, 0);
       // sull'acqua il pannello galleggia appena sopra le onde (e si disegna dopo l'acqua)
-      m.position.copy(T.pointAt(idx, b.lateral, T.def.water ? 0.12 : 0.05));
+      m.position.copy(T.pointAt(idx, lateral, up + (T.def.water ? 0.12 : 0.05)));
       m.renderOrder = 1;
       this.scene.add(m);
-      return { idx, lateral: b.lateral, half: 1.9, len: 2.8 };
+      return { idx, lateral, rail: b.rail, half: 1.9, len: 2.8, mesh: m };
     });
     // trampolini piccoli (cunei a strisce gialle e nere)
     const shape = new THREE.Shape();
@@ -926,10 +982,10 @@ export class KartWorld {
   }
 
   // Tribuna lungo il rettilineo del traguardo, piena di gente, col tetto e le bandierine.
-  buildGrandstand({ side = -1, up = -0.4, off = this.track.wallAt + 2.8 } = {}) {
+  buildGrandstand({ side = -1, up = -0.4, off = this.track.wallAt + 2.8, at = this.track.n - 18 } = {}) {
     const THREE = this.THREE;
     const T = this.track;
-    const s = T.sample(Math.round(T.n - 18));
+    const s = T.sample(Math.round(at));
     const len = 44;
     const group = new THREE.Group();
     const crowd = crowdTexture();
@@ -991,9 +1047,8 @@ export class KartWorld {
     });
   }
 
-  buildLighthouse(x = -212, z = 60) {
+  buildLighthouse(x = -212, z = 60, y = this.groundHeight(x, z)) {
     const THREE = this.THREE;
-    const y = this.groundHeight(x, z);
     const g = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.4, 2.4, 16), new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.9, flatShading: true }));
     base.position.y = 1.2;
@@ -1150,7 +1205,13 @@ export class KartWorld {
 }
 
 // Posto in griglia di partenza k (0 = primo): due file sfalsate dietro al traguardo.
+// Sulle rotaie quattro per fila, uno per rotaia.
 export function gridSlot(track, k) {
+  if (track.rails) {
+    const idx = track.n - 5 - Math.floor(k / 4) * 5.4 - (k % 4) * 0.7;
+    const lats = track.rails.filter((R) => !R.gold).map((R) => track.railLat(R.id, idx)).sort((a, b) => a - b);
+    return { idx, lateral: lats[[1, 2, 0, 3][k % 4]] };
+  }
   const row = Math.floor(k / 2);
   const side = k % 2 ? 1 : -1;
   return { idx: track.n - 5 - row * 4.2 - (k % 2) * 2.1, lateral: side * 3.1 };

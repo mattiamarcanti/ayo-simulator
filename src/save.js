@@ -81,7 +81,6 @@ function initialState() {
     settings: { sound: true },
     characters: [],
     volley: defaultVolley(),
-    players: { kart: AYO_ID, battle: AYO_ID },
     handshakes: [],
     pushReward: false,
     updatedAt: 0,
@@ -131,9 +130,6 @@ function sanitize(data) {
   // i personaggi del livello già raggiunto (es. se il catalogo cambia): sbloccati senza avviso
   clean.characters.push(...levelUnlocks(clean.aura, clean.characters));
   clean.volley = cleanVolley(data.volley, clean.characters);
-  // con chi si gioca in Ayo Kart e Ayo Battle (getPlayer controlla che sia sbloccato)
-  const chosen = (game) => (typeof data.players?.[game] === 'string' ? data.players[game] : AYO_ID);
-  clean.players = { kart: chosen('kart'), battle: chosen('battle') };
   clean.handshakes = cleanHandshakes(data.handshakes);
   for (const slot of SLOTS) {
     if (isMultiSlot(slot)) {
@@ -469,18 +465,6 @@ export const ownsCharacter = (id) => ownsCharacterIn(state.characters, id);
 
 // Ayo è sempre disponibile; gli altri se sbloccati.
 export const canPlayCharacter = (id) => id === AYO_ID || ownsCharacter(id);
-
-// Il personaggio con cui si gioca in Ayo Kart ('kart') e in Ayo Battle ('battle'): Ayo o uno sbloccato.
-export function getPlayer(game) {
-  const id = state.players?.[game];
-  return id && canPlayCharacter(id) && (id === AYO_ID || getCharacter(id)) ? id : AYO_ID;
-}
-
-export function setPlayer(game, id) {
-  if (!canPlayCharacter(id) || id === state.players?.[game]) return;
-  state.players = { ...state.players, [game]: id };
-  writeSave();
-}
 
 // Le squadre e il campo dell'ultima partita di Ayo Volley (si ripropongono la volta dopo).
 export const getVolleySetup = () => JSON.parse(JSON.stringify(cleanVolley(state.volley, state.characters)));

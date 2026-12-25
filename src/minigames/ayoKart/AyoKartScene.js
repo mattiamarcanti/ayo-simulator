@@ -1,8 +1,10 @@
-// Ayo Kart: gara in 3D (three.js), 3 giri, 12 piloti: il giocatore (Ayo o un personaggio sbloccato) e 11 personaggi a caso,
+// Ayo Kart: gara in 3D (three.js), 3 giri, 12 piloti: Ayo (il giocatore) e 11 personaggi a caso,
 // guidati dal computer. Il circuito si sceglie nella schermata iniziale (CIRCUITS in track.js): sul
 // Circuito di Ayolandia si corre coi kart (coi trampolini e il deltaplano sopra il lago), su quello di
 // Ayolandia Beach con le moto d'acqua, su quello di Ayoplanet (pista arcobaleno nello spazio) con le
-// navicelle spaziali.
+// navicelle spaziali, su Ayolandia SkyFly si vola appesi ai deltaplani sopra l'isola, su Ayolandia
+// Sotterranea si va sulle rotaie coi carrelli da miniera, su Ayo delle Nevi con le motoslitte, su Ayo
+// del Sahara nel deserto coi buggy, su Ayo delle Amazzoni nella giungla coi quad.
 //
 // Come si gioca (tutto col dito):
 // - STERZO: la striscia larga in basso, si appoggia il pollice e lo si sposta a destra o a sinistra
@@ -11,15 +13,18 @@
 // - tocco sullo schermo: partenza razzo quando compare il 2 (troppo presto: il motore si ingolfa).
 // Il mezzo accelera da solo. Le monete raccolte (al massimo 10 insieme) aumentano la velocità massima;
 // colpiti se ne perdono. Non ci sono derapate. Sul Circuito di Ayolandia i trampolini fanno saltare e da
-// quello grande si vola col deltaplano sopra il lago (chi ci cade viene ripescato).
+// quello grande si vola col deltaplano sopra il lago (chi ci cade viene ripescato). Sulle rotaie lo sterzo
+// serve a prendere gli scambi e a saltare da una rotaia all'altra (railKart.js).
 //
-// Il mondo 3D è in world.js (Ayolandia), beachWorld.js (Ayolandia Beach) e spaceWorld.js (Ayoplanet), la
-// pista in track.js, il mezzo in kart.js, il modello in kartModel.js, gli oggetti in items.js. Phaser disegna
-// sopra: comandi, posizione, giri, oggetto, minimappa e scritte.
+// Il mondo 3D è in world.js (Ayolandia), beachWorld.js (Ayolandia Beach), spaceWorld.js (Ayoplanet),
+// skyWorld.js (Ayolandia SkyFly), mineWorld.js (Ayolandia Sotterranea), snowWorld.js (Ayo delle Nevi),
+// desertWorld.js (Ayo del Sahara) e jungleWorld.js (Ayo delle Amazzoni), la pista
+// in track.js, il mezzo in kart.js (sulle rotaie railKart.js), il modello in kartModel.js, gli oggetti in
+// items.js. Phaser disegna sopra: comandi, posizione, giri, oggetto, minimappa e scritte.
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
-import { AYO_ID, changePlayer, characterName, drawPlayers, faceTexture, modelPath, statValues } from '../../characters.js';
-import { getEquipped, getKartTime, getPlayer, submitKartTime } from '../../save.js';
+import { AYO_ID, characterName, faceTexture, getCharacters, modelPath, statValues } from '../../characters.js';
+import { getEquipped, getKartTime, submitKartTime } from '../../save.js';
 import { enterScene, goTo } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { createProgressBar } from '../../ui/progressBar.js';
@@ -34,14 +39,20 @@ import { ITEMS, ITEM_ORDER, ItemManager } from './items.js';
 import { AiDriver, Kart } from './kart.js';
 import { KartModel, paintFor } from './kartModel.js';
 import { C } from './particles.js';
+import { RailAi, RailKart } from './railKart.js';
 import { VEHICLE_NAMES, getCircuit, Track } from './track.js';
 import { BeachWorld } from './beachWorld.js';
+import { DesertWorld } from './desertWorld.js';
+import { JungleWorld } from './jungleWorld.js';
+import { MineWorld } from './mineWorld.js';
+import { SkyWorld } from './skyWorld.js';
+import { SnowWorld } from './snowWorld.js';
 import { SpaceWorld } from './spaceWorld.js';
-import { KartWorld, gridSlot } from './world.js';
+import { KartWorld, gridSlot, mix } from './world.js';
 
 export const MINIGAME_ID = 'ayo_kart';
 
-const PLAYER_SLOT = 7; // il giocatore parte ottavo
+const PLAYER_SLOT = 7; // Ayo parte ottavo
 // punti della classifica per posizione (× 200 nel punteggio) e monete vinte (soldi del gioco) per posizione
 export const POSITION_POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 export const POSITION_MONEY = [500, 400, 330, 280, 240, 210, 180, 160, 140, 120, 110, 100];
@@ -75,16 +86,14 @@ function shade(color, f) {
 const COUNTDOWN = 3;
 const ROCKET = [1.0, 1.55]; // finestra del turbo alla partenza (secondi dall'inizio del conto alla rovescia)
 
-// I piloti della gara: il primo è il giocatore (getPlayer), gli altri sono a caso. Si
+// I piloti della gara: Ayo e gli altri a caso tra i personaggi del catalogo, nell'ordine del catalogo. Si
 // estraggono aprendo la schermata iniziale (drawRacers) e restano gli stessi fino alla gara e se si ricomincia.
 const RACERS = POSITION_POINTS.length;
 let racers = null;
 export function drawRacers() {
-  racers = drawPlayers(getPlayer('kart'), RACERS);
-}
-// Cambia il giocatore tenendo gli stessi avversari.
-export function setRacer(id) {
-  racers = changePlayer(racerIds(), id);
+  const all = getCharacters().map((c) => c.id);
+  const picked = new Set(Phaser.Utils.Array.Shuffle([...all]).slice(0, RACERS - 1));
+  racers = [AYO_ID, ...all.filter((id) => picked.has(id))];
 }
 export function racerIds() {
   if (!racers) drawRacers();
@@ -163,7 +172,8 @@ export class AyoKartScene extends Phaser.Scene {
     this.THREE = getThree();
     createKartTextures(this);
     this.track = new Track(this.def);
-    const World = this.def.space ? SpaceWorld : this.def.water ? BeachWorld : KartWorld;
+    const World = this.def.space ? SpaceWorld : this.def.water ? BeachWorld : this.def.sky ? SkyWorld
+      : this.def.rails ? MineWorld : this.def.snow ? SnowWorld : this.def.desert ? DesertWorld : this.def.jungle ? JungleWorld : KartWorld;
     this.world = new World(this, this.track);
     this.items = new ItemManager(this);
     // Phaser riusa lo stesso oggetto scena a ogni gara: niente deve restare da quella prima
@@ -207,13 +217,13 @@ export class AyoKartScene extends Phaser.Scene {
   createKarts() {
     const equipped = getEquipped();
     const ids = racerIds();
-    const [me, ...others] = ids;
-    // griglia: il giocatore ottavo, gli altri in ordine casuale
-    const order = Phaser.Utils.Array.Shuffle(others);
-    order.splice(Math.min(PLAYER_SLOT, order.length), 0, me);
+    // griglia: Ayo ottavo, gli altri in ordine casuale
+    const others = Phaser.Utils.Array.Shuffle(ids.filter((id) => id !== AYO_ID));
+    const order = [...others];
+    order.splice(Math.min(PLAYER_SLOT, order.length), 0, AYO_ID);
     this.karts = order.map((id, slot) => {
-      const isPlayer = id === me;
-      const faceKey = faceTexture(this, id, id === AYO_ID ? equipped : null);
+      const isPlayer = id === AYO_ID;
+      const faceKey = faceTexture(this, id, isPlayer ? equipped : null);
       const face = this.textures.get(faceKey).getSourceImage();
       const paint = paintFor(ids.indexOf(id));
       const model = new KartModel({ paint, face, vrm: this.models.get(id) ?? null, vehicle: this.def.vehicle });
@@ -221,11 +231,12 @@ export class AyoKartScene extends Phaser.Scene {
       // bravura del computer: dall'Aura del personaggio (DOTI), un po' a caso
       const aura = statValues(id, 'traits').aura;
       const talent = clamp((aura - 60) / 40, 0, 1);
-      const kart = new Kart(this, {
+      // sulle rotaie il carrello ha il suo movimento (railKart.js)
+      const kart = new (this.def.rails ? RailKart : Kart)(this, {
         id, name: characterName(id), index: slot, isPlayer, model, paint, faceKey,
         skill: isPlayer ? 1 : 0.935 + talent * 0.045 + Math.random() * 0.012,
       });
-      kart.ai = new AiDriver(kart, isPlayer ? 0.8 : talent);
+      kart.ai = new (this.def.rails ? RailAi : AiDriver)(kart, isPlayer ? 0.8 : talent);
       const g = gridSlot(this.track, slot);
       kart.placeAt(g.idx, g.lateral);
       kart.syncModel(0.016, true);
@@ -249,7 +260,7 @@ export class AyoKartScene extends Phaser.Scene {
   // Altezza del terreno sotto il kart (per l'ombra): la strada, o il lago sotto il salto col deltaplano.
   groundUnder(kart) {
     const q = this.track.query(kart.pos.x, kart.pos.z, kart.idx, this.groundQ ?? (this.groundQ = {}));
-    if (!q.sample.gap) return q.y;
+    if (!q.sample.gap) return q.y + (kart.up ?? 0);
     return this.def.space ? q.y - 200 : this.world.waterLevel;
   }
 
@@ -281,6 +292,28 @@ export class AyoKartScene extends Phaser.Scene {
     }
   }
 
+  // Atterraggio dal trampolino da sci: una nuvola di neve e, per il giocatore, i metri volati.
+  onSkiLand(kart, metres) {
+    this.onLand(kart, false);
+    if (this.near(kart, 40)) this.world.particles.burst(kart.pos.x, kart.pos.y + 0.3, kart.pos.z, [C.white, C.white, C.blue], 24, 7, 0.7, 0.4);
+    if (!kart.isPlayer) return;
+    playSfx('bump');
+    if (metres >= 10) this.message(`${Math.round(metres)} METRI!`, COLORS.gold, 1.4);
+  }
+
+  // Scambio preso al volo (solo sulle rotaie).
+  onSwitch(kart, sw) {
+    this.sfx('railSwitch', kart);
+    if (this.near(kart, 40)) this.world.particles.burst(kart.pos.x, kart.pos.y + 0.2, kart.pos.z, [C.gold, C.white], 12, 5, 0.4, 0.2);
+    if (kart.isPlayer) this.message(this.track.rails[sw.to].gold ? "ROTAIA D'ORO!" : 'SCAMBIO!', COLORS.gold, 0.9);
+  }
+
+  // La rotaia del giocatore più avanti è crollata.
+  onBrokenRail() {
+    playSfx('hurt');
+    this.message('ROTAIA CROLLATA!', '#ff8a5a', 1.4, 'Salta su un\'altra');
+  }
+
   // Riatterra dopo un salto, un volo col deltaplano (glider) o un ribaltamento: polvere sulla strada,
   // schizzi sull'acqua.
   onLand(kart, glider = false) {
@@ -291,7 +324,7 @@ export class AyoKartScene extends Phaser.Scene {
       P.puff({
         x: kart.pos.x + (Math.random() - 0.5) * 2, y: kart.pos.y + 0.2, z: kart.pos.z + (Math.random() - 0.5) * 2,
         vx: (Math.random() - 0.5) * 4, vy: water ? 3 + Math.random() * 4 : 1 + Math.random(), vz: (Math.random() - 0.5) * 4,
-        life: 0.6, size: 0.6, grow: 1.2, color: water ? C.water : C.dust, gravity: water ? 10 : 0, alpha: 0.6,
+        life: 0.6, size: 0.6, grow: 1.2, color: water ? C.water : this.def.sky || this.def.snow ? C.white : C.dust, gravity: water ? 10 : 0, alpha: 0.6,
       });
     }
     if (kart.isPlayer) {
@@ -313,12 +346,25 @@ export class AyoKartScene extends Phaser.Scene {
       kart.model.root.visible = false;
       return;
     }
+    // miniera: nel burrone di lava; deserto: nelle sabbie mobili
+    const into = this.def.rails ? ['NEL BURRONE!', '#ff8a5a', [C.fire, C.orange, C.gold]]
+      : this.def.desert ? ['SABBIE MOBILI!', '#ffd27a', [C.dust, C.gold]] : null;
+    if (into) {
+      const [text, color, sparks] = into;
+      if (this.near(kart, 60)) P.burst(kart.pos.x, kart.pos.y + 0.5, kart.pos.z, sparks, 30, 8, 0.9, 0.45);
+      if (kart.isPlayer) {
+        playSfx('fall');
+        this.message(text, color, 1.2);
+      }
+      kart.model.root.visible = false;
+      return;
+    }
     for (let i = 0; i < 30; i++) {
       P.puff({ x: kart.pos.x, y: 0.2, z: kart.pos.z, vx: (Math.random() - 0.5) * 6, vy: 4 + Math.random() * 5, vz: (Math.random() - 0.5) * 6, life: 0.9, size: 0.5, grow: 0.5, color: C.water, gravity: 12, alpha: 0.8 });
     }
     if (kart.isPlayer) {
       playSfx('splash');
-      this.message('SPLASH!', '#7dd8ff', 1.2);
+      this.message(this.def.jungle ? 'NEL FIUME!' : 'SPLASH!', '#7dd8ff', 1.2);
     }
     kart.model.root.visible = false;
   }
@@ -485,8 +531,9 @@ export class AyoKartScene extends Phaser.Scene {
         } else if (this.rocketPress < ROCKET[0]) {
           p.hitTime = 0.9;
           p.hitType = 'stall';
-          this.message('MOTORE INGOLFATO', '#ff8fa3', 1.2);
-          playSfx('explosion');
+          // (il deltaplano e il carrello non hanno il motore)
+          this.message(this.def.sky || this.def.rails ? 'FALSA PARTENZA' : 'MOTORE INGOLFATO', '#ff8fa3', 1.2);
+          playSfx(this.def.sky || this.def.rails ? 'hurt' : 'explosion');
         }
       }
       for (const k of this.karts) if (!k.isPlayer && Math.random() < 0.45) k.boost(1 + Math.random() * 0.4, 0.35, '#ffd23f');
@@ -503,6 +550,10 @@ export class AyoKartScene extends Phaser.Scene {
       for (let j = i + 1; j < ks.length; j++) {
         const b = ks[j];
         if (b.respawn > 0) continue;
+        if (this.track.rails) {
+          this.railCollide(a, b);
+          continue;
+        }
         const dx = b.pos.x - a.pos.x;
         const dz = b.pos.z - a.pos.z;
         const d2 = dx * dx + dz * dz;
@@ -526,6 +577,17 @@ export class AyoKartScene extends Phaser.Scene {
           this.lastBump = this.raceTime;
         }
       }
+    }
+  }
+
+  // Urti sulle rotaie: chi sta dietro spinge avanti l'altro (RailKart.bump).
+  railCollide(a, b) {
+    if (a.falling || b.falling || Math.abs(a.pos.y - b.pos.y) > 1.1 || !RailKart.bump(this.track, a, b)) return;
+    if (a.auraTime > 0 && b.auraTime <= 0) b.hit('spin');
+    else if (b.auraTime > 0 && a.auraTime <= 0) a.hit('spin');
+    if ((a.isPlayer || b.isPlayer) && this.raceTime - this.lastBump > 0.3) {
+      playSfx('bump');
+      this.lastBump = this.raceTime;
     }
   }
 
@@ -564,8 +626,11 @@ export class AyoKartScene extends Phaser.Scene {
     const e = u * u * (3 - 2 * u);
     const idx = T.n - 150 + e * 125;
     const cam = this.world.camera;
-    const pos = T.pointAt(idx, 22 - e * 16, 16 - e * 10);
+    // (nella miniera si vola più bassi, per restare dentro la caverna)
+    const from = this.def.intro ?? { side: 22, up: 16 };
+    const pos = T.pointAt(idx, mix(from.side, 6, e), mix(from.up, 6, e));
     const look = T.pointAt(idx + 30 + e * 10, -2, 1.5);
+    pos.y = Math.max(pos.y, this.world.groundHeight(pos.x, pos.z) + 3); // mai sotto il terreno
     cam.position.copy(pos);
     cam.lookAt(look);
     this.camPos.copy(pos);
@@ -590,20 +655,29 @@ export class AyoKartScene extends Phaser.Scene {
     let yaw = this.camYaw;
     if (this.state === 'finished') yaw = this.camYaw + Math.PI * 0.85 * Math.min(1, this.stateTime / 2.5);
     const dist = 5.4 + speedK * 0.9;
-    const height = (this.def.water ? 2.7 : this.def.space ? 2.6 : 2.5) + (p.gliding ? 1.2 : 0);
+    // (col deltaplano la telecamera sta più in alto, per guardare sopra la vela; anche col carrello, per vedere
+    // bene le rotaie davanti)
+    const sky = this.def.sky;
+    const height = (this.def.water ? 2.7 : this.def.space ? 2.6 : sky ? 3.9 : this.def.rails ? 3.3 : this.def.desert ? 3 : 2.5) + (p.gliding ? 1.2 : 0);
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
     const target = new THREE.Vector3(p.pos.x - fx * dist, p.pos.y + height, p.pos.z - fz * dist);
-    // la telecamera non va sotto la strada
-    const ground = this.world.groundHeight(target.x, target.z);
-    target.y = Math.max(target.y, ground + 1.2);
+    // la telecamera non va sotto la strada (sulla rincorsa del trampolino da sci il terreno è molto più in basso,
+    // e la strada dietro al mezzo è più alta di lui: lì conta la strada)
+    const ski = this.track.jumpAt >= 0;
+    const floor = (v) => {
+      const ground = this.world.groundHeight(v.x, v.z);
+      return ski ? Math.max(ground, this.track.query(v.x, v.z, p.idx, this.camQ ?? (this.camQ = {})).y) : ground;
+    };
+    target.y = Math.max(target.y, floor(target) + (ski ? 1.9 : 1.2));
     const k = 1 - Math.exp(-dt * (this.state === 'countdown' ? 3 : 9));
     // caduto nel vuoto: la telecamera resta sul bordo e guarda la navicella che cade
     const falling = p.falling || (this.def.space && p.respawn > 0);
     if (!falling) this.camPos.lerp(target, k);
+    if (ski) this.camPos.y = Math.max(this.camPos.y, floor(this.camPos) + 1.2);
     const look = falling
       ? new THREE.Vector3(p.pos.x, p.pos.y, p.pos.z)
-      : new THREE.Vector3(p.pos.x + fx * 5.5, p.pos.y + 1.1, p.pos.z + fz * 5.5);
+      : new THREE.Vector3(p.pos.x + fx * 5.5, p.pos.y + 1.1 + (p.slopeK ? p.slope * (sky ? 8 : 4) : 0), p.pos.z + fz * 5.5);
     this.camLook.lerp(look, 1 - Math.exp(-dt * 12));
     cam.position.copy(this.camPos);
     if (this.shake > 0) {
@@ -666,7 +740,7 @@ export class AyoKartScene extends Phaser.Scene {
     for (const k of this.karts) k.endRender();
     const p = this.player;
     this.engine.update(this.state === 'intro' ? 0 : p.speed, {
-      boosting: p.boostTime > 0, offroad: p.offroad, running: this.state === 'race' || this.state === 'countdown',
+      boosting: p.boostTime > 0, offroad: p.offroad, grounded: p.onGround, running: this.state === 'race' || this.state === 'countdown',
     });
   }
 
@@ -818,11 +892,13 @@ export class AyoKartScene extends Phaser.Scene {
     this.controls.add(pad);
     this.knob = this.add.graphics();
     this.controls.add(this.knob);
-    this.controls.add(pixelText(this, L.pad.x + L.pad.w / 2, L.pad.y - 6, 'STERZO', { size: TEXT_SIZE.small, color: COLORS.white }).setOrigin(0.5, 1).setStroke(COLORS.ink, 4).setAlpha(0.8));
+    this.controls.add(pixelText(this, L.pad.x + L.pad.w / 2, L.pad.y - 6, this.def.rails ? 'CAMBIA ROTAIA' : 'STERZO', { size: TEXT_SIZE.small, color: COLORS.white }).setOrigin(0.5, 1).setStroke(COLORS.ink, 4).setAlpha(0.8));
     this.itemGfx = this.add.graphics();
     this.controls.add(this.itemGfx);
     this.itemButtonIcon = this.add.image(L.item.x, L.item.y, 'kart:items', 0).setScale(1.5).setAlpha(0.9);
     this.controls.add(this.itemButtonIcon);
+    // freccia dello scambio in arrivo (solo sulle rotaie, updateSwitchHint)
+    this.switchHint = this.def.rails ? add(this.add.graphics()) : null;
     // scritte al centro, linee della velocità, flash
     this.speedLines = add(this.add.graphics());
     this.flashLayer = add(this.add.container(0, 0));
@@ -968,6 +1044,7 @@ export class AyoKartScene extends Phaser.Scene {
         sl.lineBetween(cxs + Math.cos(a) * r0, cys + Math.sin(a) * r0, cxs + Math.cos(a) * r1, cys + Math.sin(a) * r1);
       }
     }
+    this.updateSwitchHint();
     this.updateFlash();
     this.updateTags();
     this.updateMessages(dt);
@@ -980,6 +1057,28 @@ export class AyoKartScene extends Phaser.Scene {
     if (this.introTitle && this.state !== 'intro') {
       this.tweens.add({ targets: [this.introTitle, this.skipButton], alpha: 0, duration: 300 });
       this.introTitle = null;
+    }
+  }
+
+  // Sulle rotaie: quando arriva uno scambio, una freccia grande dalla sua parte (dorata quando è già scelto).
+  updateSwitchHint() {
+    const g = this.switchHint;
+    if (!g) return;
+    g.clear();
+    const p = this.player;
+    const sw = this.state === 'race' ? p.nextSwitch() : null;
+    if (!sw || sw.auto) return;
+    const L = this.L;
+    const chosen = p.armed === sw;
+    const x = L.cx + sw.dir * Math.min(120, L.W * 0.3);
+    const y = L.H * 0.5;
+    const s = chosen ? 1.25 : 1 + Math.sin(performance.now() / 70) * 0.1;
+    const arrow = (dx, color, alpha, k) => {
+      g.fillStyle(color, alpha).fillTriangle(x + (dx + 17 * k) * sw.dir * s, y, x + (dx - 11 * k) * sw.dir * s, y - 20 * k * s, x + (dx - 11 * k) * sw.dir * s, y + 20 * k * s);
+    };
+    for (const dx of [-12, 12]) {
+      arrow(dx, 0x1a1c2c, 0.85, 1.3);
+      arrow(dx, chosen ? 0xffd23f : 0xffffff, 1, 0.95);
     }
   }
 
@@ -1172,12 +1271,11 @@ export class AyoKartScene extends Phaser.Scene {
       minigameId: this.minigameId,
       score: POSITION_POINTS[place - 1] * 200 + p.coinsTotal * 15,
       stats: {
-        character: p.id,
         position: place,
         racers: this.karts.length,
         coins: p.coinsTotal,
         timeMs,
-        // record del giocatore su questo circuito (miglior tempo, salvato in kartTimes), mostrato nei Risultati
+        // record di Ayo su questo circuito (miglior tempo, salvato in kartTimes), mostrato nei Risultati
         bestTimeMs: getKartTime(this.def.id),
         newBestTime,
         bestLapMs: Math.round((p.bestLap || 0) * 1000),

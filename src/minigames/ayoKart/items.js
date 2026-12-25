@@ -76,6 +76,14 @@ export class ItemManager {
     this.fishMat = new THREE.MeshStandardMaterial({ color: '#ff8a5a', roughness: 0.45, flatShading: true });
     this.leafMat = new THREE.MeshStandardMaterial({ color: '#4fbf45', roughness: 0.6 });
     this.leafGeo = new THREE.SphereGeometry(0.1, 8, 6);
+    // paracadute della tartare (solo nel cielo, dropTrap)
+    this.chuteGeo = new THREE.SphereGeometry(0.8, 16, 6, 0, Math.PI * 2, 0, Math.PI * 0.42);
+    this.chuteMat = new THREE.MeshStandardMaterial({ color: '#ff4f5a', roughness: 0.6, side: THREE.DoubleSide });
+    this.chuteLines = new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].flatMap((i) => {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      return [new THREE.Vector3(Math.cos(a) * 0.55, 0.05, Math.sin(a) * 0.55), new THREE.Vector3(Math.cos(a) * 0.75, 1.36, Math.sin(a) * 0.75)];
+    }));
+    this.chuteLineMat = new THREE.LineBasicMaterial({ color: '#ffffff' });
   }
 
   // Un cubo preso: parte la "slot machine", che dopo un attimo dà l'oggetto.
@@ -165,6 +173,7 @@ export class ItemManager {
     this.balls.push({
       mesh, pos, heading: kart.heading, owner: kart, homing, target, life: homing ? HOMING.life : BALL.life,
       speed: (homing ? HOMING.speed : BALL.speed) + kart.speed * 0.3, idx: kart.idx, lateral: kart.lateral, age: 0, vy: 0, bounces: 0, q: {},
+      rail: kart.rails && !homing ? kart.rail : null, // nella miniera la pallonata corre sulla rotaia da cui parte
     });
     this.race.sfx('shoot', kart);
     void T;
@@ -187,7 +196,14 @@ export class ItemManager {
     const z = kart.pos.z - c * 2.4;
     const q = T.query(x, z, kart.idx);
     if (q.sample.gap) return;
-    g.position.set(x, q.y + 0.06, z);
+    // nel cielo il piatto resta sospeso, appeso a un piccolo paracadute
+    if (T.def.sky) {
+      const chute = new THREE.Mesh(this.chuteGeo, this.chuteMat);
+      chute.position.y = 1.15;
+      chute.castShadow = true;
+      g.add(chute, new THREE.LineSegments(this.chuteLines, this.chuteLineMat));
+    }
+    g.position.set(x, q.y + (kart.up ?? 0) + (T.def.sky ? 0.5 : 0.06), z);
     g.rotation.y = Math.random() * 6;
     this.race.world.scene.add(g);
     this.traps.push({ mesh: g, pos: g.position, idx: q.idx, lateral: q.lateral, owner: kart, age: 0 });
@@ -313,7 +329,7 @@ export class ItemManager {
         if (d > 10) {
           b.idx += (b.speed * dt) / T.spacing;
           b.lateral += (t.lateral - b.lateral) * Math.min(1, dt * 1.5);
-          const p = T.pointAt(b.idx, b.lateral, HOMING.up);
+          const p = T.pointAt(b.idx, b.lateral, HOMING.up + (t.up ?? 0));
           b.heading = Math.atan2(p.x - b.pos.x, p.z - b.pos.z);
           b.pos.copy(p);
         } else {
@@ -328,6 +344,16 @@ export class ItemManager {
           const q = T.query(b.pos.x, b.pos.z, b.idx, b.q);
           b.idx = q.idx;
         }
+      } else if (b.rail != null) {
+        // sulla rotaia, fino a dove finisce
+        b.idx += (b.speed * dt) / T.spacing;
+        if (!T.railOn(b.rail, b.idx) && !T.sample(Math.round(b.idx)).gap) {
+          this.removeBall(b);
+          continue;
+        }
+        const p = T.pointAt(b.idx, T.railLat(b.rail, b.idx), T.railUp(b.rail, b.idx) + BALL.up);
+        b.heading = Math.atan2(p.x - b.pos.x, p.z - b.pos.z);
+        b.pos.copy(p);
       } else {
         // dritto, con i rimbalzi sui muretti
         b.pos.x += Math.sin(b.heading) * b.speed * dt;
@@ -428,7 +454,8 @@ export class ItemManager {
       b.mesh.geometry.dispose();
       b.mesh.material.dispose();
     }
-    for (const d of [this.ballGeo, this.ballMat, this.fireMat, this.plateGeo, this.plateMat, this.fishGeo, this.fishMat, this.leafMat, this.leafGeo]) d.dispose();
+    for (const d of [this.ballGeo, this.ballMat, this.fireMat, this.plateGeo, this.plateMat, this.fishGeo, this.fishMat, this.leafMat, this.leafGeo,
+      this.chuteGeo, this.chuteMat, this.chuteLines, this.chuteLineMat]) d.dispose();
     this.ballMat.map?.dispose();
     this.fireMat.map?.dispose();
   }

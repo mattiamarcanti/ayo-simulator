@@ -1,36 +1,42 @@
 // Schermata iniziale di Ayo Kart: la scelta del circuito (visto dall'alto: Circuito di Ayolandia coi kart,
-// Circuito di Ayolandia Beach con le moto d'acqua, Circuito di Ayoplanet con le navicelle spaziali), il
-// personaggio con cui si gioca, i 12 piloti (il giocatore e 11 a caso), i comandi e i pulsanti "Poteri" (riquadro con la spiegazione dei poteri
-// dei cubi arcobaleno, `showPowers`) e "Gioca!". Intanto che si guarda si scaricano three.js e i piloti 3D.
+// Ayolandia Beach con le moto d'acqua, Ayoplanet con le navicelle spaziali, Ayolandia SkyFly coi deltaplani,
+// Ayolandia Sotterranea coi carrelli da miniera, Ayo delle Nevi con le motoslitte, Ayo del Sahara coi buggy, Ayo delle
+// Amazzoni coi quad: card su due colonne, alte quanto permette lo schermo, minimappa a sinistra e nome e mezzo a
+// destra), i 12 piloti (Ayo e 11 personaggi a caso), i comandi e i pulsanti "Poteri" (riquadro con la spiegazione dei
+// poteri dei cubi arcobaleno, `showPowers`) e "Gioca!". Intanto che si guarda si scaricano three.js e i piloti 3D.
 import { COLORS, TEXT_SIZE } from '../../config.js';
-import { AYO_ID, characterDriving, faceTexture, modelPath } from '../../characters.js';
+import { faceTexture, modelPath } from '../../characters.js';
 import { enterScene, goTo, restartOnResize } from '../../scenes/nav.js';
-import { getDrivingStyle, getEquipped, getPlayer, getScoreMultiplier, setPlayer } from '../../save.js';
+import { getEquipped, getScoreMultiplier } from '../../save.js';
 import { PixelButton } from '../../ui/Button.js';
-import { openCharacterPicker, playerRow } from '../../ui/characterPicker.js';
 import { iconKey } from '../../ui/icons.js';
 import { createProgressBar } from '../../ui/progressBar.js';
 import { getSafeArea } from '../../ui/safeArea.js';
 import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { loadThree, preloadModel } from '../ayoVolley/three.js';
-import { MINIGAME_ID, drawRacers, loadKartModels, racerIds, setRacer } from './AyoKartScene.js';
+import { MINIGAME_ID, drawRacers, loadKartModels, racerIds } from './AyoKartScene.js';
 import { ITEM_FRAME, createKartTextures } from './art.js';
 import { HELP_ORDER, ITEMS } from './items.js';
 import { CIRCUITS, CIRCUIT_IDS, VEHICLE_NAMES, getCircuit } from './track.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
-const CARD_H = 156;
-const PLAYER_H = 52; // riga "GIOCHI CON"
+const CARD_COLS = 2;
+const CARD_H = [50, 74]; // altezza delle card, minima e massima (secondo lo schermo: cardHeight)
+const CARD_GAP = 8;
+const HELP_H = 128; // spazio per i comandi sotto i piloti
 const POWERS_W = 104; // pulsante "Poteri" accanto a "Gioca!"
 const POWERS_INTRO = 'Passa sui cubi arcobaleno per prendere un potere e usalo col pulsante OGGETTO. Chi è più indietro trova poteri più forti.';
 
 const HELP = [
   ['STERZO', 'la striscia in basso: appoggia il pollice e spostalo a destra o a sinistra'],
   ['OGGETTO', 'il pulsante sopra lo sterzo (o il pollice in su)'],
-  ['PARTENZA', 'tocca quando compare il 2'],
+  ['PARTENZA', 'tocca lo schermo quando compare il 2'],
 ];
+
+// Sulle rotaie lo sterzo fa un'altra cosa
+const RAIL_HELP = ['STERZO', 'sposta il pollice da una parte: salti sulla rotaia accanto o prendi lo scambio'];
 
 // Colori della card di ogni circuito: sfondo, bordo chiaro, fondo della minimappa, acqua, percorso.
 const CARD_COLORS = {
@@ -38,6 +44,17 @@ const CARD_COLORS = {
   ayolandia_beach: { face: 0x1f8f9e, light: 0x4fc4cf, map: 0x2fc3c8, water: 0x2fc3c8, road: 0xe9f7ff },
   // nello spazio il percorso è arcobaleno (rainbow) su un fondo nero con le stelline
   ayoplanet: { face: 0x3b1d8f, light: 0x8a5cff, map: 0x0c0826, water: 0x0c0826, road: 0xd9ccff, rainbow: true },
+  // nel cielo: nuvolette sul fondo azzurro, percorso bianco (la corrente d'aria)
+  ayolandia_skyfly: { face: 0x3f93ea, light: 0x9fd4ff, map: 0x7cc4f7, water: 0x7cc4f7, road: 0xffffff },
+  // sottoterra: roccia scura, il burrone di lava, rotaia chiara tratteggiata dalle traversine
+  ayolandia_sotterranea: { face: 0x8a4a1e, light: 0xd08a3c, map: 0x3a2530, water: 0xff6a1c, road: 0xe6c08a },
+  // neve: fondo bianco azzurrino, pista blu
+  ayomountain: { face: 0x4a78b8, light: 0xd4e9ff, map: 0xe6f1fc, water: 0x5fb4ea, road: 0x5f9be0 },
+  // deserto: giallo sabbia, le sabbie mobili, pista chiara (`picked`: colore del mezzo quando è scelta, il dorato
+  // sulla sabbia non si legge)
+  ayo_sahara: { face: 0xd49a3a, light: 0xffe08a, map: 0xf0c866, water: 0x8a4f22, road: 0xfff0cc, picked: COLORS.ink },
+  // giungla: verde scuro, il fiume, sentiero di terra
+  ayo_amazzoni: { face: 0x1f6b34, light: 0x7fd05a, map: 0x2c7d3a, water: 0x3fb8c0, road: 0xd8a868 },
 };
 
 // L'ultimo circuito scelto (resta finché il gioco è aperto, così "Rigioca" riparte dallo stesso).
@@ -78,7 +95,7 @@ export class KartSetupScene extends Phaser.Scene {
     createKartTextures(this);
     this.starting = false;
     this.circuitLayer = null;
-    this.racersLayer = null;
+    this.helpLayer = null;
     this.cameras.main.setBackgroundColor(COLORS.ink);
     const W = this.scale.width;
     const H = this.scale.height;
@@ -90,7 +107,8 @@ export class KartSetupScene extends Phaser.Scene {
     let y = L.headerBottom + 12;
     y = this.createCircuits(y);
     y = this.createRacers(y + 12);
-    this.createHelp(y + 12, L.playY - 34);
+    this.helpTop = y + 12;
+    this.createHelp();
     // "Poteri" a sinistra e "Gioca!" nel resto della riga (larga al massimo 300 come prima)
     const rowW = evenDown(Math.min(300 + POWERS_W + 8, L.right - L.left));
     const rowLeft = Math.round(L.W / 2 - rowW / 2);
@@ -126,7 +144,17 @@ export class KartSetupScene extends Phaser.Scene {
     pixelText(this, L.left + 56, midY, 'Ayo Kart').setOrigin(0, 0.5);
   }
 
-  // Le card dei circuiti, una accanto all'altra (quello scelto col bordo dorato), e sotto giri e piloti.
+  // Altezza delle card: quella che lascia posto a tutto il resto (giri e piloti, facce, comandi, pulsanti).
+  cardHeight(cardsTop) {
+    const { L } = this;
+    const rows = Math.ceil(CIRCUIT_IDS.length / CARD_COLS);
+    const face = Math.min(48, Math.floor((L.right - L.left) / 6) - 6);
+    const info = 10 + (getScoreMultiplier() > 1 ? 16 : 0);
+    const below = info + 12 + 18 + 2 * (face + 8) + 12 + HELP_H + 34;
+    return Phaser.Math.Clamp(Math.floor((L.playY - below - cardsTop) / rows) - CARD_GAP, ...CARD_H);
+  }
+
+  // Le card dei circuiti, su due colonne (quello scelto col bordo dorato), e sotto giri e piloti.
   // Si ridisegnano (solo loro) a ogni scelta.
   createCircuits(top) {
     const { L } = this;
@@ -136,11 +164,13 @@ export class KartSetupScene extends Phaser.Scene {
     this.circuitLayer = layer;
     layer.add(pixelText(this, L.left, top, 'CIRCUITO', { size: TEXT_SIZE.small, color: COLORS.gold }));
     const cardsTop = top + 16;
-    const gap = 10;
-    const w = Math.floor((L.right - L.left - gap * (CIRCUIT_IDS.length - 1)) / CIRCUIT_IDS.length);
-    CIRCUIT_IDS.forEach((id, i) => this.circuitCard(id, L.left + i * (w + gap), cardsTop, w, CARD_H));
+    const w = Math.floor((L.right - L.left - CARD_GAP * (CARD_COLS - 1)) / CARD_COLS);
+    const h = this.cardHeight(cardsTop);
+    CIRCUIT_IDS.forEach((id, i) => {
+      this.circuitCard(id, L.left + (i % CARD_COLS) * (w + CARD_GAP), cardsTop + Math.floor(i / CARD_COLS) * (h + CARD_GAP), w, h);
+    });
     const def = getCircuit(chosen);
-    const infoY = cardsTop + CARD_H + 8;
+    const infoY = cardsTop + Math.ceil(CIRCUIT_IDS.length / CARD_COLS) * (h + CARD_GAP);
     layer.add(pixelText(this, L.left, infoY, `${def.laps} giri · ${racerIds().length} piloti`, { size: TEXT_SIZE.small, color: COLORS.mist }));
     let bottom = infoY + 10;
     const mult = getScoreMultiplier();
@@ -163,14 +193,14 @@ export class KartSetupScene extends Phaser.Scene {
     if (selected) g.lineStyle(3, hex(COLORS.gold), 1).strokeRoundedRect(x + 1.5, top + 1.5, w - 3, h - 3, 10);
     // minimappa (qui three.js non c'è ancora: la curva si calcola a mano dai punti del circuito)
     const samples = outline(def);
-    const size = Math.min(w - 20, 92);
-    const mx = Math.round(x + (w - size) / 2);
+    const size = h - 18;
+    const mx = x + 8;
     const my = top + 10;
     g.fillStyle(col.map, selected ? 1 : 0.7).fillRoundedRect(mx, my, size, size, 8);
     const xs = samples.map((s) => s.x);
     const zs = samples.map((s) => s.z);
     const [minX, maxX, minZ, maxZ] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-    const k = (size - 14) / Math.max(maxX - minX, maxZ - minZ);
+    const k = (size - 12) / Math.max(maxX - minX, maxZ - minZ);
     const ox = mx + (size - (maxX - minX) * k) / 2;
     const oy = my + (size - (maxZ - minZ) * k) / 2;
     const at = (s) => ({ x: ox + (s.x - minX) * k, y: oy + (s.z - minZ) * k });
@@ -182,14 +212,23 @@ export class KartSetupScene extends Phaser.Scene {
         g.fillStyle(0xffffff, i % 3 ? 0.45 : 0.9).fillRect(sx, sy, i % 4 ? 1 : 2, i % 4 ? 1 : 2);
       }
     }
+    // nuvolette sul fondo del cielo
+    if (def.sky) {
+      g.fillStyle(0xffffff, 0.55);
+      for (const [cx, cy] of [[0.24, 0.2], [0.8, 0.86], [0.2, 0.84]]) {
+        const [px, py] = [mx + cx * size, my + cy * size];
+        g.fillEllipse(px, py, 14, 6).fillCircle(px - 2, py - 3, 4).fillCircle(px + 3, py - 2, 3);
+      }
+    }
     // il lago sotto il volo col deltaplano (Circuito di Ayolandia)
     const gaps = samples.filter((s) => s.gap);
     if (gaps.length && !def.space) {
       const p = at(gaps[Math.floor(gaps.length / 2)]);
-      g.fillStyle(col.water, 0.9).fillEllipse(p.x, p.y, 20, 11);
+      g.fillStyle(col.water, 0.9).fillEllipse(p.x, p.y, 14, 8);
     }
     // sull'acqua il percorso è una scia chiara tra le boe; sulla terra una strada grigia col bordo scuro
-    const lines = def.water ? [[7, 0x1c6f8c], [3, col.road]] : [[7, 0x1a1c2c], [4, col.road]];
+    const lines = def.water ? [[5, 0x1c6f8c], [2, col.road]] : def.sky ? [[5, 0x2f74c0], [3, col.road]]
+      : def.snow ? [[5, 0xffffff], [3, col.road]] : [[5, 0x1a1c2c], [3, col.road]];
     for (const [lw, color] of lines) {
       g.lineStyle(lw, color, 1);
       g.beginPath();
@@ -201,9 +240,18 @@ export class KartSetupScene extends Phaser.Scene {
       g.lineTo(at(samples[0]).x, at(samples[0]).y);
       g.strokePath();
     }
+    // rotaie: le traversine scure sul percorso
+    if (def.rails) {
+      g.fillStyle(0x3a2530, 1);
+      samples.forEach((s, i) => {
+        if (i % 4 || s.gap) return;
+        const p = at(s);
+        g.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2);
+      });
+    }
     // pista arcobaleno: sopra il bordo chiaro, un tratto per colore
     if (col.rainbow) {
-      g.lineStyle(7, 0xd9ccff, 1);
+      g.lineStyle(5, 0xd9ccff, 1);
       samples.forEach((s, i) => {
         const a = at(s);
         const b = at(samples[(i + 1) % samples.length]);
@@ -213,16 +261,20 @@ export class KartSetupScene extends Phaser.Scene {
         const a = at(s);
         const b = at(samples[(i + 1) % samples.length]);
         if (samples[(i + 1) % samples.length].gap) return;
-        g.lineStyle(4, Phaser.Display.Color.HSVToRGB((i / samples.length) * 3 % 1, 0.85, 1).color, 1);
+        g.lineStyle(3, Phaser.Display.Color.HSVToRGB((i / samples.length) * 3 % 1, 0.85, 1).color, 1);
         g.lineBetween(a.x, a.y, b.x, b.y);
       });
     }
     const start = at(samples[0]);
-    g.fillStyle(0xffffff, 1).fillRect(start.x - 4, start.y - 4, 8, 8);
-    g.fillStyle(0x1a1c2c, 1).fillRect(start.x - 4, start.y - 4, 4, 4).fillRect(start.x, start.y, 4, 4);
+    g.fillStyle(0xffffff, 1).fillRect(start.x - 3, start.y - 3, 6, 6);
+    g.fillStyle(0x1a1c2c, 1).fillRect(start.x - 3, start.y - 3, 3, 3).fillRect(start.x, start.y, 3, 3);
     // sulla card basta il nome senza "Circuito di" (sopra c'è già scritto CIRCUITO)
-    const name = pixelText(this, x + w / 2, my + size + 8, def.name.replace(/^Circuito di /, ''), { size: TEXT_SIZE.small, wrapWidth: w - 12, align: 'center', lineSpacing: 3 }).setOrigin(0.5, 0);
-    const vehicle = pixelText(this, x + w / 2, top + h - 10, VEHICLE_NAMES[def.vehicle], { size: TEXT_SIZE.small, color: selected ? COLORS.gold : COLORS.mist }).setOrigin(0.5, 1);
+    const tx = mx + size + 8;
+    const wrap = x + w - 4 - tx;
+    // (nelle card basse nome e mezzo usano tutta l'altezza, così un nome su due righe non tocca il mezzo)
+    const [nameY, vehicleY] = size < 44 ? [top + 8, top + h - 5] : [my + 3, my + size - 2];
+    const name = pixelText(this, tx, nameY, def.name.replace(/^Circuito di /, ''), { size: TEXT_SIZE.small, wrapWidth: wrap, lineSpacing: 4 });
+    const vehicle = pixelText(this, tx, vehicleY, VEHICLE_NAMES[def.vehicle], { size: TEXT_SIZE.small, color: selected ? CARD_COLORS[id].picked ?? COLORS.gold : COLORS.mist, wrapWidth: wrap, lineSpacing: 4 }).setOrigin(0, 1);
     layer.add([name, vehicle]);
     // tutta la card si tocca per scegliere il circuito
     const zone = this.add.zone(x + w / 2, top + h / 2, w, h).setInteractive({ useHandCursor: true });
@@ -234,41 +286,13 @@ export class KartSetupScene extends Phaser.Scene {
     if (this.starting || id === chosen) return;
     chosen = id;
     this.createCircuits(this.circuitsTop);
+    this.createHelp();
   }
 
-  // Sotto al nome: lo stile di guida (quello di Ayo lo sceglie il giocatore nella sezione Personaggi).
-  playerLines(id) {
-    return [`Guida: ${id === AYO_ID ? getDrivingStyle() : characterDriving(id)}`];
-  }
-
-  openPicker() {
-    if (this.starting) return;
-    openCharacterPicker(this, {
-      title: 'Chi guida?',
-      current: racerIds()[0],
-      lines: (id) => this.playerLines(id),
-      onPick: (id) => {
-        setPlayer('kart', id);
-        setRacer(getPlayer('kart'));
-        preloadModel(modelPath(racerIds()[0]));
-        this.createRacers(this.racersTop);
-      },
-    });
-  }
-
-  // Con chi si gioca (toccando si cambia) e le facce dei piloti, il giocatore per primo. Si ridisegna a ogni scelta.
+  // Le facce dei piloti: Ayo per primo.
   createRacers(top) {
     const { L } = this;
-    this.racersTop = top;
-    this.racersLayer?.destroy();
-    const layer = this.add.container(0, 0);
-    this.racersLayer = layer;
-    layer.add(pixelText(this, L.left, top, 'GIOCHI CON', { size: TEXT_SIZE.small, color: COLORS.gold }));
-    layer.add(playerRow(this, {
-      x: L.left, y: top + 14, width: L.right - L.left, height: PLAYER_H, id: racerIds()[0], lines: this.playerLines(racerIds()[0]), onClick: () => this.openPicker(),
-    }));
-    top += 14 + PLAYER_H + 12;
-    layer.add(pixelText(this, L.left, top, 'PILOTI', { size: TEXT_SIZE.small, color: COLORS.gold }));
+    pixelText(this, L.left, top, 'PILOTI', { size: TEXT_SIZE.small, color: COLORS.gold });
     const ids = racerIds();
     const equipped = getEquipped();
     const cols = 6;
@@ -280,30 +304,33 @@ export class KartSetupScene extends Phaser.Scene {
       const g = this.add.graphics();
       g.fillStyle(i === 0 ? 0x2f5fae : hex(COLORS.slate), 1).fillRoundedRect(cx - face / 2, cy - face / 2, face, face, 6);
       if (i === 0) g.lineStyle(2, hex(COLORS.gold), 1).strokeRoundedRect(cx - face / 2, cy - face / 2, face, face, 6);
-      const key = faceTexture(this, id, id === AYO_ID ? equipped : null);
+      const key = faceTexture(this, id, i === 0 ? equipped : null);
       const img = this.add.image(cx, cy, key);
       const src = this.textures.get(key).getSourceImage();
       img.setScale(Math.max(1, Math.floor((face - 6) / Math.max(src.width, src.height))));
-      layer.add([g, img]);
     });
     const rows = Math.ceil(ids.length / cols);
     return top + 18 + rows * (face + 8);
   }
 
-  createHelp(top, bottom) {
-    const { L } = this;
-    const title = pixelText(this, L.left, top, 'COMANDI', { size: TEXT_SIZE.small, color: COLORS.gold });
+  // I comandi, sotto i piloti (si riscrivono quando si sceglie un altro circuito).
+  createHelp() {
+    const { L, helpTop: top } = this;
+    const bottom = L.playY - 34;
+    this.helpLayer?.destroy();
+    const layer = this.add.container(0, 0);
+    this.helpLayer = layer;
+    layer.add(pixelText(this, L.left, top, 'COMANDI', { size: TEXT_SIZE.small, color: COLORS.gold }));
     let y = top + 18;
     const wrap = L.right - L.left - 84;
-    for (const [label, text] of HELP) {
+    const lines = getCircuit(chosen).rails ? [RAIL_HELP, ...HELP.slice(1)] : HELP;
+    for (const [label, text] of lines) {
       const t = pixelText(this, L.left + 84, y, text, { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: wrap, lineSpacing: 4 });
-      // se non c'è più posto (schermi piccoli) ci si ferma: c'è tutto nella guida
       if (y + t.height > bottom) {
-        t.destroy();
-        if (y === top + 18) title.destroy(); // nemmeno una riga
+        t.destroy(); // non ci sta: niente righe sopra i pulsanti
         break;
       }
-      pixelText(this, L.left, y, label, { size: TEXT_SIZE.small, color: COLORS.white });
+      layer.add([pixelText(this, L.left, y, label, { size: TEXT_SIZE.small, color: COLORS.white }), t]);
       y += t.height + 8;
     }
   }

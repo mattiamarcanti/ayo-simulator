@@ -29,7 +29,7 @@ export const ZONE = { start: 15, end: 150, damage: 0.07, grow: 0.035 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Match {
-  // roster: [{ id, name, isPlayer, skill, kit }], uno solo con isPlayer (kit: facoltativo, Ayo ha i punti degli handshake). on(tipo, dati): cosa succede.
+  // roster: [{ id, name, isPlayer, skill, kit }], il primo è Ayo (kit: facoltativo, coi punti degli handshake). on(tipo, dati): cosa succede.
   constructor({ map, roster, on = () => {}, seed = 1 }) {
     this.map = map;
     this.tiles = map.tiles.slice(); // i muri si possono rompere

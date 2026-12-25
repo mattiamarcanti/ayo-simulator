@@ -10,7 +10,7 @@ const HEAD = 1.6; // quanto è ingrandita la testa
 const THROW = 0.3; // durata del gesto dell'attacco (secondi)
 const CUT = 0.13; // durata di un colpo di katana
 
-// Maglie colorate (i modelli hanno quasi tutti vestiti neri, dall'alto non si distinguerebbero). Il giocatore è bianco.
+// Maglie colorate (i modelli hanno quasi tutti vestiti neri, dall'alto non si distinguerebbero). Ayo è bianco.
 const SHIRTS = ['#ffffff', '#ff4a55', '#ffd23f', '#3cc85a', '#ff8a1a', '#b45cff', '#ff5ab4', '#1fd1c8', '#4a7dff', '#b8e04a'];
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -139,7 +139,7 @@ export class FighterView {
     this.root.add(this.turn);
     const color = f.isPlayer ? '#3fc8ff' : '#ff4a55';
     this.body = vrm ? new FighterBody(vrm, this.turn, plain ? null : SHIRTS[f.index % SHIRTS.length]) : new SimpleBody(this.turn, face, color);
-    // anello a terra: azzurro il giocatore, rosso gli altri; il primo ha la punta verso dove guarda
+    // anello a terra: azzurro Ayo, rosso gli altri; quello di Ayo ha la punta verso dove guarda
     const ring = new THREE.RingGeometry(0.5, 0.64, 32);
     ring.rotateX(-Math.PI / 2);
     const fill = new THREE.CircleGeometry(0.52, 28);

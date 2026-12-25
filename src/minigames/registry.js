@@ -68,7 +68,7 @@ export const MINIGAMES = [
     resultRows: (stats) => [
       ['POSIZIONE', `${stats.position ?? '-'}° su ${stats.racers ?? 12}`],
       ['AYOCOINS PRESI', String(stats.coins ?? 0)],
-      // tempo di questa gara e, sotto, il miglior tempo del giocatore su questo circuito (dorato se battuto ora)
+      // tempo di questa gara e, sotto, il miglior tempo di Ayo su questo circuito (dorato se battuto ora)
       ['TEMPO', stats.timeMs ? timeText(stats.timeMs / 1000) : '-'],
       ['RECORD TEMPO', stats.bestTimeMs ? timeText(stats.bestTimeMs / 1000) : '-', stats.newBestTime ? COLORS.gold : COLORS.white],
     ],

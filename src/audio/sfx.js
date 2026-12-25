@@ -121,6 +121,7 @@ const SOUNDS = {
   // Ayo Kart
   kartBeep: () => tone(587, 0.22, { type: 'square', volume: 0.18 }),
   kartGo: () => { tone(1175, 0.6, { type: 'square', volume: 0.18 }); tone(587, 0.6, { type: 'triangle', volume: 0.2 }); },
+  railSwitch: () => { noise(0.05, { volume: 0.35, from: 5200, to: 900 }); tone(1500, 0.09, { to: 900, type: 'square', volume: 0.1 }); tone(1900, 0.16, { to: 1300, type: 'triangle', volume: 0.16, delay: 0.07 }); }, // scambio preso al volo
   boost: () => { noise(0.4, { volume: 0.32, from: 500, to: 5000 }); tone(160, 0.35, { to: 520, type: 'sawtooth', volume: 0.12 }); },
   lap: () => notes([784, 1047], 0.09, { volume: 0.18 }),
   finalLap: () => notes([523, 659, 784, 1047, 784, 1047, 1319], 0.09, { volume: 0.18 }),

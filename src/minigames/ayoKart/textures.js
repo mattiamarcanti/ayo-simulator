@@ -395,6 +395,52 @@ export function volleyballTexture(fire = false) {
 }
 
 // Ala del deltaplano: strisce colorate.
+// Vela del deltaplano vista dall'alto (il muso in alto): spicchi del colore del pilota e dei dettagli, le
+// stecche, e in mezzo un tondo bianco con la faccia del pilota, così da dietro si riconosce chi è.
+export function sailTexture(color, accent, face) {
+  const W = 512;
+  const H = 296;
+  const [c, ctx] = canvas(W, H);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, W, H);
+  const cx = W / 2;
+  // spicchi a V che partono dal muso
+  const wedge = (a, b, col) => {
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(cx, -20);
+      ctx.lineTo(cx + side * a, H);
+      ctx.lineTo(cx + side * b, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+  };
+  wedge(120, 178, '#ffffff');
+  wedge(235, 330, accent);
+  // punte delle ali bianche
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 26, H);
+  ctx.fillRect(W - 26, 0, 26, H);
+  // stecche
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  for (let k = 1; k <= 5; k++) for (const side of [-1, 1]) ctx.fillRect(cx + side * k * 44 - 1, 0, 2, H);
+  if (face) {
+    const y = 176;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, y, 74, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.stroke();
+    ctx.imageSmoothingEnabled = false;
+    const k = Math.max(1, Math.floor(118 / Math.max(face.width, face.height)));
+    ctx.drawImage(face, Math.round(cx - (face.width * k) / 2), Math.round(y - (face.height * k) / 2), face.width * k, face.height * k);
+  }
+  return texture(c, { repeat: false });
+}
+
 export function gliderTexture(color) {
   const [c, ctx] = canvas(128, 32);
   const cols = [color, '#ffffff', color, '#ffd23f', color, '#ffffff', color];
