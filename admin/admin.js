@@ -506,11 +506,13 @@ function describe(row) {
         if (Array.isArray(s.home)) extra.push(`squadra: ${s.home.filter(Boolean).map(characterName).join(', ')}`);
         if (Array.isArray(s.away)) extra.push(`contro: ${s.away.filter(Boolean).map(characterName).join(', ')}`);
       } else if (d.minigame_id === 'ayo_kart') {
+        if (s.character && s.character !== 'ayo') extra.push(`con ${characterName(s.character)}`);
         if (s.track) extra.push(s.track);
         if (s.position !== undefined) extra.push(`${s.position}° su ${s.racers ?? 12}`);
         if (s.timeMs) extra.push(`tempo ${Math.floor(s.timeMs / 60000)}:${((s.timeMs % 60000) / 1000).toFixed(2).padStart(5, '0')}`);
         if (s.coins !== undefined) extra.push(`${fmt(s.coins)} Ayocoins presi`);
       } else if (d.minigame_id === 'ayo_royale') {
+        if (s.character && s.character !== 'ayo') extra.push(`con ${characterName(s.character)}`);
         if (s.map) extra.push(s.map);
         if (s.position !== undefined) extra.push(`${s.position}° su ${s.players ?? 10}`);
         if (s.kills !== undefined) extra.push(`${s.kills} eliminati`);

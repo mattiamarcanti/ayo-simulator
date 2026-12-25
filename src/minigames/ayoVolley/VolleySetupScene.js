@@ -264,7 +264,8 @@ export class VolleySetupScene extends Phaser.Scene {
       label: 'Annulla',
       onClick: () => this.closePicker(),
     });
-    layer.add(cancel);
+    // sopra le righe dell'elenco: quelle fuori dal riquadro non si vedono ma prenderebbero il tocco
+    this.pickerCancel = cancel.setDepth(1002);
     this.pickerScroll = scroll;
   }
 
@@ -306,6 +307,8 @@ export class VolleySetupScene extends Phaser.Scene {
     this.pickerScroll?.content.destroy();
     this.pickerScroll?.bar?.destroy();
     this.pickerScroll = null;
+    this.pickerCancel?.destroy();
+    this.pickerCancel = null;
     this.picker?.destroy();
     this.picker = null;
   }

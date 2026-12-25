@@ -336,6 +336,18 @@ export function characterStats(id, group = 'volley') {
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v / 100]));
 }
 
+// Chi partecipa a una partita di Ayo Kart o Ayo Battle: chi gioca per primo, poi altri a caso tra tutti gli
+// altri personaggi (Ayo compreso, e anche quelli da sbloccare), in tutto `count`.
+export function drawPlayers(player, count) {
+  const others = [AYO_ID, ...characters.map((c) => c.id)].filter((id) => id !== player);
+  return [player, ...Phaser.Utils.Array.Shuffle(others).slice(0, count - 1)];
+}
+
+// Gli stessi partecipanti con un altro giocatore: se era già tra gli avversari, i due si scambiano.
+export function changePlayer(ids, player) {
+  return ids.map((id, i) => (i === 0 ? player : id === player ? ids[0] : id));
+}
+
 // File del personaggio 3D (.vrm) o null.
 export function modelPath(id) {
   if (id === AYO_ID || id == null) return ayoSpecial()?.model ?? AYO_MODEL;

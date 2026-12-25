@@ -1,5 +1,5 @@
-// Ayo Battle: battle royale in 3D visto dall'alto, in orizzontale. Ayo (il giocatore) e nove personaggi guidati
-// dal computer in una mappa a caso che si restringe: vince l'ultimo che resta.
+// Ayo Battle: battle royale in 3D visto dall'alto, in orizzontale. Il giocatore (Ayo o un personaggio
+// sbloccato) e nove personaggi guidati dal computer in una mappa a caso che si restringe: vince l'ultimo che resta.
 //
 // Comandi (stage.js): joystick sinistro = movimento; joystick destro = attacco (trascinando si mira, un tocco
 // veloce spara da solo al nemico più vicino); pulsante giallo = Super, che si carica colpendo i nemici.
@@ -9,9 +9,9 @@
 // le scritte e i comandi in hud.js. Questa scena li mette insieme; Phaser qui fa solo da orologio.
 import { playMusic } from '../../audio/music.js';
 import { playSfx } from '../../audio/sfx.js';
-import { AYO_ID, ayoGroupBonus, ayoSpecial, characterName, faceTexture, getCharacters, statValues } from '../../characters.js';
+import { AYO_ID, ayoGroupBonus, ayoSpecial, characterName, drawPlayers, faceTexture, statValues } from '../../characters.js';
 import { COLORS } from '../../config.js';
-import { getEquipped } from '../../save.js';
+import { getEquipped, getPlayer } from '../../save.js';
 import { enterScene, goTo } from '../../scenes/nav.js';
 import { createProgressBar } from '../../ui/progressBar.js';
 import { loadKartModels } from '../ayoKart/AyoKartScene.js';
@@ -40,12 +40,8 @@ const HEAR = 13; // caselle: oltre, i suoni degli altri non si sentono
 const RUSH_MS = 9; // millisecondi di calcolo per fotogramma quando la partita finisce di corsa
 const PODIUM = ['#ffd23f', '#dfe6f0', '#e0904a']; // oro, argento e bronzo nella classifica
 
-// Ayo e nove avversari a caso tra tutti i personaggi (anche quelli da sbloccare).
-export function pickRoster() {
-  const others = getCharacters().map((c) => c.id);
-  Phaser.Utils.Array.Shuffle(others);
-  return [AYO_ID, ...others.slice(0, PLAYERS - 1)];
-}
+// Il giocatore (il primo) e nove avversari a caso tra tutti i personaggi (anche quelli da sbloccare).
+export const pickRoster = () => drawPlayers(getPlayer('battle'), PLAYERS);
 
 export class AyoRoyaleScene extends Phaser.Scene {
   constructor() {
@@ -79,10 +75,10 @@ export class AyoRoyaleScene extends Phaser.Scene {
     this.theme = pickTheme(r);
     this.mapName = `${map.layout.name} ${this.theme.name}`;
     const equipped = getEquipped();
-    const roster = this.ids.map((id) => ({
+    const roster = this.ids.map((id, i) => ({
       id,
       name: characterName(id),
-      isPlayer: id === AYO_ID,
+      isPlayer: i === 0,
       // Ayo ha i punti in più degli handshake
       kit: id === AYO_ID ? boostKit(kitFor(id), ayoGroupBonus('battle')) : kitFor(id),
       // bravura del computer: dall'Aura del personaggio (DOTI), un po' a caso
@@ -106,10 +102,10 @@ export class AyoRoyaleScene extends Phaser.Scene {
     this.effects = new Effects(this.arena);
     this.faces = new Map();
     this.views = this.match.fighters.map((f) => {
-      const face = this.textures.get(faceTexture(this, f.id, f.isPlayer ? equipped : null)).getSourceImage();
+      const face = this.textures.get(faceTexture(this, f.id, f.id === AYO_ID ? equipped : null)).getSourceImage();
       this.faces.set(f, face);
       // le versioni speciali di Ayo (robot, baby) tengono i loro colori
-      return new FighterView(this.arena, f, { vrm: this.models.get(f.id) ?? null, face, plain: f.isPlayer && Boolean(ayoSpecial()) });
+      return new FighterView(this.arena, f, { vrm: this.models.get(f.id) ?? null, face, plain: f.id === AYO_ID && Boolean(ayoSpecial()) });
     });
     this.hud = new Hud(this.stage);
     this.state = 'intro';
@@ -482,6 +478,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
       minigameId: this.minigameId,
       score: PLACE_POINTS[place - 1] + me.kills * KILL_POINTS + Math.floor(me.damage / 100),
       stats: {
+        character: me.id,
         position: place,
         players: PLAYERS,
         kills: me.kills,
@@ -544,7 +541,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
       }
     }
 
-    // telecamera: larga all'inizio, poi vicina ad Ayo
+    // telecamera: larga all'inizio, poi vicina al giocatore
     const zoom = this.state === 'intro' ? 1.9 : 1;
     arena.zoom += (zoom - arena.zoom) * Math.min(1, dt * 2.2);
     const v = this.viewer;

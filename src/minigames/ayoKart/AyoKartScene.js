@@ -1,4 +1,4 @@
-// Ayo Kart: gara in 3D (three.js), 3 giri, 12 piloti: Ayo (il giocatore) e 11 personaggi a caso,
+// Ayo Kart: gara in 3D (three.js), 3 giri, 12 piloti: il giocatore (Ayo o un personaggio sbloccato) e 11 personaggi a caso,
 // guidati dal computer. Il circuito si sceglie nella schermata iniziale (CIRCUITS in track.js): sul
 // Circuito di Ayolandia si corre coi kart (coi trampolini e il deltaplano sopra il lago), su quello di
 // Ayolandia Beach con le moto d'acqua, su quello di Ayoplanet (pista arcobaleno nello spazio) con le
@@ -18,8 +18,8 @@
 // sopra: comandi, posizione, giri, oggetto, minimappa e scritte.
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
-import { AYO_ID, characterName, faceTexture, getCharacters, modelPath, statValues } from '../../characters.js';
-import { getEquipped, getKartTime, submitKartTime } from '../../save.js';
+import { AYO_ID, changePlayer, characterName, drawPlayers, faceTexture, modelPath, statValues } from '../../characters.js';
+import { getEquipped, getKartTime, getPlayer, submitKartTime } from '../../save.js';
 import { enterScene, goTo } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { createProgressBar } from '../../ui/progressBar.js';
@@ -41,7 +41,7 @@ import { KartWorld, gridSlot } from './world.js';
 
 export const MINIGAME_ID = 'ayo_kart';
 
-const PLAYER_SLOT = 7; // Ayo parte ottavo
+const PLAYER_SLOT = 7; // il giocatore parte ottavo
 // punti della classifica per posizione (× 200 nel punteggio) e monete vinte (soldi del gioco) per posizione
 export const POSITION_POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 export const POSITION_MONEY = [500, 400, 330, 280, 240, 210, 180, 160, 140, 120, 110, 100];
@@ -75,14 +75,16 @@ function shade(color, f) {
 const COUNTDOWN = 3;
 const ROCKET = [1.0, 1.55]; // finestra del turbo alla partenza (secondi dall'inizio del conto alla rovescia)
 
-// I piloti della gara: Ayo e gli altri a caso tra i personaggi del catalogo, nell'ordine del catalogo. Si
+// I piloti della gara: il primo è il giocatore (getPlayer), gli altri sono a caso. Si
 // estraggono aprendo la schermata iniziale (drawRacers) e restano gli stessi fino alla gara e se si ricomincia.
 const RACERS = POSITION_POINTS.length;
 let racers = null;
 export function drawRacers() {
-  const all = getCharacters().map((c) => c.id);
-  const picked = new Set(Phaser.Utils.Array.Shuffle([...all]).slice(0, RACERS - 1));
-  racers = [AYO_ID, ...all.filter((id) => picked.has(id))];
+  racers = drawPlayers(getPlayer('kart'), RACERS);
+}
+// Cambia il giocatore tenendo gli stessi avversari.
+export function setRacer(id) {
+  racers = changePlayer(racerIds(), id);
 }
 export function racerIds() {
   if (!racers) drawRacers();
@@ -205,13 +207,13 @@ export class AyoKartScene extends Phaser.Scene {
   createKarts() {
     const equipped = getEquipped();
     const ids = racerIds();
-    // griglia: Ayo ottavo, gli altri in ordine casuale
-    const others = Phaser.Utils.Array.Shuffle(ids.filter((id) => id !== AYO_ID));
-    const order = [...others];
-    order.splice(Math.min(PLAYER_SLOT, order.length), 0, AYO_ID);
+    const [me, ...others] = ids;
+    // griglia: il giocatore ottavo, gli altri in ordine casuale
+    const order = Phaser.Utils.Array.Shuffle(others);
+    order.splice(Math.min(PLAYER_SLOT, order.length), 0, me);
     this.karts = order.map((id, slot) => {
-      const isPlayer = id === AYO_ID;
-      const faceKey = faceTexture(this, id, isPlayer ? equipped : null);
+      const isPlayer = id === me;
+      const faceKey = faceTexture(this, id, id === AYO_ID ? equipped : null);
       const face = this.textures.get(faceKey).getSourceImage();
       const paint = paintFor(ids.indexOf(id));
       const model = new KartModel({ paint, face, vrm: this.models.get(id) ?? null, vehicle: this.def.vehicle });
@@ -1170,11 +1172,12 @@ export class AyoKartScene extends Phaser.Scene {
       minigameId: this.minigameId,
       score: POSITION_POINTS[place - 1] * 200 + p.coinsTotal * 15,
       stats: {
+        character: p.id,
         position: place,
         racers: this.karts.length,
         coins: p.coinsTotal,
         timeMs,
-        // record di Ayo su questo circuito (miglior tempo, salvato in kartTimes), mostrato nei Risultati
+        // record del giocatore su questo circuito (miglior tempo, salvato in kartTimes), mostrato nei Risultati
         bestTimeMs: getKartTime(this.def.id),
         newBestTime,
         bestLapMs: Math.round((p.bestLap || 0) * 1000),
