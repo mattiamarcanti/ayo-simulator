@@ -1,11 +1,12 @@
 // Impostazioni: account online (nome, recupero dei progressi con il codice chiesto all'admin, stato del
 // salvataggio online), guida (sito esterno, GUIDE_URL), suono, notifiche (cloud/push.js) e area riservata (pannello dell'admin, ADMIN_URL). Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
 // cambia qualcosa la scena si ricostruisce.
-import { ADMIN_URL, COLORS, GUIDE_URL, TEXT_SIZE } from '../config.js';
+import { ADMIN_URL, COLORS, GUIDE_URL, PUSH_REWARD_TEXT, TEXT_SIZE } from '../config.js';
+import { playSfx } from '../audio/sfx.js';
 import { flush, getPlayer, isCloudEnabled, syncStatus } from '../cloud/cloud.js';
 import { disablePush, enablePush, pushMessage, pushStatus } from '../cloud/push.js';
 import { fetchGameInfo, formatInfoDate } from '../gameInfo.js';
-import { isSoundOn, setSound } from '../save.js';
+import { canClaimPushReward, isSoundOn, setSound } from '../save.js';
 import { nameStep, recoverStep, renameStep } from '../ui/accountForms.js';
 import { PixelButton } from '../ui/Button.js';
 import { openPanel } from '../ui/htmlPanel.js';
@@ -63,6 +64,9 @@ export class SettingsScene extends Phaser.Scene {
     this.scroll.add(content);
     this.scroll.setContentHeight(y - top + 24);
     this.scroll.setScroll(data.scroll ?? 0); // ricostruita dopo un cambio: resta dove era
+    // es. il premio delle notifiche appena accese (una volta sola: Phaser ripassa gli stessi dati a ogni riavvio)
+    if (data.notice) this.toastBelow(data.notice, this.pushBottom);
+    data.notice = null;
 
     this.panel = null;
     this.pushBusy = false;
@@ -211,6 +215,10 @@ export class SettingsScene extends Phaser.Scene {
       const pushOn = push === 'on';
       this.pushBottom = this.row(soundBottom + 14, 'NOTIFICHE', pushOn ? 'Accese' : 'Spente', pushOn ? 'Spegni' : 'Accendi',
         () => this.togglePush(pushOn), { valueColor: pushOn ? COLORS.grassLight : COLORS.mist });
+      // il premio per chi le accende, finché non l'ha ricevuto
+      if (!pushOn && push !== 'unsupported' && canClaimPushReward()) {
+        this.pushBottom = this.note(this.pushBottom + 8, `Accendile e ricevi in regalo ${PUSH_REWARD_TEXT}!`, COLORS.gold).bottom;
+      }
       return this.row(this.pushBottom + 14, "PER L'ADMIN", 'Area riservata', 'Entra', () => window.open(ADMIN_URL, '_blank', 'noopener'));
     });
   }
@@ -224,7 +232,10 @@ export class SettingsScene extends Phaser.Scene {
     const result = await work;
     this.pushBusy = false;
     if (!this.sys.isActive()) return; // nel frattempo è uscito dalle impostazioni
-    if (result.ok) this.scene.restart({ scroll: this.scroll.scrollY });
+    if (result.ok) {
+      if (result.reward) playSfx('coin');
+      this.scene.restart({ scroll: this.scroll.scrollY, notice: result.reward ? `+${PUSH_REWARD_TEXT}!` : null });
+    }
     else this.toastBelow(pushMessage(result.error), this.pushBottom);
   }
 

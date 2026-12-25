@@ -4,8 +4,9 @@ import { PixelButton } from './Button.js';
 import { pixelText } from './text.js';
 
 // Finestra di conferma modale: oscura lo schermo e blocca i tocchi finché non si sceglie.
-// `note` (facoltativa): spiegazione in piccolo sotto al messaggio.
-export function confirmDialog(scene, { message, note = null, confirmLabel = 'Sì', cancelLabel = 'Annulla', onConfirm, onCancel }) {
+// `note` (facoltativa): spiegazione in piccolo sotto al messaggio. `bonus` (facoltativo, con `note`): un premio,
+// in oro sotto la spiegazione.
+export function confirmDialog(scene, { message, note = null, bonus = null, confirmLabel = 'Sì', cancelLabel = 'Annulla', onConfirm, onCancel }) {
   const { width: W, height: H } = scene.scale;
   const panelW = evenDown(Math.min(W - 32, 320));
   const pad = 16;
@@ -22,13 +23,20 @@ export function confirmDialog(scene, { message, note = null, confirmLabel = 'Sì
     size: TEXT_SIZE.small, color: COLORS.mist, align: 'center', wrapWidth: panelW - pad * 2, add: false,
   }).setOrigin(0.5, 0) : null;
 
+  const gold = bonus ? pixelText(scene, 0, 0, bonus, {
+    size: TEXT_SIZE.small, color: COLORS.gold, align: 'center', wrapWidth: panelW - pad * 2, add: false,
+  }).setOrigin(0.5, 0) : null;
+
   const buttonH = 48;
   const noteTop = pad + Math.ceil(text.height) + 12;
-  const panelH = (small ? noteTop + Math.ceil(small.height) : pad + Math.ceil(text.height)) + pad + buttonH + pad;
+  const bonusTop = noteTop + (small ? Math.ceil(small.height) + 12 : 0);
+  const bottom = gold ? bonusTop + Math.ceil(gold.height) : small ? noteTop + Math.ceil(small.height) : pad + Math.ceil(text.height);
+  const panelH = bottom + pad + buttonH + pad;
   const cx = Math.round(W / 2);
   const top = Math.round((H - panelH) / 2);
   text.setPosition(cx, top + pad);
   small?.setPosition(cx, top + noteTop);
+  gold?.setPosition(cx, top + bonusTop);
 
   const panel = new Phaser.GameObjects.Graphics(scene);
   panel.fillStyle(hex(COLORS.ink));
@@ -36,7 +44,7 @@ export function confirmDialog(scene, { message, note = null, confirmLabel = 'Sì
   panel.fillStyle(hex(COLORS.slate));
   panel.fillRoundedRect(cx - panelW / 2, top, panelW, panelH, 8);
 
-  const layer = scene.add.container(0, 0, [dim, panel, text, ...(small ? [small] : [])]).setDepth(2000);
+  const layer = scene.add.container(0, 0, [dim, panel, text, ...[small, gold].filter(Boolean)]).setDepth(2000);
   const close = () => layer.destroy();
 
   const buttonW = evenDown((panelW - pad * 3) / 2);
