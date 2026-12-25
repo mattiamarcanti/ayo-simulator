@@ -47,6 +47,11 @@ export const HAPPINESS_LEVELS = [
 // aggiunge questa parte al punteggio. Con 0.1: felicità 0 = ×1, 5 = ×1.5, 10 = ×2.
 export const HAPPINESS_SCORE_STEP = 0.1;
 
+// Ayocoins in regalo a chi accende le notifiche, una volta sola per giocatore (claimPushReward in save.js).
+// Scritti anche nella guida.
+export const PUSH_REWARD = 10000;
+export const PUSH_REWARD_TEXT = '10.000 Ayocoins';
+
 // Livello di Ayo: si sale coi punti aura, che si fanno nei minigiochi.
 // - scoreDivisor: punti aura di una partita = punteggio (già moltiplicato per la felicità) / scoreDivisor,
 //   se il minigioco non ha il suo scoreToAura nel registro

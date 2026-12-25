@@ -1,4 +1,5 @@
-import { AYO, COLORS, GAME_TITLE, TEXT_SIZE } from '../config.js';
+import { AYO, COLORS, GAME_TITLE, PUSH_REWARD_TEXT, TEXT_SIZE } from '../config.js';
+import { playSfx } from '../audio/sfx.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { backgroundCardColors, createBackground } from '../backgrounds.js';
 import { getItem } from '../catalog.js';
@@ -7,7 +8,7 @@ import { getPlayer, track } from '../cloud/cloud.js';
 import { enablePush, pushInviteAnswered, pushMessage, shouldInvitePush } from '../cloud/push.js';
 import { MINIGAMES } from '../minigames/registry.js';
 import {
-  HAPPINESS_DAYS, expireHandshakes, getAura, getEquipped, getHandshakeDays, getHappiness, getHappinessLevel, getPoints, getRecord, canHandshake, todayKey,
+  HAPPINESS_DAYS, expireHandshakes, getAura, getEquipped, getHandshakeDays, getHappiness, getHappinessLevel, getPoints, getRecord, canClaimPushReward, canHandshake, todayKey,
 } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { BADGE_W, LevelMeter } from '../ui/LevelMeter.js';
@@ -92,12 +93,18 @@ export class HomeScene extends Phaser.Scene {
     confirmDialog(this, {
       message: 'Ayo vuole scriverti!',
       note: "Ti avvisa quando manca l'handshake e quando ci sono novità. Puoi cambiare idea nelle Impostazioni.",
+      bonus: canClaimPushReward() ? `Attivale e ricevi in regalo ${PUSH_REWARD_TEXT}!` : null,
       confirmLabel: 'Attiva',
       cancelLabel: 'Non ora',
       onConfirm: () => {
         const work = enablePush();
         pushInviteAnswered();
-        work.then((result) => say(result.ok ? 'Notifiche accese!' : pushMessage(result.error)));
+        work.then((result) => {
+          say(!result.ok ? pushMessage(result.error) : result.reward ? `Notifiche accese: +${PUSH_REWARD_TEXT}!` : 'Notifiche accese!');
+          if (!result.reward || !this.sys.isActive()) return;
+          this.pill.setPoints(getPoints());
+          playSfx('coin');
+        });
       },
       onCancel: pushInviteAnswered,
     });
@@ -192,7 +199,7 @@ export class HomeScene extends Phaser.Scene {
     // le monete hanno uno spazio fisso (HEADER_COIN_DIGITS cifre): titolo e barra del livello restano
     // sempre uguali, e con più cifre è il numero delle monete a rimpicciolirsi. Toccandolo: "Compra monete".
     const pillW = PointsPill.widthFor(HEADER_COIN_DIGITS);
-    new PointsPill(this, L.right, midY, getPoints(), { maxWidth: pillW, onTap: openCoinShop });
+    this.pill = new PointsPill(this, L.right, midY, getPoints(), { maxWidth: pillW, onTap: openCoinShop });
 
     // a sinistra il livello di Ayo: badge col numero e, accanto, il titolo e sotto la barra dei punti aura
     const width = L.right - L.left - pillW - 12;

@@ -585,7 +585,7 @@ function describe(row) {
     }
     case 'setting':
       if (d.drivingStyle) return { ico: '🏎️', text: `Stile di guida di Ayo: ${d.drivingStyle}` };
-      if ('notifications' in d) return { ico: '🔔', text: `Notifiche ${d.notifications ? 'accese' : 'spente'}` };
+      if ('notifications' in d) return { ico: '🔔', text: `Notifiche ${d.notifications ? 'accese' : 'spente'}`, meta: [d.reward ? `premio: +${fmt(d.reward)} Ayocoins` : null] };
       return { ico: '⚙️', text: `Impostazioni: suono ${d.sound ? 'acceso' : 'spento'}` };
     default:
       return { ico: '•', text: row.kind, meta: [JSON.stringify(d).slice(0, 200)] };

@@ -1,5 +1,5 @@
 // Salvataggio in localStorage. Il catalogo deve essere già caricato prima di loadSave().
-import { AURA, HAPPINESS_LEVELS, HAPPINESS_SCORE_STEP, SLOTS, TEST_MODE } from './config.js';
+import { AURA, HAPPINESS_LEVELS, HAPPINESS_SCORE_STEP, PUSH_REWARD, SLOTS, TEST_MODE } from './config.js';
 import {
   blockedBy, canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, outfitCovering, outfitLocking, specialWorn,
   takeOffItem, wearItem, wornIds,
@@ -82,6 +82,7 @@ function initialState() {
     characters: [],
     volley: defaultVolley(),
     handshakes: [],
+    pushReward: false,
     updatedAt: 0,
   };
 }
@@ -121,6 +122,8 @@ function sanitize(data) {
     settings: { sound: data.settings?.sound !== false },
     // gli id sconosciuti si tengono: il personaggio potrebbe tornare nel catalogo
     characters: Array.isArray(data.characters) ? [...new Set(data.characters.filter((id) => typeof id === 'string'))] : [],
+    // premio per aver acceso le notifiche già ricevuto
+    pushReward: data.pushReward === true,
     // ora (ms) dell'ultima modifica fatta dal giocatore: tra due dispositivi vince il salvataggio più recente
     updatedAt: Number.isFinite(data.updatedAt) ? data.updatedAt : 0,
   };
@@ -364,6 +367,16 @@ export function addPoints(amount) {
   state.points = Math.max(0, state.points + Math.floor(amount));
   writeSave();
   return state.points;
+}
+
+// Premio per chi accende le notifiche: una volta sola per giocatore (sta nel salvataggio, quindi vale anche
+// spegnendole e riaccendendole o cambiando telefono). Restituisce gli Ayocoins dati (0 se già ricevuto).
+export const canClaimPushReward = () => !state.pushReward;
+export function claimPushReward() {
+  if (state.pushReward) return 0;
+  state.pushReward = true;
+  addPoints(PUSH_REWARD);
+  return PUSH_REWARD;
 }
 
 // ------------------------------------------------------------------ livello e punti aura

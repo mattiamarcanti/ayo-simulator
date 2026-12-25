@@ -7,6 +7,7 @@
 // - L'iscrizione si rimanda a ogni apertura del gioco (refreshPush): può cambiare da sola, e il telefono può
 //   essere stato ricollegato al giocatore.
 import { getPlayer, isCloudEnabled, playerRpc, track } from './cloud.js';
+import { claimPushReward } from '../save.js';
 
 const ENABLED_KEY = 'ayo-simulator-push'; // '1' = il giocatore ha acceso le notifiche su questo telefono
 const INVITED_KEY = 'ayo-simulator-push-invited'; // '1' = ha già risposto all'invito della Home
@@ -109,7 +110,8 @@ async function subscribe() {
 }
 
 // Va chiamata direttamente da un tocco: il permesso si può chiedere solo lì (iOS).
-// Restituisce { ok: true } oppure { ok: false, error: codice di pushMessage }.
+// La prima volta dà anche il premio in Ayocoins (reward, 0 se già ricevuto).
+// Restituisce { ok: true, reward } oppure { ok: false, error: codice di pushMessage }.
 export async function enablePush() {
   const status = pushStatus();
   if (status !== 'off' && status !== 'on') return { ok: false, error: status };
@@ -118,8 +120,9 @@ export async function enablePush() {
     if (permission !== 'granted') return { ok: false, error: permission === 'denied' ? 'denied' : 'dismissed' };
     await subscribe();
     setEnabled(true);
-    track('setting', { notifications: true });
-    return { ok: true };
+    const reward = claimPushReward();
+    track('setting', { notifications: true, reward });
+    return { ok: true, reward };
   } catch (error) {
     console.warn('[push] notifiche non attivate', error);
     return { ok: false, error: error.offline ? 'offline' : 'error' };
