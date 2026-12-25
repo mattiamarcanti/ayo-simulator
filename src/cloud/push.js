@@ -18,7 +18,7 @@ const SW_WAIT = 10000;
 const MESSAGES = {
   unsupported: 'Questo browser non può ricevere notifiche',
   install: 'Prima aggiungi il gioco alla schermata Home e aprilo da lì',
-  denied: 'Le notifiche sono bloccate: riattivale nelle impostazioni del telefono',
+  denied: 'Le notifiche sono bloccate: sbloccale nelle impostazioni del browser o del telefono',
   dismissed: 'Notifiche non attivate',
   no_player: 'Prima scegli il tuo nome',
   offline: 'Serve internet. Riprova quando sei online',

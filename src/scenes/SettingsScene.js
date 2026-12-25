@@ -217,7 +217,11 @@ export class SettingsScene extends Phaser.Scene {
         () => this.togglePush(pushOn), { valueColor: pushOn ? COLORS.grassLight : COLORS.mist });
       // il premio per chi le accende, finché non l'ha ricevuto
       if (!pushOn && push !== 'unsupported' && canClaimPushReward()) {
-        this.pushBottom = this.note(this.pushBottom + 8, `Accendile e ricevi in regalo ${PUSH_REWARD_TEXT}!`, COLORS.gold).bottom;
+        // bloccate dal browser o dal telefono: il gioco non può richiedere il permesso
+        const text = push === 'denied'
+          ? `Sono bloccate: sbloccale nelle impostazioni del browser o del telefono e ricevi ${PUSH_REWARD_TEXT}!`
+          : `Accendile e ricevi in regalo ${PUSH_REWARD_TEXT}!`;
+        this.pushBottom = this.note(this.pushBottom + 8, text, COLORS.gold).bottom;
       }
       return this.row(this.pushBottom + 14, "PER L'ADMIN", 'Area riservata', 'Entra', () => window.open(ADMIN_URL, '_blank', 'noopener'));
     });
@@ -239,9 +243,12 @@ export class SettingsScene extends Phaser.Scene {
     else this.toastBelow(pushMessage(result.error), this.pushBottom);
   }
 
-  // Messaggio sotto una riga, sul riquadro chiaro (il fondo del messaggio è scuro come lo sfondo della scena).
+  // Messaggio sotto una riga, sul riquadro chiaro (il fondo del messaggio è scuro come lo sfondo della scena):
+  // comincia dove finisce la riga, così non la copre mai, e quelli lunghi restano di più.
   toastBelow(message, bottom) {
-    showToast(this, message, (this.left + this.right) / 2, bottom - this.scroll.scrollY + 6, { maxWidth: this.right - this.left });
+    showToast(this, message, (this.left + this.right) / 2, bottom - this.scroll.scrollY + 4, {
+      maxWidth: this.right - this.left, below: true, opaque: true, hold: message.length > 40 ? 3000 : 1600,
+    });
   }
 
   // Apre la guida in una pagina esterna (dall'app sulla Home di iPhone si apre in Safari).
