@@ -2,7 +2,8 @@
 // nella sezione Personaggi (scheda INFO, INTESE) e nella guida: nei minigiochi non cambiano niente.
 // Un personaggio può stare in più gruppi. Questo file non importa niente, così lo usa anche la guida.
 export const CHEMISTRY_GROUPS = [
-  ['ayo', 'lello', 'nucchio'],
+  ['ayo', 'lello', 'nucchio', 'alex'],
+  ['tota', 'alex'],
   ['olise', 'yamal'],
   ['baby_gang', 'morad', 'capo_plaza'],
 ];

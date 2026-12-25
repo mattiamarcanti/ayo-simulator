@@ -2,7 +2,7 @@
 // quello che succede lo racconta con gli eventi (`on(tipo, dati)`), che la scena trasforma in effetti e suoni.
 // Unità: caselle e secondi. Le direzioni sono angoli: x = cos, z = sin.
 //
-// Eventi: shot, super, hit, crateHit, crateBroken, cube, wallBroken, explode, cone, pulse, heal, dash, landing,
+// Eventi: shot, super, hit, crateHit, crateBroken, cube, wallBroken, explode, cone, pulse, heal, dash, slash, landing,
 // death, end.
 import { SIZE, T, isSolid, makeRng } from './map.js';
 import { MAX_AMMO, kitFor } from './kits.js';
@@ -17,6 +17,7 @@ const REGEN = 0.13; // parte della vita recuperata ogni secondo
 const CUBE_HP = 400;
 const CUBE_DMG = 0.1;
 const CRATE_HP = 2600;
+const SLASH_GAP = 1.1; // con la katana: a che distanza ci si ferma dal nemico
 const FIRE_GAP = 0.38; // tempo minimo tra un attacco e l'altro
 // Tra di loro i personaggi del computer si fanno meno male: così non si eliminano tutti nei primi secondi e
 // chi gioca trova ancora qualcuno.
@@ -56,7 +57,7 @@ export class Match {
         hp: kit.hp, maxHp: kit.hp, cubes: 0,
         ammo: MAX_AMMO, charge: 0, cooldown: 0,
         calm: REGEN_DELAY, reveal: 0, slow: 0, stun: 0, haste: 0, cloud: 0, cloudTick: 0,
-        pushX: 0, pushZ: 0, dash: null, attackTime: 9, aimDir: 0,
+        pushX: 0, pushZ: 0, dash: null, slash: null, sheath: 0, attackTime: 9, aimDir: 0,
         alive: true, inBush: false, kills: 0, damage: 0, place: 0, lastHitBy: null,
       };
       f.brain = who.isPlayer && !who.auto ? null : new BotBrain(this, f);
@@ -172,7 +173,7 @@ export class Match {
   }
 
   updateFighter(f, dt) {
-    for (const key of ['cooldown', 'reveal', 'slow', 'stun', 'haste']) f[key] = Math.max(0, f[key] - dt);
+    for (const key of ['cooldown', 'reveal', 'slow', 'stun', 'haste', 'sheath']) f[key] = Math.max(0, f[key] - dt);
     f.calm += dt;
     f.attackTime += dt;
     f.ammo = Math.min(MAX_AMMO, f.ammo + dt / f.kit.reload);
@@ -196,6 +197,10 @@ export class Match {
   }
 
   move(f, dt) {
+    if (f.slash) {
+      this.updateSlash(f, dt);
+      return;
+    }
     let vx = 0;
     let vz = 0;
     if (f.dash) {
@@ -232,6 +237,72 @@ export class Match {
     f.pushX *= drag;
     f.pushZ *= drag;
     this.collide(f);
+  }
+
+  // La Super con la katana: lo scatto fino al nemico (lo segue, e passa sopra acqua e casse), poi i colpi. Se chi
+  // la usa viene stordito mentre colpisce, si interrompe.
+  updateSlash(f, dt) {
+    const s = f.slash;
+    const { target: t, spec } = s;
+    s.time += dt;
+    s.sinceCut += dt;
+    f.calm = 0;
+    f.reveal = REVEAL;
+    f.vx = f.vz = 0;
+    if (t.alive) [s.x, s.z] = [t.x, t.z];
+    const d = Math.hypot(s.x - f.x, s.z - f.z);
+    if (d > 0.01) f.dir = Math.atan2(s.z - f.z, s.x - f.x);
+    // strada da fare: tutta nello scatto, poi solo quanto serve per restare vicino
+    const go = Math.max(0, Math.min((s.cutting ? 5 : spec.speed) * dt, d - SLASH_GAP));
+    f.x += Math.cos(f.dir) * go;
+    f.z += Math.sin(f.dir) * go;
+    if (!s.cutting) {
+      f.vx = Math.cos(f.dir) * spec.speed;
+      f.vz = Math.sin(f.dir) * spec.speed;
+      if (d - go > SLASH_GAP + 0.05 && s.time < (spec.range / spec.speed) * 2) return;
+      s.cutting = true;
+      s.time = 0;
+    }
+    this.collide(f);
+    if (!t.alive || f.stun > 0 || d > 2.6) {
+      this.endSlash(f);
+      return;
+    }
+    if (s.time < s.cuts * spec.gap) return;
+    s.cuts += 1;
+    s.sinceCut = 0;
+    const last = s.cuts >= spec.n;
+    t.stun = Math.max(t.stun, spec.hold);
+    this.on('slash', { f, target: t, dir: f.dir, n: s.cuts, last });
+    if (last) {
+      this.push(t, f.dir, spec.push);
+      this.endSlash(f);
+    }
+    this.hurt(t, spec.dmg * this.power(f), f, { spec, isSuper: true });
+  }
+
+  endSlash(f) {
+    f.slash = null;
+    f.sheath = 0.3; // la katana si vede ancora un attimo
+    f.cooldown = FIRE_GAP;
+  }
+
+  // Il nemico scelto per la katana mirando verso `dir`, a distanza `dist`: tra quelli a tiro che si vedono, senza
+  // muri né casse in mezzo, il più vicino a dove si mira. null se non c'è nessuno.
+  slashTarget(f, spec, dir, dist = Infinity) {
+    let best = null;
+    let low = Infinity;
+    for (const e of this.fighters) {
+      if (e === f || !this.canSee(f, e)) continue;
+      const d = Math.hypot(e.x - f.x, e.z - f.z);
+      if (d > spec.range || !this.clearShot(f.x, f.z, e.x, e.z)) continue;
+      const a = Math.atan2(e.z - f.z, e.x - f.x) - dir;
+      const off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+      if (off > 0.9) continue;
+      const score = off * 4 + Math.abs(Math.min(dist, spec.range) - d) * 0.4;
+      if (score < low) [best, low] = [e, score];
+    }
+    return best;
   }
 
   push(f, dir, force = 0) {
@@ -279,10 +350,10 @@ export class Match {
     const list = this.fighters;
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
-      if (!a.alive || a.dash) continue;
+      if (!a.alive || a.dash || a.slash) continue;
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j];
-        if (!b.alive || b.dash) continue;
+        if (!b.alive || b.dash || b.slash) continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
@@ -306,11 +377,11 @@ export class Match {
   }
 
   canAttack(f) {
-    return f.alive && !this.over && f.ammo >= 1 && f.cooldown <= 0 && f.stun <= 0 && !f.dash;
+    return f.alive && !this.over && f.ammo >= 1 && f.cooldown <= 0 && f.stun <= 0 && !f.dash && !f.slash;
   }
 
   canSuper(f) {
-    return f.alive && !this.over && f.charge >= 1 && f.stun <= 0 && !f.dash;
+    return f.alive && !this.over && f.charge >= 1 && f.stun <= 0 && !f.dash && !f.slash;
   }
 
   // Attacco verso `dir`; dist: a che distanza cadono i lanci a parabola.
@@ -324,14 +395,16 @@ export class Match {
 
   useSuper(f, dir, dist = Infinity) {
     if (!this.canSuper(f)) return false;
+    const target = f.kit.super.type === 'slash' ? this.slashTarget(f, f.kit.super, dir, dist) : null;
+    if (f.kit.super.type === 'slash' && !target) return false;
     f.charge = 0;
     f.cooldown = FIRE_GAP;
     this.on('super', { f, spec: f.kit.super });
-    this.use(f, f.kit.super, dir, dist, true);
+    this.use(f, f.kit.super, dir, dist, true, target);
     return true;
   }
 
-  use(f, spec, dir, dist, isSuper) {
+  use(f, spec, dir, dist, isSuper, target = null) {
     f.dir = dir;
     f.aimDir = dir;
     f.attackTime = 0;
@@ -375,6 +448,10 @@ export class Match {
         break;
       case 'dash':
         f.dash = { dir, speed: spec.speed, left: spec.range, dmg: spec.dmg, push: spec.push, hit: new Set() };
+        this.on('dash', { f });
+        break;
+      case 'slash':
+        f.slash = { target, spec, x: target.x, z: target.z, time: 0, cutting: false, cuts: 0, sinceCut: 0 };
         this.on('dash', { f });
         break;
       case 'pulse':
@@ -604,7 +681,7 @@ export class Match {
     f.place = this.aliveCount;
     f.alive = false;
     f.hp = 0;
-    f.dash = null;
+    f.dash = f.slash = null;
     f.deathTime = this.time;
     if (killer) killer.kills += 1;
     // lascia per terra i suoi cubi (più uno)

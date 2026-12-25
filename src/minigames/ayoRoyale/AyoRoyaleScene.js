@@ -216,7 +216,13 @@ export class AyoRoyaleScene extends Phaser.Scene {
     const spec = isSuper ? me.kit.super : me.kit.attack;
     // tocco veloce: il nemico più vicino, o dritto davanti se non c'è nessuno
     const at = aim.auto ? match.autoAim(me, spec) ?? { dir: me.dir, dist: spec.range } : this.resolve(aim, spec);
-    if (isSuper) match.useSuper(me, at.dir, at.dist);
+    if (isSuper) {
+      // la katana senza nessuno a tiro: la Super resta carica
+      if (!match.useSuper(me, at.dir, at.dist) && spec.type === 'slash' && match.canSuper(me)) {
+        this.hud.message('NESSUNO A TIRO', COLORS.white, 0.8);
+        playSfx('tick');
+      }
+    }
     else if (!match.attack(me, at.dir, at.dist) && me.ammo < 1) playSfx('tick');
   }
 
@@ -272,6 +278,11 @@ export class AyoRoyaleScene extends Phaser.Scene {
         break;
       case 'dash':
         this.sfx('boost', e.f);
+        break;
+      case 'slash':
+        effects.slash(e);
+        this.sfx('slash', e.f);
+        if (e.last && this.near(e.f, 7)) this.arena.shake = 0.4;
         break;
       case 'super':
         if (e.f.isPlayer) hud.message(e.spec.name.toUpperCase(), COLORS.gold, 1);
@@ -542,6 +553,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
     this.reveal = (this.reveal ?? 0) + ((inBush ? 2.4 : 0) - (this.reveal ?? 0)) * Math.min(1, dt * 12);
     arena.setReveal(v.x, v.z, this.reveal);
     for (const view of this.views) view.update(dt, match.canSee(v, view.f));
+    effects.blades(this.views);
     if (this.warm < this.views.length) this.warmUp();
     else if (this.wantsStart) this.startCountdown();
     effects.update(dt, match);

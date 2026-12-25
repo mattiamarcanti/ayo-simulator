@@ -9,7 +9,7 @@
     "description": "Dalle cuffiette bluetooth di Ayo al campo da gioco.",
     "driving": "Aggressivo",
     "stats": {
-      "traits": { "wow": 65, "aura": 71 },
+      "traits": { "wow": 65, "aura": 71, "sympathy": 73 },
       "volley": { "serve": 74, "receive": 76, "set": 79, "attack": 79 }
     }
   },
@@ -24,7 +24,7 @@
     "description": "Il più giovane in assoluto ma un talento incredibile.",
     "driving": "Fulmineo",
     "stats": {
-      "traits": { "wow": 71, "aura": 88 },
+      "traits": { "wow": 71, "aura": 88, "sympathy": 72 },
       "volley": { "serve": 79, "receive": 72, "set": 95, "attack": 81 }
     }
   },
@@ -40,7 +40,7 @@
     "description": "Il viso angelico del gioco. Tutti la soffrono. Può conquistare chiunque con facilità.",
     "driving": "Elegante",
     "stats": {
-      "traits": { "wow": 98, "aura": 71 },
+      "traits": { "wow": 98, "aura": 71, "sympathy": 70 },
       "volley": { "serve": 74, "receive": 80, "set": 77, "attack": 78 }
     }
   },
@@ -54,7 +54,7 @@
     "description": "Aura, divertimento, bustine del thè, scegli tu.",
     "driving": "Norvegese",
     "stats": {
-      "traits": { "wow": 78, "aura": 93 },
+      "traits": { "wow": 78, "aura": 93, "sympathy": 88 },
       "volley": { "serve": 76, "receive": 72, "set": 77, "attack": 81 }
     }
   },
@@ -68,7 +68,7 @@
     "description": "Ayo lo ha visto al concerto e lo ha invitato nel gioco. Sicuro non vorrà deludere.",
     "driving": "Tamarro",
     "stats": {
-      "traits": { "wow": 81, "aura": 80 },
+      "traits": { "wow": 81, "aura": 80, "sympathy": 70 },
       "volley": { "serve": 82, "receive": 81, "set": 81, "attack": 79 }
     }
   },
@@ -84,7 +84,7 @@
     "description": "Bella e provocante. Non si stanca di tutte le attenzioni.",
     "driving": "Provocante",
     "stats": {
-      "traits": { "wow": 99, "aura": 81 },
+      "traits": { "wow": 99, "aura": 81, "sympathy": 62 },
       "volley": { "serve": 77, "receive": 90, "set": 76, "attack": 75 }
     }
   },
@@ -98,7 +98,7 @@
     "description": "Non è molto comprensibile, ma è simpaticissimo.",
     "driving": "Pazzo",
     "stats": {
-      "traits": { "wow": 80, "aura": 85 },
+      "traits": { "wow": 80, "aura": 85, "sympathy": 90 },
       "volley": { "serve": 81, "receive": 79, "set": 88, "attack": 79 }
     }
   },
@@ -113,7 +113,7 @@
     "description": "Classe ed eleganza. È sempre difficile batterlo.",
     "driving": "Bizzarro",
     "stats": {
-      "traits": { "wow": 71, "aura": 93 },
+      "traits": { "wow": 71, "aura": 93, "sympathy": 85 },
       "volley": { "serve": 80, "receive": 80, "set": 80, "attack": 91 }
     }
   },
@@ -127,7 +127,7 @@
     "description": "Quando non è in carcere puoi anche giocare assieme.",
     "driving": "Sbruffone",
     "stats": {
-      "traits": { "wow": 73, "aura": 78 },
+      "traits": { "wow": 73, "aura": 78, "sympathy": 73 },
       "volley": { "serve": 83, "receive": 81, "set": 84, "attack": 82 }
     }
   },
@@ -143,7 +143,7 @@
     "description": "Voce sensuale e ipnotica. È bravissima in tutto quello che fa.",
     "driving": "Criminale",
     "stats": {
-      "traits": { "wow": 95, "aura": 87 },
+      "traits": { "wow": 95, "aura": 87, "sympathy": 68 },
       "volley": { "serve": 87, "receive": 95, "set": 87, "attack": 82 }
     }
   },
@@ -156,8 +156,22 @@
     "description": "Ha fatto tantissimi soldi col trading, il suo valore è schizzato alle stelle.",
     "driving": "Leggendario",
     "stats": {
-      "traits": { "wow": 99, "aura": 99 },
+      "traits": { "wow": 99, "aura": 99, "sympathy": 99 },
       "volley": { "serve": 99, "receive": 99, "set": 99, "attack": 99 }
+    }
+  },
+  {
+    "id": "alex",
+    "name": "Alex",
+    "face": "assets/characters/Alex.png",
+    "model": "assets/characters/Alex.vrm",
+    "price": null,
+    "unlockLevel": 6,
+    "description": "Amico storico di Ayo, sono cresciuti in Pescarola. Col tempo ha sviluppato le antiche arti dei meme e dei manga.",
+    "driving": "Sud-Italiano",
+    "stats": {
+      "traits": { "wow": 80, "aura": 87, "sympathy": 99 },
+      "volley": { "serve": 90, "receive": 75, "set": 75, "attack": 80 }
     }
   }
 ]

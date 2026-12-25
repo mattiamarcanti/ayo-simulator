@@ -1,6 +1,6 @@
 // Schermata iniziale di Ayo Kart: la scelta del circuito (visto dall'alto: Circuito di Ayolandia coi kart,
 // Circuito di Ayolandia Beach con le moto d'acqua, Circuito di Ayoplanet con le navicelle spaziali), i 12
-// piloti (Ayo e tutti i personaggi), i comandi e i pulsanti "Poteri" (riquadro con la spiegazione dei poteri
+// piloti (Ayo e 11 personaggi a caso), i comandi e i pulsanti "Poteri" (riquadro con la spiegazione dei poteri
 // dei cubi arcobaleno, `showPowers`) e "Gioca!". Intanto che si guarda si scaricano three.js e i piloti 3D.
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { faceTexture, modelPath } from '../../characters.js';
@@ -13,7 +13,7 @@ import { getSafeArea } from '../../ui/safeArea.js';
 import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { loadThree, preloadModel } from '../ayoVolley/three.js';
-import { MINIGAME_ID, loadKartModels, racerIds } from './AyoKartScene.js';
+import { MINIGAME_ID, drawRacers, loadKartModels, racerIds } from './AyoKartScene.js';
 import { ITEM_FRAME, createKartTextures } from './art.js';
 import { HELP_ORDER, ITEMS } from './items.js';
 import { CIRCUITS, CIRCUIT_IDS, VEHICLE_NAMES, getCircuit } from './track.js';
@@ -65,6 +65,9 @@ export class KartSetupScene extends Phaser.Scene {
   init(data) {
     this.minigameId = data?.minigameId ?? MINIGAME_ID;
     if (data?.circuit && CIRCUITS[data.circuit]) chosen = data.circuit;
+    // girando il telefono la schermata si ricostruisce coi piloti già estratti (Phaser poi ripassa gli stessi dati)
+    if (!data?.sameRacers) drawRacers();
+    if (data) data.sameRacers = false;
   }
 
   create() {
@@ -106,7 +109,7 @@ export class KartSetupScene extends Phaser.Scene {
       textColor: COLORS.ink,
       onClick: () => this.play(),
     });
-    restartOnResize(this, () => ({ minigameId: this.minigameId, circuit: chosen }));
+    restartOnResize(this, () => ({ minigameId: this.minigameId, circuit: chosen, sameRacers: true }));
     enterScene(this);
   }
 

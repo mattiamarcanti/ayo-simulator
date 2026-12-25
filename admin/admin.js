@@ -35,7 +35,7 @@ const SLOTS = [
   ['accessory', 'Accessori'], ['held', 'In mano'], ['special', 'Speciali'], ['background', 'Sfondo'],
 ];
 const STATS = {
-  'traits.wow': 'Effetto Wow', 'traits.aura': 'Aura', 'volley.serve': 'Battuta',
+  'traits.wow': 'Effetto Wow', 'traits.aura': 'Aura', 'traits.sympathy': 'Simpatia', 'volley.serve': 'Battuta',
   'volley.receive': 'Ricezione', 'volley.set': 'Palleggio', 'volley.attack': 'Schiacciata',
   'battle.hp': 'Vita (Battle)', 'battle.damage': 'Danni (Battle)', 'battle.range': 'Distanza (Battle)', 'battle.speed': 'Velocità (Battle)',
 };

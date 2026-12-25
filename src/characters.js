@@ -53,7 +53,7 @@ export const FACE_NECK = { x: 13.5, y: 28 };
 export const STAT_GROUPS = {
   traits: {
     label: 'DOTI',
-    stats: [['wow', 'Effetto Wow'], ['aura', 'Aura']],
+    stats: [['wow', 'Effetto Wow'], ['aura', 'Aura'], ['sympathy', 'Simpatia']],
   },
   volley: {
     label: 'VOLLEY',
@@ -64,7 +64,7 @@ export const STAT_GROUPS = {
 };
 export const DEFAULT_STAT = 70; // chi non ha il valore nel catalogo
 const AYO_STATS = {
-  traits: { wow: 80, aura: 80 },
+  traits: { wow: 80, aura: 80, sympathy: 82 },
   volley: { serve: 81, receive: 75, set: 76, attack: 82 },
 };
 

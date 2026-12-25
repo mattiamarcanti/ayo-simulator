@@ -11,6 +11,8 @@
 // - lob: lancio a parabola, passa sopra i muri ed esplode dove cade (raggio `area`)
 // - rain: n bombe a caso intorno al punto
 // - dash: scatto in avanti che colpisce chi si incontra
+// - slash: sceglie un nemico a tiro (il più vicino a dove si mira), scatta fino a lui seguendolo e gli dà n colpi,
+//   uno ogni `gap` secondi, tenendolo fermo (`hold`); senza nessuno a tiro la Super non parte e resta carica
 // - pulse: onda tutto intorno, raggio `area`
 // - heal: ricarica la vita e fa correre per un po'
 // Campi facoltativi dei colpi: pierce (attraversa i nemici), breaks (rompe muri e cespugli), bounces (rimbalzi
@@ -93,6 +95,12 @@ export const KITS = {
     attack: { name: 'Patatine e Hotdog', text: 'Lancia due patatine e due hotdog in fila, da lontano.', type: 'burst', kind: 'fries', kinds: ['fries', 'hotdog'], n: 4, gap: 0.09, dmg: 310, range: 8.8, speed: 15, r: 0.28 },
     super: { name: 'Crypto Leggendaria', text: 'Una criptovaluta che arriva dallo spazio e si schianta sui nemici.', type: 'lob', kind: 'crypto', dmg: 1900, range: 10, time: 1, area: 2.7, breaks: true, push: 8 },
     superNeed: 3900,
+  },
+  alex: {
+    hp: 5200, speed: 3.2, reload: 1.45,
+    attack: { name: 'Action Figure', text: 'Lancia tre action figure in fila: eroe, robot e guerriero manga.', type: 'burst', kind: 'figure_hero', kinds: ['figure_hero', 'figure_robot', 'figure_manga'], n: 3, gap: 0.12, dmg: 370, range: 7.8, speed: 14, r: 0.28 },
+    super: { name: 'Attacco con katana', text: 'Sceglie un avversario, scatta verso di lui e lo colpisce cinque volte con la katana.', type: 'slash', kind: 'katana', n: 5, gap: 0.14, dmg: 360, range: 7.5, speed: 24, hold: 0.35, push: 6 },
+    superNeed: 3800,
   },
 };
 
@@ -179,6 +187,7 @@ const PHOTOS = {
   baby_gang: { attack: 'assets/battle/baby_gang-attack.jpg', super: 'assets/battle/baby_gang-super.jpg' },
   elisa: { attack: 'assets/battle/elisa-attack.jpg', super: 'assets/battle/elisa-super.jpg' },
   nucchio: { attack: 'assets/battle/nucchio-attack.jpg', super: 'assets/battle/nucchio-super.jpg' },
+  alex: { attack: 'assets/battle/alex-attack.jpg', super: 'assets/battle/alex-super.jpg' },
 };
 
 // move: 'attack' o 'super'. Chi non ha mosse sue usa quelle (e le foto) di Ayo, come kitFor.

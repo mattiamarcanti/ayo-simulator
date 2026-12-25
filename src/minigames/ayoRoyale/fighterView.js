@@ -8,6 +8,7 @@ import { VrmBody } from '../ayoVolley/VrmBody.js';
 const HEIGHT = 1.95; // altezza del corpo in caselle (senza contare la testa ingrandita)
 const HEAD = 1.6; // quanto è ingrandita la testa
 const THROW = 0.3; // durata del gesto dell'attacco (secondi)
+const CUT = 0.13; // durata di un colpo di katana
 
 // Maglie colorate (i modelli hanno quasi tutti vestiti neri, dall'alto non si distinguerebbero). Ayo è bianco.
 const SHIRTS = ['#ffffff', '#ff4a55', '#ffd23f', '#3cc85a', '#ff8a1a', '#b45cff', '#ff5ab4', '#1fd1c8', '#4a7dff', '#b8e04a'];
@@ -30,7 +31,8 @@ class FighterBody extends VrmDriver {
     this.curl(0.45);
   }
 
-  // s: { phase, run (0-1), attack (secondi dall'ultimo attacco), both (due mani), cheer, stun, time }
+  // s: { phase, run (0-1), attack (secondi dall'ultimo attacco), both (due mani), cheer, stun, time,
+  // slash (katana in mano: null, o { cuts, cut } = colpi già dati e secondi dall'ultimo) }
   pose(s) {
     const V = this.THREE.Vector3;
     const d = (this.dirs ??= Array.from({ length: 4 }, () => new V()));
@@ -58,7 +60,16 @@ class FighterBody extends VrmDriver {
     let upper = [sx * 0.38, -1, swing * 0.95 * run + 0.05];
     let fore = [sx * mix(0.22, 0.02, run), mix(-1, 0.1 + swing * 0.5, run), mix(0.3, 1, run)];
     const u = s.attack / THROW;
-    if (s.cheer) {
+    if (s.slash && side === 'right') {
+      // katana: tirata indietro nello scatto, poi un taglio da una parte e uno dall'altra
+      const { cuts, cut } = s.slash;
+      const wide = [sx * 1, 0.45, 0.25];
+      const across = [-sx * 0.75, -0.1, 0.9];
+      const t = 1 - (1 - Math.min(1, cut / CUT)) ** 2;
+      const [from, to] = cuts % 2 ? [wide, across] : [across, wide];
+      upper = cuts ? from.map((v, i) => mix(v, to[i], t)) : [sx * 0.7, -0.35, -0.7];
+      fore = cuts ? upper : [sx * 0.5, 0.1, -0.9];
+    } else if (s.cheer) {
       const wave = Math.sin(s.time * 9) * 0.18;
       upper = [sx * (0.55 + wave), 1, 0.05];
       fore = [sx * (0.1 + wave), 1, 0.05];
@@ -76,6 +87,14 @@ class FighterBody extends VrmDriver {
     this.aim(`${side}LowerArm`, `${side}Hand`, this.dir(...fore, d[2]));
   }
 }
+
+// Dove sta la mano destra (pos) e dove punta l'avambraccio (dir), nel mondo: per la katana.
+FighterBody.prototype.hand = function hand(pos, dir) {
+  const { humanoid } = this.vrm;
+  humanoid.getRawBoneNode('rightLowerArm').getWorldPosition(dir);
+  humanoid.getRawBoneNode('rightHand').getWorldPosition(pos);
+  dir.subVectors(pos, dir).normalize();
+};
 
 // Corpo semplice, se il modello manca: una capsula con la faccia del personaggio.
 class SimpleBody {
@@ -171,8 +190,25 @@ export class FighterView {
     const type = f.kit.attack.type;
     this.body.update({
       phase: this.phase, run: this.run, attack: f.attackTime, both: type === 'wave' || type === 'cone', cheer: this.cheer,
+      slash: this.armed ? { cuts: f.slash?.cuts ?? f.kit.super.n, cut: f.slash?.cuts ? f.slash.sinceCut : 9 } : null,
       stun: f.stun > 0, time: this.time, mood: this.cheer ? 'happy' : f.stun > 0 || f.hp < f.maxHp * 0.25 ? 'sad' : null,
     }, dt, true, null);
+  }
+
+  // Ha la katana in mano: durante la Super e un attimo dopo.
+  get armed() {
+    return Boolean(this.f.slash) || this.f.sheath > 0;
+  }
+
+  // Posizione della mano destra e direzione dell'avambraccio, nel mondo.
+  hand(pos, dir) {
+    this.root.updateWorldMatrix(true, true);
+    if (this.body.hand) this.body.hand(pos, dir);
+    else {
+      const a = this.yaw - 0.6;
+      dir.set(Math.sin(this.yaw), 0.2, Math.cos(this.yaw)).normalize();
+      pos.set(this.f.x + Math.sin(a) * 0.4, 0.8, this.f.z + Math.cos(a) * 0.4);
+    }
   }
 
   dispose() {

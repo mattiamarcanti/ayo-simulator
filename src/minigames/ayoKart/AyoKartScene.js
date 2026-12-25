@@ -1,4 +1,4 @@
-// Ayo Kart: gara in 3D (three.js), 3 giri, 12 piloti: Ayo (il giocatore) e tutti gli altri personaggi,
+// Ayo Kart: gara in 3D (three.js), 3 giri, 12 piloti: Ayo (il giocatore) e 11 personaggi a caso,
 // guidati dal computer. Il circuito si sceglie nella schermata iniziale (CIRCUITS in track.js): sul
 // Circuito di Ayolandia si corre coi kart (coi trampolini e il deltaplano sopra il lago), su quello di
 // Ayolandia Beach con le moto d'acqua, su quello di Ayoplanet (pista arcobaleno nello spazio) con le
@@ -75,8 +75,19 @@ function shade(color, f) {
 const COUNTDOWN = 3;
 const ROCKET = [1.0, 1.55]; // finestra del turbo alla partenza (secondi dall'inizio del conto alla rovescia)
 
-// Tutti i piloti: Ayo e i personaggi del catalogo.
-export const racerIds = () => [AYO_ID, ...getCharacters().map((c) => c.id)];
+// I piloti della gara: Ayo e gli altri a caso tra i personaggi del catalogo, nell'ordine del catalogo. Si
+// estraggono aprendo la schermata iniziale (drawRacers) e restano gli stessi fino alla gara e se si ricomincia.
+const RACERS = POSITION_POINTS.length;
+let racers = null;
+export function drawRacers() {
+  const all = getCharacters().map((c) => c.id);
+  const picked = new Set(Phaser.Utils.Array.Shuffle([...all]).slice(0, RACERS - 1));
+  racers = [AYO_ID, ...all.filter((id) => picked.has(id))];
+}
+export function racerIds() {
+  if (!racers) drawRacers();
+  return racers;
+}
 
 // Prepara i piloti 3D (file .vrm): Map id -> vrm (o null). I file si scaricano tutti insieme, ma i
 // personaggi si preparano uno alla volta (su iPhone la memoria è poca: 12 modelli insieme sono tanti).

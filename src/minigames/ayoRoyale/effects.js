@@ -8,10 +8,16 @@ const COLORS = {
   volley: '#ffd23f', soccer: '#ffffff', note: '#5fe0a0', trap_note: '#ffa800', gold_disc: '#ffcf3f', platinum_disc: '#dfe9f5',
   star: '#ffe066', teabag: '#e0b070', petard: '#ff4a3a', question: '#c07aff', heart: '#ff2f7e', fries: '#ffd23f', hotdog: '#ff9a4a',
   crypto: '#ffcf3f', fireball: '#ff7a1a', wave: '#5ab8ff', voice: '#ff7ac8', flash: '#fff6c0', pulse: '#5ab8ff', heal: '#6af08a',
-  dash: '#5fe0a0',
+  dash: '#5fe0a0', figure_hero: '#ff4a4a', figure_robot: '#7fd0ff', figure_manga: '#ffb03a', katana: '#bfeaff',
 };
 // Colpi che girano su se stessi mentre volano.
-const SPIN = new Set(['note', 'trap_note', 'star', 'fries', 'hotdog']);
+const SPIN = new Set(['note', 'trap_note', 'star', 'fries', 'hotdog', 'figure_hero', 'figure_robot', 'figure_manga']);
+// Le action figure: colori di gambe, busto, braccia, testa e capelli.
+const FIGURES = {
+  figure_hero: { legs: '#2456c8', body: '#e0302f', arms: '#e0302f', head: '#f0b98a', hair: '#2a1a14' },
+  figure_robot: { legs: '#6a7488', body: '#c8d2e0', arms: '#8a94a8', head: '#e4ebf5', hair: '#ffd23f' },
+  figure_manga: { legs: '#f4f4f8', body: '#6a35c8', arms: '#f0b98a', head: '#f0b98a', hair: '#28d0c0' },
+};
 
 const linear = (hex) => {
   const c = new (getThree().Color)(hex);
@@ -238,6 +244,52 @@ export class Effects {
         material = colored();
         break;
       }
+      case 'figure_hero':
+      case 'figure_robot':
+      case 'figure_manga': {
+        // giocattolo in piedi, in posa: gambe larghe, un braccio alzato; ognuno coi suoi dettagli
+        const k = FIGURES[name];
+        const box = (w, h, d, x, y, z, c, turn = 0) => paint(new THREE.BoxGeometry(w, h, d).rotateZ(turn).translate(x, y, z), c);
+        const parts = [
+          box(0.34, 0.95, 0.4, -0.3, -0.85, 0, k.legs, -0.2), box(0.34, 0.95, 0.4, 0.3, -0.85, 0, k.legs, 0.2),
+          box(0.98, 0.85, 0.5, 0, 0, 0, k.body), box(0.28, 0.85, 0.3, -0.72, -0.05, 0, k.arms, -0.35), box(0.28, 0.85, 0.3, 0.74, 0.5, 0, k.arms, -0.5),
+        ];
+        if (name === 'figure_robot') {
+          parts.push(box(0.8, 0.62, 0.6, 0, 0.78, 0, k.head), box(0.62, 0.18, 0.1, 0, 0.8, 0.32, '#ff3b4a'), box(0.08, 0.4, 0.08, 0, 1.25, 0, k.legs), box(0.2, 0.2, 0.2, 0, 1.5, 0, k.hair), box(0.4, 0.3, 0.1, 0, 0.05, 0.28, '#3fc8ff'));
+        } else {
+          parts.push(paint(new THREE.SphereGeometry(0.44, 12, 9).translate(0, 0.82, 0), k.head));
+          if (name === 'figure_hero') {
+            // mantello, mascherina e simbolo sul petto
+            parts.push(box(1.1, 1.5, 0.1, 0, -0.35, -0.38, '#ffd23f'), box(0.72, 0.16, 0.2, 0, 0.88, 0.34, '#1a1c2c'), box(0.36, 0.36, 0.1, 0, 0.08, 0.26, '#ffd23f', Math.PI / 4));
+            parts.push(paint(new THREE.SphereGeometry(0.47, 12, 6, 0, Math.PI * 2, 0, 1.2).translate(0, 0.86, -0.03), k.hair));
+          } else {
+            // capelli a punte e cintura
+            for (const [x, z, tilt] of [[-0.36, 0, 0.8], [-0.18, -0.1, 0.35], [0.04, 0, 0], [0.24, -0.1, -0.4], [0.38, 0, -0.85]]) {
+              parts.push(paint(new THREE.ConeGeometry(0.22, 0.85, 6).rotateZ(tilt).translate(x * 1.25, 1.36 - Math.abs(x) * 0.5, z), k.hair));
+            }
+            parts.push(box(1.02, 0.16, 0.54, 0, -0.38, 0, '#1a1c2c'));
+          }
+        }
+        geometry = mergeAll(THREE, parts);
+        material = colored();
+        break;
+      }
+      case 'katana': {
+        // lama un po' curva lungo +Y con la punta in alto; la mano tiene il manico, nell'origine
+        const parts = [
+          paint(new THREE.CylinderGeometry(0.045, 0.045, 0.4, 8), '#2a1a2e'), paint(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 8).translate(0, -0.2, 0), '#ffcf3f'),
+          paint(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 14).translate(0, 0.21, 0), '#ffcf3f'),
+        ];
+        const N = 7;
+        for (let i = 0; i < N; i++) {
+          const u = (i + 0.5) / N;
+          const g = new THREE.BoxGeometry(i === N - 1 ? 0.05 : 0.085, 1.35 / N + 0.02, 0.03);
+          parts.push(paint(g.rotateZ(u * 0.16).translate(-u * u * 0.12, 0.23 + u * 1.35, 0), '#eaf6ff'));
+        }
+        geometry = mergeAll(THREE, parts);
+        material = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#9fdcff', emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.2 });
+        break;
+      }
       case 'wave':
       case 'voice': {
         // archi uno dietro l'altro, come un'onda sonora
@@ -273,7 +325,7 @@ export class Effects {
   // Prima della partita: un colpo di ogni tipo sotto il pavimento per un fotogramma, così la scheda grafica
   // prepara tutto subito e non a metà partita (sarebbe uno scatto). Restituisce la funzione che li toglie.
   warmUp(kits, x, z) {
-    const names = new Set(kits.flatMap((k) => [k.attack.kind, k.super.kind]));
+    const names = new Set(kits.flatMap((k) => [k.attack.kind, ...(k.attack.kinds ?? []), k.super.kind]));
     const meshes = [...names].filter((n) => !['flash', 'dash', 'heal', 'pulse'].includes(n)).map((n) => this.mesh(n, 0.4));
     meshes.push(this.flat(this.circle, '#ffffff', 0.5), this.flat(this.ringGeo, '#ffffff', 0.5));
     for (const m of meshes) m.position.set(x, -4, z);
@@ -282,7 +334,7 @@ export class Effects {
 
   addShot(shot) {
     // quanto è grande il disegno rispetto al colpo vero (`r`)
-    const k = { wave: 1, voice: 1, fries: 1.6, hotdog: 1.6 }[shot.kind] ?? 1.15;
+    const k = { wave: 1, voice: 1, fries: 1.6, hotdog: 1.6, figure_hero: 2.2, figure_robot: 2.2, figure_manga: 2.2 }[shot.kind] ?? 1.15;
     this.flying.set(shot, this.mesh(shot.kind, shot.r * k));
   }
 
@@ -366,6 +418,62 @@ export class Effects {
       const a = dir + (Math.random() - 0.5) * spec.angle;
       const v = 6 + Math.random() * 10;
       P.spark({ x: f.x, y: 0.9, z: f.z, vx: Math.cos(a) * v, vy: 0.5, vz: Math.sin(a) * v, life: 0.35, size: 0.3, color: linear(COLORS[spec.kind]), drag: 2 });
+    }
+  }
+
+  // Un colpo di katana: la mezzaluna della lama, inclinata una volta da una parte e una dall'altra, e le scintille.
+  slash({ f, target, dir, n, last }) {
+    const THREE = this.THREE;
+    const tilt = (n % 2 ? 1 : -1) * 0.55;
+    for (const [inner, outer, color, opacity] of [[0.95, 1.95, '#2f8cff', 0.9], [1.35, 1.75, '#ffffff', 1]]) {
+      // spicchio di anello davanti a chi colpisce, più sottile alle estremità
+      const N = 20;
+      const pos = [];
+      const at = (i, edge) => {
+        const u = i / N;
+        const mid = (inner + outer) / 2;
+        const r = mid + (edge ? outer - mid : inner - mid) * Math.sin(u * Math.PI);
+        const a = (u - 0.5) * 2.5;
+        return [Math.cos(a) * r, Math.sin(a) * r * Math.sin(tilt), Math.sin(a) * r * Math.cos(tilt)];
+      };
+      for (let i = 0; i < N; i++) pos.push(...at(i, 0), ...at(i, 1), ...at(i + 1, 1), ...at(i, 0), ...at(i + 1, 1), ...at(i + 1, 0));
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const m = this.mark(g, color, f.x, f.z, last ? 1.05 : 0.8, last ? 1.45 : 1.1, last ? 0.4 : 0.26, opacity, true);
+      m.position.y = 0.95;
+      m.rotation.y = -dir;
+    }
+    this.arena.particles.burst(target.x, 0.9, target.z, [linear(COLORS.katana), C.white, C.red ?? C.orange], last ? 26 : 10, last ? 8 : 5, 0.4, 0.3);
+    if (last) this.mark(this.ringGeo, COLORS.katana, target.x, target.z, 0.3, 1.9, 0.35);
+  }
+
+  // La katana in mano a chi la sta usando (views: i personaggi), e la scia dello scatto. Si chiama dopo che i
+  // personaggi si sono messi in posa.
+  blades(views) {
+    const THREE = this.THREE;
+    this.held ??= new Map();
+    for (const view of views) {
+      let blade = this.held.get(view);
+      const show = view.armed && view.root.visible;
+      if (!show) {
+        if (blade) blade.visible = false;
+        continue;
+      }
+      if (!blade) {
+        blade = this.mesh('katana', 1);
+        this.held.set(view, blade);
+        this.up ??= new THREE.Vector3(0, 1, 0);
+        this.along ??= new THREE.Vector3();
+      }
+      blade.visible = true;
+      view.hand(blade.position, this.along);
+      blade.quaternion.setFromUnitVectors(this.up, this.along);
+      const { f } = view;
+      if (f.slash && !f.slash.cutting) {
+        for (let i = 0; i < 2; i++) {
+          this.arena.particles.spark({ x: f.x + (Math.random() - 0.5) * 0.5, y: 0.3 + Math.random() * 1.3, z: f.z + (Math.random() - 0.5) * 0.5, vx: -f.vx * 0.08, vy: 0.2, vz: -f.vz * 0.08, life: 0.35, size: 0.4, color: linear('#2f8cff') });
+        }
+      }
     }
   }
 
@@ -471,6 +579,20 @@ export class Effects {
           const da = free(a);
           const db = free(b);
           tri([f.x, f.z], [f.x + Math.cos(a) * da, f.z + Math.sin(a) * da], [f.x + Math.cos(b) * db, f.z + Math.sin(b) * db]);
+        }
+        break;
+      }
+      case 'slash': {
+        // il nemico scelto col cerchio intorno; rossa se non c'è nessuno a tiro
+        const t = match.slashTarget(f, spec, dir, dist);
+        if (t) {
+          strip(Math.atan2(t.z - f.z, t.x - f.x), 0.3, Math.max(0.5, Math.hypot(t.x - f.x, t.z - f.z) - 0.9));
+          this.aimRing.visible = true;
+          this.aimRing.position.set(t.x, 0.1, t.z);
+          this.aimRing.scale.setScalar(0.95);
+        } else {
+          ready = false;
+          strip(dir, 0.3, free(dir));
         }
         break;
       }
