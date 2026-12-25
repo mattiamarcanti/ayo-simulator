@@ -36,14 +36,6 @@ function ballTexture(kind) {
       c.fillStyle = color;
       c.fillRect(i * 8, 0, 8, 32);
     });
-  } else if (kind === 'question') {
-    c.fillStyle = '#7a35c8';
-    c.fillRect(0, 0, 64, 32);
-    c.fillStyle = '#ffffff';
-    c.font = 'bold 26px monospace';
-    c.textAlign = 'center';
-    c.fillText('?', 16, 25);
-    c.fillText('?', 48, 25);
   } else {
     c.fillStyle = '#ffffff';
     c.fillRect(0, 0, 64, 32);
@@ -155,12 +147,22 @@ export class Effects {
     let material = mat();
     switch (name) {
       case 'volley':
-      case 'soccer':
-      case 'question': {
+      case 'soccer': {
         geometry = new THREE.SphereGeometry(1, 14, 10);
         const map = ballTexture(name);
         this.textures.push(map);
         material = new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.35, roughness: 0.6 });
+        break;
+      }
+      case 'question': {
+        // un punto interrogativo in piedi: il gancio, il puntino e dietro un bordo bianco, che lo stacca dal terreno
+        const hook = new THREE.CatmullRomCurve3([[-0.6, 0.5], [-0.42, 0.92], [0, 1.1], [0.45, 0.93], [0.6, 0.5], [0.4, 0.12], [0.08, -0.14], [0, -0.52]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
+        const mark = (r, c, back) => [
+          new THREE.TubeGeometry(hook, 26, r, 9), new THREE.SphereGeometry(r, 10, 8).translate(-0.6, 0.5, 0),
+          new THREE.SphereGeometry(r, 10, 8).translate(0, -0.52, 0), new THREE.SphereGeometry(r * 1.2, 12, 9).translate(0, -1.12, 0),
+        ].map((g) => paint(back ? g.scale(1, 1, 0.4).translate(0, 0, -0.2) : g, c));
+        geometry = mergeAll(THREE, [...mark(0.23, '#9a3df0', false), ...mark(0.34, '#ffffff', true)]);
+        material = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#7a35c8', emissiveIntensity: 0.3, roughness: 0.5 });
         break;
       }
       case 'note':
@@ -339,7 +341,7 @@ export class Effects {
   }
 
   addLob(lob) {
-    const size = { teabag: 0.24, petard: 0.72, crypto: 1.05, question: 0.34 }[lob.kind] ?? 0.3;
+    const size = { teabag: 0.24, petard: 0.72, crypto: 1.05, question: 0.5 }[lob.kind] ?? 0.3;
     const mesh = this.mesh(lob.kind, size);
     // dove cadrà: il cerchio rosso che avvisa
     const ring = this.flat(this.ringGeo, lob.owner.isPlayer ? '#ffffff' : '#ff4a55', 0.8);
@@ -349,6 +351,7 @@ export class Effects {
       m.scale.setScalar(lob.spec.area);
     }
     mesh.userData.extra = [ring, disc];
+    mesh.userData.side = (this.lobSide = -(this.lobSide ?? -1)); // una volta da una parte, una dall'altra
     this.flying.set(lob, mesh);
   }
 
@@ -677,6 +680,13 @@ export class Effects {
             for (let i = 0; i < 2; i++) {
               P.spark({ x: m.position.x - Math.sin(a) * 1.15, y: m.position.y + Math.cos(a) * 1.15, z: m.position.z, vx: (Math.random() - 0.5) * 4, vy: 1 + Math.random() * 2, vz: (Math.random() - 0.5) * 4, life: 0.35, size: 0.35, color: i ? C.gold : C.white });
             }
+          } else if (key.kind === 'question') {
+            // sempre girato verso la telecamera, così si legge; dondola, e i due si allargano per non coprirsi
+            const { side } = m.userData;
+            const wide = d > 0.1 ? (Math.sin(Math.PI * u) * 0.75 * side) / d : 0;
+            m.position.x -= (key.z1 - key.z0) * wide;
+            m.position.z += (key.x1 - key.x0) * wide;
+            m.rotation.set(-0.95, 0, Math.sin(key.t * 11) * 0.3 * side);
           } else m.rotation.set(key.t * 7, key.t * 5, 0);
         }
       }

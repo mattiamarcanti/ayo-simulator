@@ -13,6 +13,13 @@ const CUT = 0.13; // durata di un colpo di katana
 // Maglie colorate (i modelli hanno quasi tutti vestiti neri, dall'alto non si distinguerebbero). Ayo è bianco.
 const SHIRTS = ['#ffffff', '#ff4a55', '#ffd23f', '#3cc85a', '#ff8a1a', '#b45cff', '#ff5ab4', '#1fd1c8', '#4a7dff', '#b8e04a'];
 
+// Braccia (gradi): stese lungo il corpo, vanno avanti e indietro al contrario delle gambe. swing: quanto
+// oscillano dalla spalla correndo; elbow: piega del gomito da fermo e correndo; bend: quanto si piega in più
+// quando il braccio va avanti; lag: il gomito segue la spalla con un po' di ritardo (radianti del passo);
+// out, fore: quanto braccio e avambraccio stanno staccati dal corpo.
+const ARM = { swing: 32, back: 4, elbow: [12, 20], bend: 13, lag: 0.55, out: 13, fore: 6 };
+
+const DEG = Math.PI / 180;
 const mix = (a, b, t) => a + (b - a) * t;
 
 class FighterBody extends VrmDriver {
@@ -51,14 +58,22 @@ class FighterBody extends VrmDriver {
       this.aim(`${side}UpperLeg`, `${side}LowerLeg`, this.dir(sx * 0.1, -Math.cos(thigh), Math.sin(thigh), d[1]));
       this.aim(`${side}LowerLeg`, `${side}Foot`, this.dir(sx * 0.02, -Math.cos(shin), Math.sin(shin), d[2]));
       if (this.bone(`${side}Toes`)) this.aim(`${side}Foot`, `${side}Toes`, this.dir(sx * 0.15, -0.25 - lift * run, 1, d[3]));
-      this.arm3(side, sx, -swing, s, d);
+      this.arm3(side, sx, k, s, d);
     }
   }
 
-  arm3(side, sx, swing, s, d) {
+  // k: 1 = sinistra, -1 = destra (la gamba di quel lato è a sin(phase) * k)
+  arm3(side, sx, k, s, d) {
     const { run } = s;
-    let upper = [sx * 0.38, -1, swing * 0.95 * run + 0.05];
-    let fore = [sx * mix(0.22, 0.02, run), mix(-1, 0.1 + swing * 0.5, run), mix(0.3, 1, run)];
+    // da fermo le braccia dondolano appena, ognuna per conto suo
+    const rest = Math.sin(s.time * 1.5 + k) * 2.5 * (1 - run);
+    const swing = -Math.sin(s.phase) * k;
+    const late = -Math.sin(s.phase - ARM.lag) * k;
+    const shoulder = (swing * ARM.swing - ARM.back) * run + rest + 2;
+    const elbow = mix(ARM.elbow[0], ARM.elbow[1] + late * ARM.bend, run) + rest * 0.6;
+    const hang = (a, out) => [sx * Math.sin(out * DEG), -Math.cos(a * DEG) * Math.cos(out * DEG), Math.sin(a * DEG) * Math.cos(out * DEG)];
+    let upper = hang(shoulder, ARM.out);
+    let fore = hang(shoulder + elbow, ARM.fore);
     const u = s.attack / THROW;
     if (s.slash && side === 'right') {
       // katana: tirata indietro nello scatto, poi un taglio da una parte e uno dall'altra
