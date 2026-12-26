@@ -281,7 +281,7 @@ export class ResultsScene extends Phaser.Scene {
       face: COLORS.grass,
       faceLight: COLORS.grassLight,
       textColor: COLORS.ink,
-      onClick: () => goTo(this, game.sceneKey, { minigameId: game.id }),
+      onClick: () => goTo(this, game.replayKey ?? game.sceneKey, { minigameId: game.id }),
     });
     new PixelButton(this, Math.round(cx + gap / 2 + w / 2), y, {
       width: w,

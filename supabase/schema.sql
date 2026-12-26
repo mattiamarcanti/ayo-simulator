@@ -382,8 +382,9 @@ as $$
   limit least(greatest(coalesce(p_limit, 20), 1), 100)
 $$;
 
--- Tempi di Ayodoku: il tempo più basso (in millisecondi) di ogni giocatore tra le partite vinte.
-create function public.ayodoku_times(p_limit int default 20)
+-- Tempi di Ayodoku: il tempo più basso (in millisecondi) di ogni giocatore tra le partite vinte di una modalità
+-- (p_minigame: ayodoku = normale, ayodoku_big, ayodoku_double).
+create function public.ayodoku_times(p_limit int default 20, p_minigame text default 'ayodoku')
 returns table (place int, player_name text, best_ms int, achieved_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$
@@ -394,7 +395,7 @@ as $$
       select g.player_id, g.ended_at,
         case when g.stats ->> 'timeMs' ~ '^[0-9]{1,9}$' then (g.stats ->> 'timeMs')::int end as ms
       from public.game_runs g
-      where g.minigame_id = 'ayodoku' and g.completed and g.stats ->> 'won' = 'true'
+      where g.minigame_id = p_minigame and g.minigame_id like 'ayodoku%' and g.completed and g.stats ->> 'won' = 'true'
     ) t
     where t.ms > 0
     order by t.player_id, t.ms, t.ended_at
@@ -568,7 +569,7 @@ revoke execute on function
   public.recover_player(text, text),
   public.leaderboard(text, int),
   public.aura_leaderboard(int),
-  public.ayodoku_times(int),
+  public.ayodoku_times(int, text),
   public.kart_times(int)
 from public, anon;
 grant execute on function
@@ -577,7 +578,7 @@ grant execute on function
   public.recover_player(text, text),
   public.leaderboard(text, int),
   public.aura_leaderboard(int),
-  public.ayodoku_times(int),
+  public.ayodoku_times(int, text),
   public.kart_times(int)
 to authenticated;
 

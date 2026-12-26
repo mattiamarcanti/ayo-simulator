@@ -229,10 +229,10 @@ export function sceneOpened(scene) {
     lastScene = key;
     track('scene_open', { scene: key });
   }
-  const game = scene.minigameId ? minigames.find((g) => g.id === scene.minigameId) : null;
+  const game = scene.minigameId ? minigames.find((g) => (g.modes ?? [g]).some(({ id }) => id === scene.minigameId)) : null;
   if (game) {
     const isSetup = (game.scenes?.length ?? 0) > 1 && key === game.sceneKey;
-    if (!isSetup && run?.sceneKey !== key) run = { minigameId: game.id, sceneKey: key, startedAt: Date.now() };
+    if (!isSetup && run?.sceneKey !== key) run = { minigameId: scene.minigameId, sceneKey: key, startedAt: Date.now() };
   } else if (run && key !== 'Results') {
     track('minigame_quit', { minigame_id: run.minigameId, duration_ms: Date.now() - run.startedAt });
     run = null;
@@ -484,11 +484,12 @@ export async function auraLeaderboard() {
   }
 }
 
-// Record dei minigiochi: { ok: true, scores: { idMinigioco: righe }, times: righe, kartTimes: righe } oppure { ok: false, error }.
+// Record dei minigiochi: { ok: true, scores: { idMinigioco: righe }, times: { idModalità: righe }, kartTimes: righe } oppure { ok: false, error }.
 // Righe: [{ place, player_name, best_score, base_score, multiplier }] (al massimo 100; base_score = punteggio prima
 // del moltiplicatore della felicità), nei tempi di Ayodoku best_ms al posto di
 // best_score, in quelli di Ayo Kart anche circuit (tutti i circuiti insieme); null = quella classifica non si è potuta leggere.
-export async function gameRecords(ids) {
+// `ids` sono minigiochi e modalità, `timeIds` le modalità di Ayodoku.
+export async function gameRecords(ids, timeIds) {
   if (!CLOUD_ENABLED) return { ok: false, error: 'disabled' };
   if (!player) return { ok: false, error: 'no_player' };
   const board = async (name, args) => {
@@ -503,12 +504,14 @@ export async function gameRecords(ids) {
   };
   try {
     await flush();
-    const [times, kartTimes, ...scores] = await Promise.all([
-      board('ayodoku_times'),
+    const byId = async (list, read) => Object.fromEntries(await Promise.all(list.map(async (id) => [id, await read(id)])));
+    const [times, kartTimes, scores] = await Promise.all([
+      // la modalità normale si chiede senza p_minigame: funziona anche prima della migrazione 008
+      byId(timeIds, (id) => board('ayodoku_times', id === 'ayodoku' ? {} : { p_minigame: id })),
       board('kart_times'),
-      ...ids.map((id) => board('leaderboard', { p_minigame: id })),
+      byId(ids, (id) => board('leaderboard', { p_minigame: id })),
     ]);
-    return { ok: true, scores: Object.fromEntries(ids.map((id, i) => [id, scores[i]])), times, kartTimes };
+    return { ok: true, scores, times, kartTimes };
   } catch (error) {
     return failure(error);
   }

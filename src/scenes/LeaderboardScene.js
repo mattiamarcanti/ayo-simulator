@@ -1,7 +1,7 @@
 // Classifica, aperta dal pulsante col podio della Home. Due schede:
 // - GIOCATORI: tutti i giocatori per punti aura;
 // - RECORD: i migliori di ogni minigioco (nome e punteggio) e i tempi più bassi di Ayodoku e di Ayo Kart
-//   (un circuito alla volta: si cambia con le frecce).
+//   (un circuito o una modalità alla volta: si cambia con le frecce).
 //   Sotto ogni punteggio: quello di base e il moltiplicatore della felicità di quella partita.
 //
 // Giocatori: una riga per giocatore: posizione, il suo Ayo vestito com'è adesso, nome, livello, punti aura, felicità
@@ -17,6 +17,7 @@ import { playSfx } from '../audio/sfx.js';
 import { MINIGAMES } from '../minigames/registry.js';
 import { MINIGAME_ID as AYODOKU, clockText } from '../minigames/ayodoku/AyodokuScene.js';
 import { MINIGAME_ID as AYO_KART, timeText } from '../minigames/ayoKart/AyoKartScene.js';
+import { MODES as AYODOKU_MODES } from '../minigames/ayodoku/modes.js';
 import { CIRCUITS, CIRCUIT_IDS } from '../minigames/ayoKart/track.js';
 import { HAPPINESS_DAYS, formatMultiplier, getHappinessLevel, levelInfo } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
@@ -45,7 +46,7 @@ const KART_TOP = 4; // righe per circuito nei tempi di Ayo Kart
 const BOARD_HEAD = 56; // icona (36×36), nome del minigioco e cosa si misura
 const LINE_H = 26;
 const LINE2_H = 14; // in più per la riga piccola "Base 17.069 ×1.6"
-const PICKER_H = 40; // riga con le frecce per scegliere il circuito
+const PICKER_H = 40; // riga con le frecce per scegliere il circuito o la modalità
 const BOARD_PAD = 8;
 const BOARD_GAP = 12;
 const ONLINE_S = 90; // online = attività negli ultimi 90 secondi (il gioco aperto si fa vivo ogni 30)
@@ -74,6 +75,7 @@ export class LeaderboardScene extends Phaser.Scene {
   init(data) {
     this.tab = TABS.some(([key]) => key === data?.tab) ? data.tab : 'players';
     this.circuit = CIRCUITS[data?.circuit] ? data.circuit : CIRCUIT_IDS[0]; // circuito dei tempi di Ayo Kart
+    this.mode = AYODOKU_MODES.find((mode) => mode.id === data?.mode) ?? AYODOKU_MODES[0]; // modalità di Ayodoku
   }
 
   create() {
@@ -116,7 +118,7 @@ export class LeaderboardScene extends Phaser.Scene {
       width: 160, height: 48, label: 'Riprova', onClick: () => this.loadTab(),
     });
 
-    restartOnResize(this, () => ({ tab: this.tab, circuit: this.circuit }));
+    restartOnResize(this, () => ({ tab: this.tab, circuit: this.circuit, mode: this.mode.id }));
     enterScene(this);
     this.loadTab();
   }
@@ -145,7 +147,7 @@ export class LeaderboardScene extends Phaser.Scene {
     const request = {};
     this.request = request;
     const result = this.results[tab]
-      ?? await (tab === 'records' ? gameRecords(MINIGAMES.map((game) => game.id)) : auraLeaderboard());
+      ?? await (tab === 'records' ? gameRecords(MINIGAMES.flatMap((game) => (game.modes ?? [game]).map(({ id }) => id)), AYODOKU_MODES.map(({ id }) => id)) : auraLeaderboard());
     if (this.request !== request || !this.sys.isActive()) return;
     if (!result.ok) {
       this.message.setText(cloudMessage(result.error));
@@ -174,20 +176,34 @@ export class LeaderboardScene extends Phaser.Scene {
     let y = 0;
     for (const game of MINIGAMES) {
       game.createIcon?.(this);
-      y = this.addBoard(y, game, 'Punteggio più alto', scores[game.id], (row) => thousands(row.best_score));
+      const picker = game.id === AYODOKU ? { name: this.mode.name, step: (step) => this.stepMode(step) } : null;
+      y = this.addBoard(y, game, 'Punteggio più alto', scores[picker ? this.mode.id : game.id], (row) => thousands(row.best_score), { picker });
       if (game.id === AYO_KART) {
         const list = kartTimes?.filter((row) => row.circuit === this.circuit);
-        y = this.addBoard(y, game, 'Tempo più basso', list, (row) => timeText(row.best_ms / 1000), { circuits: true, top: KART_TOP });
+        const circuits = { name: CIRCUITS[this.circuit].name.replace(/^Circuito di /, ''), step: (step) => this.stepCircuit(step) };
+        y = this.addBoard(y, game, 'Tempo più basso', list, (row) => timeText(row.best_ms / 1000), { picker: circuits, top: KART_TOP });
       }
-      if (game.id === AYODOKU) y = this.addBoard(y, game, 'Tempo più basso', times, (row) => clockText(row.best_ms));
+      if (game.id === AYODOKU) y = this.addBoard(y, game, 'Tempo più basso', times[this.mode.id], (row) => clockText(row.best_ms), { picker });
     }
     this.scroll.setContentHeight(y - BOARD_GAP + MARGIN);
   }
 
-  // Passa al circuito prima o dopo: l'elenco si rifà e resta allo stesso punto dello scorrimento.
+  // Passa al circuito prima o dopo.
   stepCircuit(step) {
     const n = CIRCUIT_IDS.length;
     this.circuit = CIRCUIT_IDS[(CIRCUIT_IDS.indexOf(this.circuit) + step + n) % n];
+    this.redrawRecords();
+  }
+
+  // Passa alla modalità di Ayodoku prima o dopo (vale per punteggi e tempi).
+  stepMode(step) {
+    const n = AYODOKU_MODES.length;
+    this.mode = AYODOKU_MODES[(AYODOKU_MODES.indexOf(this.mode) + step + n) % n];
+    this.redrawRecords();
+  }
+
+  // L'elenco si rifà e resta allo stesso punto dello scorrimento.
+  redrawRecords() {
     playSfx('tick');
     const { scrollY } = this.scroll;
     this.scroll.clear();
@@ -195,11 +211,11 @@ export class LeaderboardScene extends Phaser.Scene {
     this.scroll.setScroll(scrollY);
   }
 
-  // Il nome del circuito tra due frecce, sulla riga che comincia a y dentro il riquadro `board`.
-  circuitPicker(board, y) {
+  // Il nome del circuito o della modalità tra due frecce (picker: { name, step(±1) }), sulla riga che comincia a y dentro il riquadro `board`.
+  addPicker(board, y, picker) {
     const w = this.rowW;
     const cy = y + PICKER_H / 2;
-    const name = CIRCUITS[this.circuit].name.replace(/^Circuito di /, '');
+    const { name } = picker;
     const size = name.length * TEXT_SIZE.normal <= w - 88 ? TEXT_SIZE.normal : TEXT_SIZE.small;
     board.add(pixelText(this, w / 2, cy, name, { size, add: false }).setOrigin(0.5));
     for (const step of [-1, 1]) {
@@ -209,14 +225,14 @@ export class LeaderboardScene extends Phaser.Scene {
       const zone = new Phaser.GameObjects.Zone(this, ax, cy, 52, 44).setInteractive({ useHandCursor: true });
       // vale alzando il dito, se non si stava scorrendo
       zone.on('pointerup', () => {
-        if (this.scroll.drag && !this.scroll.drag.moved) this.stepCircuit(step);
+        if (this.scroll.drag && !this.scroll.drag.moved) picker.step(step);
       });
       board.add([arrow, zone]);
     }
   }
 
-  // Un riquadro dei record (circuits: con le frecce dei circuiti in alto; top: quante righe). Restituisce dove comincia quello dopo.
-  addBoard(y, game, subtitle, list, valueOf, { circuits = false, top = TOP } = {}) {
+  // Un riquadro dei record (picker: con le frecce per cambiare circuito o modalità in alto; top: quante righe). Restituisce dove comincia quello dopo.
+  addBoard(y, game, subtitle, list, valueOf, { picker = null, top = TOP } = {}) {
     const w = this.rowW;
     const mine = getPlayer()?.name;
     const shown = (list ?? []).slice(0, top);
@@ -233,8 +249,8 @@ export class LeaderboardScene extends Phaser.Scene {
     board.add(pixelText(this, 56, 39, subtitle, { ...small, color: COLORS.mist }).setOrigin(0, 0.5));
 
     let lineY = BOARD_HEAD;
-    if (circuits) {
-      this.circuitPicker(board, lineY);
+    if (picker) {
+      this.addPicker(board, lineY, picker);
       lineY += PICKER_H;
     }
     const addLine = (row) => {

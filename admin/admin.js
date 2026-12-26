@@ -17,14 +17,14 @@ const LOGO = `${ROOT}icons/icon-192.png`; // lo stesso logo del gioco
 
 // ─── Nomi mostrati ──────────────────────────────────────────────────────────────────────────────
 
-const MINIGAMES = { super_ayo_world: 'Super Ayo World', ayo_volley: 'Ayo Volley', ayo_kart: 'Ayo Kart', ayo_royale: 'Ayo Battle', ayodoku: 'Ayodoku' };
+const MINIGAMES = { super_ayo_world: 'Super Ayo World', ayo_volley: 'Ayo Volley', ayo_kart: 'Ayo Kart', ayo_royale: 'Ayo Battle', ayodoku: 'Ayodoku', ayodoku_big: 'Ayodoku Grande', ayodoku_double: 'Ayodoku Doppio' };
 const SCENES = {
   Boot: 'Caricamento', Welcome: 'Benvenuto', Home: 'Home', Leaderboard: 'Classifica', Minigames: 'Minigiochi', Shop: 'Negozio', Wardrobe: 'Guardaroba',
   Characters: 'Personaggi', Settings: 'Impostazioni', Handshake: 'Handshake', Results: 'Risultati',
   SuperAyoWorld: 'Super Ayo World', VolleySetup: 'Ayo Volley (squadre)', VolleyLobby: 'Ayo Volley (sala online)', AyoVolley: 'Ayo Volley (partita)',
   KartSetup: 'Ayo Kart (partenza)', AyoKart: 'Ayo Kart (gara)',
   RoyaleSetup: 'Ayo Battle (partenza)', AyoRoyale: 'Ayo Battle (partita)',
-  Ayodoku: 'Ayodoku',
+  AyodokuSetup: 'Ayodoku (modalità)', Ayodoku: 'Ayodoku (partita)',
 };
 // aumento vero di ogni handshake in Ayo Battle (battleGain in kits.js); le altre statistiche salgono di 1
 const GAINS = { 'battle.hp': '69', 'battle.damage': '31', 'battle.range': '0,16', 'battle.speed': '0,01' };
@@ -521,7 +521,7 @@ function describe(row) {
         if (s.kills !== undefined) extra.push(`${s.kills} eliminati`);
         if (s.damage !== undefined) extra.push(`${fmt(s.damage)} danni`);
         if (s.cubes) extra.push(`${s.cubes} Cubi Potenza`);
-      } else if (d.minigame_id === 'ayodoku') {
+      } else if (d.minigame_id.startsWith('ayodoku')) {
         extra.push(s.won ? 'Vinta' : 'Persa');
         if (s.found !== undefined) extra.push(`${s.found} Ayo su ${s.total}`);
         if (s.timeMs) extra.push(`tempo ${duration(s.timeMs)}`);

@@ -3,7 +3,8 @@
 // Un tocco mette (o toglie) la X, trascinando il dito si riempie di X un pezzo di riga o di colonna, due
 // tocchi veloci mettono Ayo. Le X del giocatore sono grigie; trovato un Ayo, tutte le caselle che esclude
 // (riga, colonna, colore, attorno) si riempiono da sole di X bianche, che non si tolgono. Un Ayo sbagliato e la partita è persa.
-// La mappa è nuova a ogni partita (generator.js).
+// La modalità (modes.js: normale, grande, Ayo doppio) si sceglie in AyodokuSetupScene e arriva come minigameId.
+// La mappa è nuova a ogni partita (generator.js e double.js).
 import { AYO_ID, faceTexture } from '../../characters.js';
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
@@ -17,24 +18,16 @@ import { getSafeArea } from '../../ui/safeArea.js';
 import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { REGION_COLORS, createAyodokuMarks } from './art.js';
-import { generatePuzzle } from './generator.js';
+import { getMode, preparePuzzle, takePuzzle } from './modes.js';
 
 export const MINIGAME_ID = 'ayodoku';
 
-// Caselle per lato, quindi anche Ayo da trovare e colori (al massimo quelli di REGION_COLORS).
-const SIZE = 12;
+const SEARCH_MS = 24; // tempo per fotogramma per cercare la mappa: lo schermo non si blocca
 const DOUBLE_TAP_MS = 350; // due tocchi sulla stessa casella entro questo tempo = Ayo
-
-// Punteggio di base: per ogni Ayo trovato, più il premio di chi finisce e quello della velocità
-// (parte da `max` e scende di `perSecond` al secondo).
-const SCORE = { ayo: 100, win: 1000, fast: { max: 1000, perSecond: 2 } };
-// Ayocoins: vincendo, oppure per ogni Ayo trovato prima di sbagliare.
-export const WIN_MONEY = 500;
-export const AYO_MONEY = 20;
 
 const MARGIN = 8; // stretto: le caselle devono essere più grandi possibile
 const HEADER_H = 56;
-const RULES = ['1 Ayo per\ncolore', '1 Ayo per riga e colonna', 'Gli Ayo non\nsi toccano'];
+const rulesFor = (per) => [`${per} Ayo per\ncolore`, `${per} Ayo per riga e colonna`, 'Gli Ayo non\nsi toccano'];
 const RULE_H = 40;
 const COUNT_H = 40;
 const FOOTER_H = 56;
@@ -50,10 +43,11 @@ export class AyodokuScene extends Phaser.Scene {
   }
 
   init(data) {
-    this.minigameId = data?.minigameId ?? MINIGAME_ID;
+    this.mode = getMode(data?.minigameId);
+    this.minigameId = this.mode.id;
     // stato della partita: resta lo stesso se la scena si ricostruisce (telefono girato)
     this.match = data?.state ?? {
-      puzzle: generatePuzzle(SIZE),
+      puzzle: null, // si cerca in update()
       marks: {}, // casella → 'x' (del giocatore), 'auto' (X messa dal gioco, non si toglie) o 'ayo'
       timeMs: 0,
       wrong: null, // la casella dell'Ayo sbagliato
@@ -72,7 +66,8 @@ export class AyodokuScene extends Phaser.Scene {
     this.createHeader();
     this.createRules();
     this.createCounter();
-    this.createBoard();
+    if (this.match.puzzle) this.createBoard();
+    else this.searching = pixelText(this, this.L.cx, this.L.boardY + this.L.board / 2, 'Preparo la mappa...', { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0.5);
     this.createFooter();
     if (this.match.over) this.showSolution(false);
 
@@ -82,9 +77,21 @@ export class AyodokuScene extends Phaser.Scene {
 
   update(time, delta) {
     if (this.match.over || this.leaving) return;
+    if (!this.match.puzzle) {
+      this.searchPuzzle();
+      return;
+    }
     this.match.timeMs += delta;
     const text = clockText(this.match.timeMs);
     if (text !== this.clock.text) this.clock.setText(text);
+  }
+
+  // Prova mappe finché ne esce una buona, un po' per fotogramma: per la grande può volerci qualche istante.
+  searchPuzzle() {
+    if (!preparePuzzle(this.mode, SEARCH_MS)) return;
+    this.match.puzzle = takePuzzle(this.mode);
+    this.searching.destroy();
+    this.createBoard();
   }
 
   computeLayout() {
@@ -95,8 +102,10 @@ export class AyodokuScene extends Phaser.Scene {
     const bottom = H - safe.bottom;
     const room = bottom - top;
     const fixed = RULE_H + COUNT_H + FOOTER_H;
-    const n = this.match.puzzle.size;
-    const cell = Math.floor(Math.min(W - safe.left - safe.right - MARGIN * 2, room - fixed - 24) / n);
+    const n = this.mode.size;
+    // con più di 12 caselle per lato si usano anche i margini
+    const margin = n > 12 ? 3 : MARGIN;
+    const cell = Math.floor(Math.min(W - safe.left - safe.right - margin * 2, room - fixed - 24) / n);
     const board = cell * n;
     // lo spazio che avanza si divide tra i blocchi
     const gap = Math.max(4, Math.min(24, Math.floor((room - fixed - board) / 5)));
@@ -120,7 +129,9 @@ export class AyodokuScene extends Phaser.Scene {
     const y = L.safe.top + HEADER_H / 2;
     this.add.graphics().fillStyle(hex(COLORS.slate)).fillRect(0, L.safe.top + HEADER_H, L.W, 2);
     new PixelButton(this, L.left + 22, y, { width: 44, height: 44, icon: iconKey('back'), onClick: () => this.leave() });
-    pixelText(this, L.cx, y, 'Ayodoku').setOrigin(0.5);
+    const { title } = this.mode;
+    const fits = title.length * TEXT_SIZE.normal <= (L.cx - L.left - 52) * 2;
+    pixelText(this, L.cx, y, title, { size: fits ? TEXT_SIZE.normal : TEXT_SIZE.small }).setOrigin(0.5);
   }
 
   createRules() {
@@ -128,7 +139,7 @@ export class AyodokuScene extends Phaser.Scene {
     const gap = 6;
     const w = Math.floor((L.width - gap * 2) / 3);
     const g = this.add.graphics().fillStyle(hex(COLORS.slate));
-    RULES.forEach((rule, i) => {
+    rulesFor(this.mode.per).forEach((rule, i) => {
       const x = L.cx + (i - 1) * (w + gap);
       g.fillRoundedRect(x - w / 2, L.rulesY, w, RULE_H, 6);
       pixelText(this, x, L.rulesY + RULE_H / 2 + 1, rule, { size: TEXT_SIZE.small, align: 'center', wrapWidth: w - 6 }).setOrigin(0.5);
@@ -151,9 +162,14 @@ export class AyodokuScene extends Phaser.Scene {
     return Object.values(this.match.marks).filter((mark) => mark === 'ayo').length;
   }
 
+  // Ayo da trovare in tutto.
+  get total() {
+    return this.mode.size * this.mode.per;
+  }
+
   updateCounter() {
-    const { size } = this.match.puzzle;
-    this.counter.setText(`${this.found()}/${size}`).setColor(this.found() === size ? COLORS.grassLight : COLORS.white);
+    const { total } = this;
+    this.counter.setText(`${this.found()}/${total}`).setColor(this.found() === total ? COLORS.grassLight : COLORS.white);
   }
 
   cellCenter(cell) {
@@ -314,20 +330,24 @@ export class AyodokuScene extends Phaser.Scene {
     this.tweens.add({ targets: sprite, y: sprite.y - 6, duration: 110, yoyo: true, ease: 'Quad.easeOut' });
     this.crossOut(cell);
     this.updateCounter();
-    if (this.found() === game.puzzle.size) this.finish();
+    if (this.found() === this.total) this.finish();
     else playSfx('coin');
   }
 
-  // X bianche in tutte le caselle escluse da un Ayo trovato: la sua riga, la sua colonna, il suo colore e
-  // quelle attorno, anche in obliquo. Prendono anche il posto delle X grigie.
+  // X bianche in tutte le caselle escluse da un Ayo trovato: quelle attorno, anche in obliquo, e la sua riga,
+  // la sua colonna e il suo colore quando hanno tutti i loro Ayo (con Ayo doppio, due). Prendono anche il
+  // posto delle X grigie.
   crossOut(ayo) {
     const { marks, puzzle: { size: n, regions } } = this.match;
-    const row = Math.floor(ayo / n);
-    const col = ayo % n;
-    regions.forEach((region, cell) => {
-      const dy = Math.abs(Math.floor(cell / n) - row);
-      const dx = Math.abs((cell % n) - col);
-      const excluded = !dx || !dy || region === regions[ayo] || (dx < 2 && dy < 2);
+    const rowOf = (cell) => Math.floor(cell / n);
+    const colOf = (cell) => cell % n;
+    const regionOf = (cell) => regions[cell];
+    const ayos = Object.keys(marks).filter((cell) => marks[cell] === 'ayo').map(Number);
+    const full = [rowOf, colOf, regionOf].filter((of) => ayos.filter((cell) => of(cell) === of(ayo)).length === this.mode.per);
+    regions.forEach((_, cell) => {
+      const dy = Math.abs(rowOf(cell) - rowOf(ayo));
+      const dx = Math.abs(colOf(cell) - colOf(ayo));
+      const excluded = (dx < 2 && dy < 2) || full.some((of) => of(cell) === of(ayo));
       if (!excluded || marks[cell] === 'ayo' || marks[cell] === 'auto') return;
       marks[cell] = 'auto';
       this.drawMark(cell, 'auto');
@@ -380,22 +400,23 @@ export class AyodokuScene extends Phaser.Scene {
   }
 
   toResults() {
-    const { puzzle, timeMs, wrong } = this.match;
+    const { timeMs, wrong } = this.match;
+    const { score } = this.mode;
     const won = wrong === null;
     const found = this.found();
-    const { max, perSecond } = SCORE.fast;
+    const { max, perSecond } = score.fast;
     const fast = won ? Math.max(0, max - Math.floor(timeMs / 1000) * perSecond) : 0;
     goTo(this, 'Results', {
       minigameId: this.minigameId,
-      score: found * SCORE.ayo + (won ? SCORE.win + fast : 0),
-      stats: { won, found, total: puzzle.size, timeMs: Math.round(timeMs) },
+      score: found * score.ayo + (won ? score.win + fast : 0),
+      stats: { mode: this.mode.id, won, found, total: this.total, timeMs: Math.round(timeMs) },
     });
   }
 
   // Indietro: a partita finita si va ai Risultati, a metà si chiede conferma.
   leave() {
     if (this.match.over) this.toResults();
-    else if (!Object.keys(this.match.marks).length) goTo(this, 'Minigames');
-    else confirmDialog(this, { message: 'Vuoi uscire? La partita non conta', confirmLabel: 'Esci', onConfirm: () => goTo(this, 'Minigames') });
+    else if (!Object.keys(this.match.marks).length) goTo(this, 'AyodokuSetup');
+    else confirmDialog(this, { message: 'Vuoi uscire? La partita non conta', confirmLabel: 'Esci', onConfirm: () => goTo(this, 'AyodokuSetup') });
   }
 }

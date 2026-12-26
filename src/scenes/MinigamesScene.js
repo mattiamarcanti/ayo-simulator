@@ -73,7 +73,8 @@ export class MinigamesScene extends Phaser.Scene {
     const room = cardW / 2 - textX - 8;
     const size = game.name.length * TEXT_SIZE.normal <= room ? TEXT_SIZE.normal : TEXT_SIZE.small;
     const title = pixelText(this, textX, -12, game.name, { size, add: false }).setOrigin(0, 0.5);
-    const record = getRecord(game.id);
+    // con più modalità, il record più alto
+    const record = Math.max(...(game.modes ?? [game]).map(({ id }) => getRecord(id)));
     const subtitle = pixelText(this, textX, 14, record > 0 ? `Record: ${record}` : 'Gioca!', {
       size: TEXT_SIZE.small,
       color: COLORS.gold,

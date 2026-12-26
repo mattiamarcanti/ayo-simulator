@@ -9,6 +9,9 @@
 //   il punteggio già moltiplicato per la felicità. Se manca: score / AURA.scoreDivisor (vedi auraFor)
 // - resultRows(stats) (facoltativo): fino a quattro righe del resoconto sotto punteggio e record, come
 //   [etichetta, valore] o [etichetta, valore, colore]; senza, il pannello dei Risultati è più basso
+// - modes (facoltativo): modalità con record e classifiche separate, [{ id, name, title }]; l'id di una modalità vale
+//   come minigameId nei Risultati, nel salvataggio e nel database (vedi getMinigame)
+// - replayKey (facoltativo): la scena aperta da "Rigioca", se non è sceneKey
 import { AURA, COLORS } from '../config.js';
 import { createVolleyTextures } from './ayoVolley/art.js';
 import { AyoVolleyScene, MINIGAME_ID as AYO_VOLLEY } from './ayoVolley/AyoVolleyScene.js';
@@ -21,7 +24,9 @@ import { createRoyaleTextures } from './ayoRoyale/art.js';
 import { AyoRoyaleScene, KILL_MONEY, MINIGAME_ID as AYO_ROYALE, PLACE_MONEY } from './ayoRoyale/AyoRoyaleScene.js';
 import { RoyaleSetupScene } from './ayoRoyale/RoyaleSetupScene.js';
 import { createAyodokuTextures } from './ayodoku/art.js';
-import { AYO_MONEY, AyodokuScene, MINIGAME_ID as AYODOKU, WIN_MONEY, clockText } from './ayodoku/AyodokuScene.js';
+import { AyodokuScene, MINIGAME_ID as AYODOKU, clockText } from './ayodoku/AyodokuScene.js';
+import { AyodokuSetupScene } from './ayodoku/AyodokuSetupScene.js';
+import { MODES as AYODOKU_MODES, getMode as ayodokuMode } from './ayodoku/modes.js';
 import { createCommonTextures } from './superAyoWorld/art.js';
 import { MINIGAME_ID as SUPER_AYO_WORLD, SuperAyoWorldScene } from './superAyoWorld/SuperAyoWorldScene.js';
 
@@ -97,12 +102,18 @@ export const MINIGAMES = [
     name: 'Ayodoku',
     icon: 'ayodoku:icon',
     createIcon: (scene) => createAyodokuTextures(scene),
-    scene: AyodokuScene,
-    sceneKey: 'Ayodoku',
-    // 500 monete se li trovi tutti, altrimenti 20 per ogni Ayo trovato prima di sbagliare
-    scoreToPoints: (score, stats) => (stats?.won ? WIN_MONEY : (stats?.found ?? 0) * AYO_MONEY),
-    // punti aura: il punteggio finale (già moltiplicato per la felicità) diviso 10, arrotondato per eccesso
-    scoreToAura: (score) => Math.ceil(score / 10),
+    // prima si sceglie la modalità, poi si gioca; "Rigioca" riparte con la stessa
+    scenes: [AyodokuSetupScene, AyodokuScene],
+    sceneKey: 'AyodokuSetup',
+    replayKey: 'Ayodoku',
+    modes: AYODOKU_MODES,
+    // monete secondo la modalità: un premio se li trovi tutti, altrimenti qualcosa per ogni Ayo trovato prima di sbagliare
+    scoreToPoints: (score, stats) => {
+      const { money } = ayodokuMode(stats?.mode);
+      return stats?.won ? money.win : (stats?.found ?? 0) * money.ayo;
+    },
+    // punti aura: il punteggio finale (già moltiplicato per la felicità) diviso il numero della modalità, arrotondato per eccesso
+    scoreToAura: (score, stats) => Math.ceil(score / ayodokuMode(stats?.mode).auraDivisor),
     resultRows: (stats) => [
       ['PARTITA', stats.won ? 'VINTA!' : 'PERSA', stats.won ? COLORS.gold : COLORS.white],
       ['AYO TROVATI', `${stats.found ?? 0} su ${stats.total ?? '-'}`],
@@ -111,7 +122,15 @@ export const MINIGAMES = [
   },
 ];
 
-export const getMinigame = (id) => MINIGAMES.find((game) => game.id === id) ?? null;
+// Il minigioco con questo id; con l'id di una modalità, il suo minigioco con id e nome della modalità.
+export function getMinigame(id) {
+  for (const game of MINIGAMES) {
+    const mode = game.modes?.find((m) => m.id === id);
+    if (mode) return { ...game, id: mode.id, name: mode.title };
+    if (game.id === id) return game;
+  }
+  return null;
+}
 
 // Punti aura di una partita (score = punteggio già moltiplicato per la felicità).
 export const auraFor = (game, score, stats = {}) =>
