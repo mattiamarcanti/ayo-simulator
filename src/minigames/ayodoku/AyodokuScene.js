@@ -14,6 +14,7 @@ import { enterScene, goTo, restartOnResize } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { confirmDialog } from '../../ui/dialog.js';
 import { iconKey } from '../../ui/icons.js';
+import { getTextureBounds } from '../../textures.js';
 import { getSafeArea } from '../../ui/safeArea.js';
 import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
@@ -23,6 +24,8 @@ import { getMode, preparePuzzle, takePuzzle } from './modes.js';
 export const MINIGAME_ID = 'ayodoku';
 
 const SEARCH_MS = 24; // tempo per fotogramma per cercare la mappa: lo schermo non si blocca
+const facePad = (cell) => (cell < 24 ? 1 : 2); // margine attorno alla faccia di Ayo dentro la casella
+const NECK_CUT = 6; // righe di collo che si possono togliere prima di rimpicciolire la faccia
 const DOUBLE_TAP_MS = 350; // due tocchi sulla stessa casella entro questo tempo = Ayo
 
 const MARGIN = 8; // stretto: le caselle devono essere più grandi possibile
@@ -180,6 +183,34 @@ export class AyodokuScene extends Phaser.Scene {
     };
   }
 
+  // La faccia di Ayo a misura di casella: solo la parte disegnata (la testa nel suo riquadro non è al centro),
+  // intera, con lo stesso margine sopra e sotto e centrata di lato. Se ci sta si ingrandisce per un fattore intero;
+  // altrimenti si toglie un po' di collo e, se non basta, si rimpicciolisce una volta sola, smussata.
+  // La tela è grande quanto la casella, così il centro cade sempre su un pixel intero.
+  cellFace() {
+    const { cell } = this.L;
+    const key = `ayodoku:face:${this.faceKey}:${cell}`;
+    if (this.textures.exists(key)) return key;
+    const source = this.textures.get(this.faceKey).getSourceImage();
+    const face = getTextureBounds(this, this.faceKey) ?? { x: 0, y: 0, width: source.width, height: source.height };
+    const room = cell - 2 - facePad(cell) * 2;
+    const neck = Math.min(NECK_CUT, Math.max(0, face.height - room));
+    const h = face.height - neck;
+    const fit = Math.min(room / face.width, room / h);
+    const scale = fit >= 1 ? Math.floor(fit) : fit;
+    // la misura più vicina con la stessa parità della casella (e di `room`): margini uguali dai due lati
+    const even = (size) => room - 2 * Math.round((room - size) / 2);
+    const dw = scale >= 1 ? face.width * scale : even(face.width * scale);
+    const dh = scale >= 1 ? h * scale : even(h * scale);
+    const texture = this.textures.createCanvas(key, cell, cell);
+    const ctx = texture.context;
+    ctx.imageSmoothingEnabled = scale < 1;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, face.x, face.y, face.width, h, Math.floor((cell - dw) / 2), Math.floor((cell - dh) / 2), dw, dh);
+    texture.refresh();
+    return key;
+  }
+
   // Casella sotto il dito (la più vicina, se è fuori dalla griglia).
   cellAt(pointer) {
     const { L } = this;
@@ -231,15 +262,8 @@ export class AyodokuScene extends Phaser.Scene {
     const room = this.L.cell - 4;
     let sprite;
     if (mark === 'ayo') {
-      sprite = this.add.image(x, y, this.faceKey);
-      // sempre per un fattore intero; se la casella è più piccola della faccia si vede la parte centrale
-      const { width: w, height: h } = sprite;
-      const scale = Math.max(1, Math.floor(room / Math.max(w, h)));
-      sprite.setScale(scale);
-      const cw = Math.min(w, Math.floor(room / scale));
-      const ch = Math.min(h, Math.floor(room / scale));
-      const cropY = Math.floor((h - ch) / 2);
-      sprite.setCrop(Math.floor((w - cw) / 2), cropY, cw, ch);
+      const half = Math.floor(this.L.cell / 2);
+      sprite = this.add.image(x - half, y - half, this.cellFace()).setOrigin(0);
     } else {
       sprite = this.add.image(x, y, 'ayodoku:x', { auto: 0, wrong: 1, x: 2 }[mark]);
       sprite.setScale(Math.max(1, Math.floor(room / 11)));
