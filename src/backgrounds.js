@@ -200,6 +200,21 @@ function rgbToHsl({ r, g, b }) {
   return { h: h / 6, s, l };
 }
 
+// Sfondo a grandezza naturale (1 pixel del disegno = 1 pixel) nel rettangolo `rect`, per la Classifica: Ayo ci sta
+// davanti a scala 1, coi piedi su `groundY`, nelle stesse proporzioni della Home. Fermo: niente nuvole che si muovono.
+export function backgroundWindow(scene, item, rect, groundY) {
+  const container = new Phaser.GameObjects.Container(scene, 0, 0);
+  const key = backgroundTexture(scene, item);
+  const ground = key ? item.ground : SKY_GROUND;
+  const image = Number.isInteger(ground)
+    ? groundedImage(scene, key ?? skyTexture(scene), rect, groundY, ground)
+    : coverImage(scene, key, rect);
+  container.add(image);
+  const topKey = key && item.top && itemTextureKey(item.top);
+  if (topKey && scene.textures.exists(topKey)) container.add(topImage(scene, topKey, rect, image.scaleX));
+  return container;
+}
+
 // Miniatura di uno sfondo per le card di negozio e guardaroba, centrata in (cx, cy): in verticale, con la
 // parte che si vede nella Home del telefono (THUMB_CROP, attorno alla riga "ground"), striscia "top" compresa.
 const THUMB_CROP = { x: 6, w: 78, h: 116, above: 105 };

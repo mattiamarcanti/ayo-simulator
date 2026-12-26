@@ -4,13 +4,14 @@
 //   (un circuito o una modalità alla volta: si cambia con le frecce).
 //   Sotto ogni punteggio: quello di base e il moltiplicatore della felicità di quella partita.
 //
-// Giocatori: una riga per giocatore: posizione, il suo Ayo vestito com'è adesso, nome, livello, punti aura, felicità
+// Giocatori: una riga per giocatore: posizione, il suo Ayo vestito com'è adesso davanti al suo sfondo, nome, livello, punti aura, felicità
 // e ultimo accesso (o "Online").
 // Finché la propria card è più in basso di quello che si vede, una copia resta fissa in fondo, sotto una barra.
 // Record: un riquadro per classifica coi primi TOP e, se si è più in basso, la propria riga staccata sotto.
 // I dati arrivano dal database online (auraLeaderboard e gameRecords in cloud.js): serve internet.
 import { COLORS, HAPPINESS_SCORE_STEP, TEXT_SIZE, levelColors } from '../config.js';
-import { defaultEquipped } from '../catalog.js';
+import { backgroundWindow } from '../backgrounds.js';
+import { defaultEquipped, getItem } from '../catalog.js';
 import { auraLeaderboard, cloudMessage, gameRecords, getPlayer } from '../cloud/cloud.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { playSfx } from '../audio/sfx.js';
@@ -34,12 +35,13 @@ const TABS = [['players', 'Giocatori'], ['records', 'Record']];
 const TAB_H = 44;
 const TAB_GAP = 8;
 const INFO_H = 28; // riga "Sei 3° su 12"
-const ROW_H = 100; // il minimo perché ci stia Ayo intero (98 pixel)
+const ROW_H = 104; // il minimo perché ci stia Ayo intero (98 pixel) col terreno sotto i piedi
 const GAP = 6;
 const PIN_BOTTOM = 8; // spazio sotto la propria card fissa in fondo
 const PIN_GAP = 10; // tra la barra e la card fissa
-const PLACE_W = 56; // colonna della posizione
-const AYO_W = 50;
+const PLACE_W = 40; // colonna della posizione
+const AYO_W = 66; // riquadro con lo sfondo e Ayo davanti
+const AYO_FEET = 4; // terreno che si vede sotto i piedi
 // riquadri dei record
 const TOP = 10; // righe per classifica
 const KART_TOP = 4; // righe per circuito nei tempi di Ayo Kart
@@ -348,17 +350,19 @@ export class LeaderboardScene extends Phaser.Scene {
     const small = { size: TEXT_SIZE.small, add: false };
     const midY = ROW_H / 2;
     row.add(pixelText(this, PLACE_W / 2 + 2, midY, String(player.place), {
-      size: player.place < 1000 ? TEXT_SIZE.normal : TEXT_SIZE.small,
+      size: player.place < 100 ? TEXT_SIZE.normal : TEXT_SIZE.small,
       color: PLACE_COLORS[player.place] ?? COLORS.mist,
       add: false,
     }).setOrigin(0.5));
 
-    // i suoi vestiti; chi non ha ancora un salvataggio online ha quelli di partenza
+    // i suoi vestiti e il suo sfondo; chi non ha ancora un salvataggio online ha quelli di partenza
     const ayoX = PLACE_W + AYO_W / 2;
-    g.fillStyle(hex(COLORS.ink), 0.35).fillEllipse(ayoX, ROW_H - 5, 36, 6);
-    row.add(new AyoSprite(this, ayoX, ROW_H - 1, player.equipped ?? defaultEquipped(), { scale: 1 }));
+    const equipped = player.equipped ?? defaultEquipped();
+    const feetY = ROW_H - 2 - AYO_FEET;
+    row.add(backgroundWindow(this, getItem(equipped.background), { x: PLACE_W, y: 2, w: AYO_W, h: ROW_H - 4 }, feetY));
+    row.add(new AyoSprite(this, ayoX, feetY, equipped, { scale: 1 }));
 
-    const textX = PLACE_W + AYO_W + 10;
+    const textX = PLACE_W + AYO_W + 8;
     const name = String(player.player_name ?? '?');
     const fits = name.length * TEXT_SIZE.normal <= w - textX - 8;
     row.add(pixelText(this, textX, 16, name, { size: fits ? TEXT_SIZE.normal : TEXT_SIZE.small, add: false })
