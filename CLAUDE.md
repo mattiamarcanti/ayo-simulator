@@ -99,7 +99,7 @@ Slot modificabili, che sono anche le categorie (schede) di Negozio e Guardaroba,
 | --- | --- | --- |
 | `held` | OGGETTI | oggetto in mano: Lacca per Mullet, Tartare Salmone, Iphone Duo, Bastone Nukk (solo l'oggetto, disegnato sopra le braccia e la maglia) |
 | `accessory` | ACCESSORI | Collana Trap, Occhiali veloci, Balaklava e Casco moto (questi due sostituiscono la testa) |
-| `shirt` | SOPRA | Maglietta bianca, Felpa da Maranza, Maglietta Yamal, Addominali Gattouz, Giacca North Face |
+| `shirt` | SOPRA | Maglietta Bianca, Maglietta Nera, Maglietta Concerto, Maglietta Temu, Maglietta Gaming, Maglietta Indie, Maglietta Militare, Maglietta Snipes, Maglietta Souvenir, Maglietta Superman, Felpa da Maranza, Maglietta Yamal, Addominali Gattouz, Giacca North Face |
 | `pants` | SOTTO | Cargo neri, Jeans baggy, Gonnellina rosa |
 | `shoes` | SCARPE | Scarpe nere, Jordan 1, Scarpe clean |
 | `outfit` | OUTFIT | Pallavolo (maglia, pantaloncini e scarpe nere), Babbo Natale (giacca, pantaloni con gli stivali, cappello), Super Ayo (costume intero col mantello: resta solo la testa). Con un outfit si tiene solo l'oggetto in mano (con Super Ayo nemmeno quello) |
@@ -122,7 +122,7 @@ Catalogo in `data/items.json`. Aggiungere un oggetto non deve richiedere modific
 [
   {
     "id": "shirt_white",
-    "name": "Maglietta bianca",
+    "name": "Maglietta Bianca",
     "slot": "shirt",
     "image": "assets/ayo/items/shirt_white.png",
     "price": 0,
@@ -145,7 +145,7 @@ Campi opzionali previsti: `tint` (colorazione via `setTint()`, funziona bene sui
 
 Nel negozio e nel guardaroba gli oggetti di ogni scheda sono ordinati per prezzo, dal meno caro al più caro (`getEntries` in `ShopScene.js` e `WardrobeScene.js`; nel guardaroba la card "nessuno" resta prima). Oggetti e sfondi non hanno descrizione: nei dettagli ci sono solo nome, prezzo o stato (resta "Disegno in arrivo" per quelli non ancora disegnati). Nei dettagli di un outfit nel negozio c'è "Con gli outfit non è possibile indossare accessori e vestiti" (`OUTFIT_NOTE` in `ShopScene.js`, su due righe: `wrap` e `compact` di `detailText`).
 
-**Prezzi** (in `data/items.json`): Felpa da Maranza 10.000, Maglietta Yamal 12.500, Addominali Gattouz 15.000, Giacca North Face 14.000, Jeans baggy 7.500, Gonnellina rosa 10.000, Jordan 1 8.000, Scarpe clean 7.500, outfit (Pallavolo, Babbo Natale) 20.000, Super Ayo 30.000, Ayo Robot e Baby Ayo 30.000, Casco moto 5.000, Balaklava 2.000, Occhiali veloci 1.500, Collana Trap 700, Lacca per Mullet 1.000, Tartare Salmone 1.000, Iphone Duo 1.500, Bastone Nukk 10.000. Sfondi: GTA 6 8.000, Natale 1.000, Post Instagram 5.000, Dark Ayo 6.000, Cyberpunk 7.000. Maglietta bianca, cargo neri, scarpe nere e cielo azzurro sono gratis e già posseduti.
+**Prezzi** (in `data/items.json`): Maglietta Nera 1.000, Magliette Indie e Souvenir 5.000, Temu, Militare e Snipes 5.500, Concerto, Gaming e Superman 6.000, Felpa da Maranza 10.000, Maglietta Yamal 12.500, Addominali Gattouz 15.000, Giacca North Face 14.000, Jeans baggy 7.500, Gonnellina rosa 10.000, Jordan 1 8.000, Scarpe clean 7.500, outfit (Pallavolo, Babbo Natale) 20.000, Super Ayo 30.000, Ayo Robot e Baby Ayo 30.000, Casco moto 5.000, Balaklava 2.000, Occhiali veloci 1.500, Collana Trap 700, Lacca per Mullet 1.000, Tartare Salmone 1.000, Iphone Duo 1.500, Bastone Nukk 10.000. Sfondi: GTA 6 8.000, Natale 1.000, Post Instagram 5.000, Dark Ayo 6.000, Cyberpunk 7.000. Maglietta Bianca, cargo neri, scarpe nere e cielo azzurro sono gratis e già posseduti.
 
 Le varianti colore via `tint` restano possibili, ma il catalogo ora contiene solo i capi disegnati dall'autore.
 

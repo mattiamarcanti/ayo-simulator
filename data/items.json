@@ -61,11 +61,74 @@
   },
   {
     "id": "shirt_white",
-    "name": "Maglietta bianca",
+    "name": "Maglietta Bianca",
     "slot": "shirt",
     "image": "assets/ayo/items/maglia_ maglietta bianca_ayo_1.png",
     "price": 0,
     "default": true
+  },
+  {
+    "id": "shirt_concert",
+    "name": "Maglietta Concerto",
+    "slot": "shirt",
+    "image": "assets/ayo/items/maglia_ maglietta concerto_ayo_1.png",
+    "price": 6000
+  },
+  {
+    "id": "shirt_temu",
+    "name": "Maglietta Temu",
+    "slot": "shirt",
+    "image": "assets/ayo/items/maglia_ maglietta temu_ayo_1.png",
+    "price": 5500
+  },
+  {
+    "id": "shirt_gaming",
+    "name": "Maglietta Gaming",
+    "slot": "shirt",
+    "image": "assets/ayo/items/maglia_ maglietta gaming_ayo_1.png",
+    "price": 6000
+  },
+  {
+    "id": "shirt_indie",
+    "name": "Maglietta Indie",
+    "slot": "shirt",
+    "image": "assets/ayo/items/maglia_ maglietta indie_ayo_1.png",
+    "price": 5000
+  },
+  {
+    "id": "shirt_military",
+    "name": "Maglietta Militare",
+    "slot": "shirt",
+    "image": "assets/ayo/items/maglia_ maglietta militare_ayo_1.png",
+    "price": 5500
+  },
+  {
+    "id": "shirt_black",
+    "name": "Maglietta Nera",
+    "slot": "shirt",
+    "image": "assets/ayo/items/maglia_ maglietta nera_ayo_1.png",
+    "price": 1000
+  },
+  {
+    "id": "shirt_snipes",
+    "name": "Maglietta Snipes",
+    "slot": "shirt",
+    "image": "assets/ayo/items/maglia_ maglietta snipes_ayo_1.png",
+    "price": 5500
+  },
+  {
+    "id": "shirt_souvenir",
+    "name": "Maglietta Souvenir",
+    "slot": "shirt",
+    "image": "assets/ayo/items/maglia_ maglietta souvenir_ayo_1.png",
+    "price": 5000
+  },
+  {
+    "id": "shirt_superman",
+    "name": "Maglietta Superman",
+    "slot": "shirt",
+    "image": "assets/ayo/items/maglia_ maglietta superman_ayo_1.png",
+    "price": 6000
   },
   {
     "id": "sweatshirt_maranza",
