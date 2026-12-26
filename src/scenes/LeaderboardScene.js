@@ -1,6 +1,7 @@
 // Classifica di tutti i giocatori per punti aura, aperta dal pulsante col podio della Home.
 // Una riga per giocatore: posizione, il suo Ayo vestito com'è adesso, nome, livello, punti aura, felicità
 // e ultimo accesso (o "Online").
+// Finché la propria card è più in basso di quello che si vede, una copia resta fissa in fondo, sotto una barra.
 // I dati arrivano dal database online (auraLeaderboard in cloud.js): serve internet.
 import { COLORS, TEXT_SIZE, levelColors } from '../config.js';
 import { defaultEquipped } from '../catalog.js';
@@ -20,6 +21,8 @@ const HEADER_H = 56;
 const INFO_H = 32; // riga "Sei 3° su 12"
 const ROW_H = 100; // il minimo perché ci stia Ayo intero (98 pixel)
 const GAP = 6;
+const PIN_BOTTOM = 8; // spazio sotto la propria card fissa in fondo
+const PIN_GAP = 10; // tra la barra e la card fissa
 const PLACE_W = 56; // colonna della posizione
 const AYO_W = 50;
 const ONLINE_S = 90; // online = attività negli ultimi 90 secondi (il gioco aperto si fa vivo ogni 30)
@@ -53,6 +56,7 @@ export class LeaderboardScene extends Phaser.Scene {
     this.players = [];
     this.rows = new Map(); // righe già create: indice -> Container
     this.shownAt = null;
+    this.pinned = null; // { box, index }: la propria card fissa in fondo
     this.cameras.main.setBackgroundColor(COLORS.ink);
 
     this.add.graphics().fillStyle(hex(COLORS.slate)).fillRect(0, headerBottom, W, 2);
@@ -95,7 +99,22 @@ export class LeaderboardScene extends Phaser.Scene {
     const me = this.players.find((p) => p.is_me);
     if (me) this.info.setText(`Sei ${me.place}° su ${this.players.length}`);
     this.scroll.setContentHeight(this.players.length * (ROW_H + GAP) - GAP + MARGIN);
+    if (me) this.createPinned(me);
     this.showRows();
+  }
+
+  // La propria card fissa in fondo allo schermo, staccata dalla classifica da una barra.
+  createPinned(me) {
+    const { x, bottom } = this.scroll.rect;
+    const W = this.scale.width;
+    const y = bottom - PIN_BOTTOM - ROW_H;
+    const barY = y - PIN_GAP;
+    const g = new Phaser.GameObjects.Graphics(this);
+    g.fillStyle(hex(COLORS.ink)).fillRect(0, barY, W, this.scale.height - barY);
+    g.fillStyle(hex(COLORS.slateLight)).fillRect(0, barY, W, 4);
+    const row = this.createRow(me, y);
+    row.x = x;
+    this.pinned = { box: this.add.container(0, 0, [g, row]), index: this.players.indexOf(me) };
   }
 
   // Crea le righe quando servono e nasconde quelle fuori dal riquadro: i giocatori possono essere tanti.
@@ -103,6 +122,8 @@ export class LeaderboardScene extends Phaser.Scene {
     const { scrollY, rect } = this.scroll;
     this.shownAt = scrollY;
     const step = ROW_H + GAP;
+    // la card fissa sparisce quando quella vera, salendo, arriva nello stesso punto
+    if (this.pinned) this.pinned.box.setVisible(this.pinned.index * step - scrollY > rect.height - PIN_BOTTOM - ROW_H);
     const first = Math.max(0, Math.floor(scrollY / step));
     const last = Math.min(this.players.length - 1, Math.floor((scrollY + rect.height) / step));
     for (const [i, row] of this.rows) row.setVisible(i >= first && i <= last);
