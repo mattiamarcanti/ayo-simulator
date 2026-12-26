@@ -38,7 +38,7 @@ const PULL_MS = 30000; // tornando al gioco dopo almeno questo tempo si riguarda
 const CHANGES_MS = 60000; // ogni quanto, al massimo, si chiede se l'admin ha cambiato qualcosa
 const APPLIED_KEY = 'ayo-simulator-admin-changes'; // modifiche dell'admin già applicate (per non rifarle)
 // schermate che si possono ricostruire se arriva un salvataggio più recente da un altro dispositivo
-const SAFE_SCENES = ['Home', 'Minigames', 'Shop', 'Wardrobe', 'Characters', 'Settings'];
+const SAFE_SCENES = ['Home', 'Minigames', 'Shop', 'Wardrobe', 'Characters', 'Settings', 'Leaderboard'];
 
 // Messaggi per il giocatore, dagli errori di Supabase e delle funzioni del database.
 const MESSAGES = {
@@ -466,6 +466,21 @@ export const syncStatus = () => ({ pending: outbox.length, lastSync, problem: la
 export async function playerRpc(name, args) {
   if (!CLOUD_ENABLED || !player || !(await ensureLinked())) throw new Error('Telefono non collegato a un giocatore');
   return api.rpc(name, args);
+}
+
+// Classifica di tutti i giocatori per punti aura: { ok: true, rows: [{ place, player_name, aura, equipped, is_me,
+// happiness, seen_seconds }] } (seen_seconds = secondi dall'ultima attività, null = mai entrato) oppure { ok: false, error }. Prima manda i progressi di questo telefono, così la propria riga è aggiornata.
+export async function auraLeaderboard() {
+  if (!CLOUD_ENABLED) return { ok: false, error: 'disabled' };
+  if (!player) return { ok: false, error: 'no_player' };
+  try {
+    await flush();
+    const rows = await playerRpc('aura_leaderboard');
+    return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+  } catch (error) {
+    if (!error?.offline) console.warn('[cloud] classifica non letta', error);
+    return failure(error);
+  }
 }
 
 // ------------------------------------------------------------------ account

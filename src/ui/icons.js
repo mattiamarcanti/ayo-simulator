@@ -35,6 +35,25 @@ const ICONS = {
       '..111111..',
     ],
   },
+  // classifica: il podio con la stella sopra al primo
+  podium: {
+    palette: { 1: COLORS.ink, 2: COLORS.gold, 3: COLORS.orange, 4: COLORS.mist },
+    data: [
+      '.......2.......',
+      '.....22222.....',
+      '......222......',
+      '......2.2......',
+      '...............',
+      '.....11111.....',
+      '.....12221.....',
+      '.111112221.....',
+      '.144412221.....',
+      '.1444122211111.',
+      '.1444122213331.',
+      '.1444122213331.',
+      '.1111111111111.',
+    ],
+  },
   shop: {
     palette: { 1: COLORS.ink, 2: COLORS.orange, 3: COLORS.red, 5: COLORS.gold },
     data: [

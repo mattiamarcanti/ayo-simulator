@@ -29,6 +29,7 @@ const HEADER_COIN_DIGITS = 5; // monete a grandezza normale fino a 99999, oltre 
 const BAR_H = 72;
 const BUTTON_H = 56;
 const PLAY_H = 60; // pulsante "Gioca!"
+const RANK_SIZE = 48; // pulsante della classifica, sullo sfondo in alto a destra
 // riga della felicità, tra Ayo e il pulsante dei minigiochi
 const HAPPY_H = 48;
 const HAPPY_GAP = 12;
@@ -60,6 +61,7 @@ export class HomeScene extends Phaser.Scene {
     this.drawBackground(L);
     this.createAyo(L);
     this.createHeader(L);
+    this.createRankButton(L);
     this.createHappiness(L);
     this.createPlayButton(L);
     this.createBottomBar(L);
@@ -209,6 +211,16 @@ export class HomeScene extends Phaser.Scene {
         showToast(this, `Ti mancano ${missing} punti AURA per raggiungere il livello ${level + 1}`, L.W / 2,
           L.headerBottom + 28, { maxWidth: L.right - L.left });
       });
+  }
+
+  // Classifica di tutti i giocatori: pulsante col podio sullo sfondo, in alto a destra.
+  createRankButton(L) {
+    new PixelButton(this, L.right - RANK_SIZE / 2, L.headerBottom + 12 + RANK_SIZE / 2, {
+      width: RANK_SIZE,
+      height: RANK_SIZE,
+      icon: iconKey('podium'),
+      onClick: () => goTo(this, 'Leaderboard'),
+    });
   }
 
   // Indicatore di felicità (barra a 10 tacche, una per giorno) e, di fianco, il pulsante dell'handshake di oggi.
