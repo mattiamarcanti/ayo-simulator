@@ -1,13 +1,24 @@
-// Classifica di tutti i giocatori per punti aura, aperta dal pulsante col podio della Home.
-// Una riga per giocatore: posizione, il suo Ayo vestito com'è adesso, nome, livello, punti aura, felicità
+// Classifica, aperta dal pulsante col podio della Home. Due schede:
+// - GIOCATORI: tutti i giocatori per punti aura;
+// - RECORD: i migliori di ogni minigioco (nome e punteggio) e i tempi più bassi di Ayodoku e di Ayo Kart
+//   (un circuito alla volta: si cambia con le frecce).
+//   Sotto ogni punteggio: quello di base e il moltiplicatore della felicità di quella partita.
+//
+// Giocatori: una riga per giocatore: posizione, il suo Ayo vestito com'è adesso, nome, livello, punti aura, felicità
 // e ultimo accesso (o "Online").
 // Finché la propria card è più in basso di quello che si vede, una copia resta fissa in fondo, sotto una barra.
-// I dati arrivano dal database online (auraLeaderboard in cloud.js): serve internet.
-import { COLORS, TEXT_SIZE, levelColors } from '../config.js';
+// Record: un riquadro per classifica coi primi TOP e, se si è più in basso, la propria riga staccata sotto.
+// I dati arrivano dal database online (auraLeaderboard e gameRecords in cloud.js): serve internet.
+import { COLORS, HAPPINESS_SCORE_STEP, TEXT_SIZE, levelColors } from '../config.js';
 import { defaultEquipped } from '../catalog.js';
-import { auraLeaderboard, cloudMessage } from '../cloud/cloud.js';
+import { auraLeaderboard, cloudMessage, gameRecords, getPlayer } from '../cloud/cloud.js';
 import { AyoSprite } from '../components/AyoSprite.js';
-import { HAPPINESS_DAYS, getHappinessLevel, levelInfo } from '../save.js';
+import { playSfx } from '../audio/sfx.js';
+import { MINIGAMES } from '../minigames/registry.js';
+import { MINIGAME_ID as AYODOKU, clockText } from '../minigames/ayodoku/AyodokuScene.js';
+import { MINIGAME_ID as AYO_KART, timeText } from '../minigames/ayoKart/AyoKartScene.js';
+import { CIRCUITS, CIRCUIT_IDS } from '../minigames/ayoKart/track.js';
+import { HAPPINESS_DAYS, formatMultiplier, getHappinessLevel, levelInfo } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { iconKey } from '../ui/icons.js';
 import { ScrollArea } from '../ui/ScrollArea.js';
@@ -18,16 +29,31 @@ import { enterScene, goTo, restartOnResize } from './nav.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
-const INFO_H = 32; // riga "Sei 3° su 12"
+const TABS = [['players', 'Giocatori'], ['records', 'Record']];
+const TAB_H = 44;
+const TAB_GAP = 8;
+const INFO_H = 28; // riga "Sei 3° su 12"
 const ROW_H = 100; // il minimo perché ci stia Ayo intero (98 pixel)
 const GAP = 6;
 const PIN_BOTTOM = 8; // spazio sotto la propria card fissa in fondo
 const PIN_GAP = 10; // tra la barra e la card fissa
 const PLACE_W = 56; // colonna della posizione
 const AYO_W = 50;
+// riquadri dei record
+const TOP = 10; // righe per classifica
+const KART_TOP = 4; // righe per circuito nei tempi di Ayo Kart
+const BOARD_HEAD = 56; // icona (36×36), nome del minigioco e cosa si misura
+const LINE_H = 26;
+const LINE2_H = 14; // in più per la riga piccola "Base 17.069 ×1.6"
+const PICKER_H = 40; // riga con le frecce per scegliere il circuito
+const BOARD_PAD = 8;
+const BOARD_GAP = 12;
 const ONLINE_S = 90; // online = attività negli ultimi 90 secondi (il gioco aperto si fa vivo ogni 30)
 const TICK_W = 4; // barretta della felicità: 10 tacche da 4 pixel
 const PLACE_COLORS = { 1: COLORS.gold, 2: COLORS.white, 3: COLORS.orange }; // oro, argento, bronzo
+
+// 12500 -> "12.500"
+const thousands = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+$)/g, '.');
 
 // Quanto tempo fa, corto: "Visto 12 min fa".
 function lastSeen(seconds) {
@@ -45,6 +71,11 @@ export class LeaderboardScene extends Phaser.Scene {
     super('Leaderboard');
   }
 
+  init(data) {
+    this.tab = TABS.some(([key]) => key === data?.tab) ? data.tab : 'players';
+    this.circuit = CIRCUITS[data?.circuit] ? data.circuit : CIRCUIT_IDS[0]; // circuito dei tempi di Ayo Kart
+  }
+
   create() {
     const W = this.scale.width;
     const safe = getSafeArea();
@@ -56,6 +87,7 @@ export class LeaderboardScene extends Phaser.Scene {
     this.players = [];
     this.rows = new Map(); // righe già create: indice -> Container
     this.shownAt = null;
+    this.results = {}; // risposte già arrivate, per scheda: cambiando scheda non si riscaricano
     this.pinned = null; // { box, index }: la propria card fissa in fondo
     this.cameras.main.setBackgroundColor(COLORS.ink);
 
@@ -64,36 +96,68 @@ export class LeaderboardScene extends Phaser.Scene {
     new PixelButton(this, left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Home') });
     pixelText(this, this.centerX, midY, 'Classifica').setOrigin(0.5);
 
-    this.info = pixelText(this, this.centerX, headerBottom + 2 + INFO_H / 2, '', { size: TEXT_SIZE.small, color: COLORS.gold })
+    const tabsTop = headerBottom + 2 + TAB_GAP;
+    const tabW = evenDown((this.rowW - TAB_GAP) / 2);
+    const tabFont = Math.max(...TABS.map(([, label]) => label.length)) * TEXT_SIZE.normal <= tabW - 8 ? TEXT_SIZE.normal : TEXT_SIZE.small;
+    this.tabButtons = TABS.map(([key, label], i) => new PixelButton(this, left + tabW / 2 + i * (tabW + TAB_GAP), tabsTop + TAB_H / 2, {
+      width: tabW, height: TAB_H, label, fontSize: tabFont, onClick: () => this.openTab(key),
+    }));
+
+    const infoTop = tabsTop + TAB_H;
+    this.info = pixelText(this, this.centerX, infoTop + INFO_H / 2, '', { size: TEXT_SIZE.small, color: COLORS.gold })
       .setOrigin(0.5);
-    const top = headerBottom + 2 + INFO_H;
+    const top = infoTop + INFO_H;
     this.scroll = new ScrollArea(this, left, top, this.rowW, this.scale.height - top - safe.bottom);
 
     this.message = pixelText(this, this.centerX, top + 80, '', {
       size: TEXT_SIZE.small, color: COLORS.mist, align: 'center', wrapWidth: this.rowW,
     }).setOrigin(0.5);
     this.retry = new PixelButton(this, this.centerX, top + 150, {
-      width: 160, height: 48, label: 'Riprova', onClick: () => this.loadPlayers(),
+      width: 160, height: 48, label: 'Riprova', onClick: () => this.loadTab(),
     });
 
-    restartOnResize(this);
+    restartOnResize(this, () => ({ tab: this.tab, circuit: this.circuit }));
     enterScene(this);
-    this.loadPlayers();
+    this.loadTab();
   }
 
-  async loadPlayers() {
+  openTab(tab) {
+    if (this.tab === tab) return;
+    this.tab = tab;
+    playSfx('tick');
+    this.loadTab();
+  }
+
+  // Svuota l'elenco e mostra la scheda scelta (la prima volta scarica i dati).
+  async loadTab() {
+    const { tab } = this;
+    this.tabButtons.forEach((button, i) => button.setHighlighted(TABS[i][0] === tab));
+    this.scroll.clear();
+    this.rows.clear();
+    this.players = [];
+    this.shownAt = null;
+    this.pinned?.box.destroy();
+    this.pinned = null;
+    this.info.setText('');
     this.retry.setVisible(false);
     this.message.setText('Carico la classifica...');
     // la scena si può chiudere o ricostruire mentre si aspetta: vale solo l'ultima richiesta
     const request = {};
     this.request = request;
-    const result = await auraLeaderboard();
+    const result = this.results[tab]
+      ?? await (tab === 'records' ? gameRecords(MINIGAMES.map((game) => game.id)) : auraLeaderboard());
     if (this.request !== request || !this.sys.isActive()) return;
     if (!result.ok) {
       this.message.setText(cloudMessage(result.error));
       this.retry.setVisible(result.error !== 'disabled' && result.error !== 'no_player');
       return;
     }
+    this.results[tab] = result;
+    if (tab === 'records') this.showRecords(result);
+    else this.showPlayers(result);
+  }
+
+  showPlayers(result) {
     this.message.setText(result.rows.length ? '' : 'Ancora nessun giocatore.');
     this.players = result.rows;
     const me = this.players.find((p) => p.is_me);
@@ -101,6 +165,124 @@ export class LeaderboardScene extends Phaser.Scene {
     this.scroll.setContentHeight(this.players.length * (ROW_H + GAP) - GAP + MARGIN);
     if (me) this.createPinned(me);
     this.showRows();
+  }
+
+  // Scheda RECORD: un riquadro per minigioco, nell'ordine del registro; sotto Ayo Kart e Ayodoku anche i tempi.
+  showRecords({ scores, times, kartTimes }) {
+    this.message.setText('');
+    this.info.setText('I migliori di ogni minigioco');
+    let y = 0;
+    for (const game of MINIGAMES) {
+      game.createIcon?.(this);
+      y = this.addBoard(y, game, 'Punteggio più alto', scores[game.id], (row) => thousands(row.best_score));
+      if (game.id === AYO_KART) {
+        const list = kartTimes?.filter((row) => row.circuit === this.circuit);
+        y = this.addBoard(y, game, 'Tempo più basso', list, (row) => timeText(row.best_ms / 1000), { circuits: true, top: KART_TOP });
+      }
+      if (game.id === AYODOKU) y = this.addBoard(y, game, 'Tempo più basso', times, (row) => clockText(row.best_ms));
+    }
+    this.scroll.setContentHeight(y - BOARD_GAP + MARGIN);
+  }
+
+  // Passa al circuito prima o dopo: l'elenco si rifà e resta allo stesso punto dello scorrimento.
+  stepCircuit(step) {
+    const n = CIRCUIT_IDS.length;
+    this.circuit = CIRCUIT_IDS[(CIRCUIT_IDS.indexOf(this.circuit) + step + n) % n];
+    playSfx('tick');
+    const { scrollY } = this.scroll;
+    this.scroll.clear();
+    this.showRecords(this.results.records);
+    this.scroll.setScroll(scrollY);
+  }
+
+  // Il nome del circuito tra due frecce, sulla riga che comincia a y dentro il riquadro `board`.
+  circuitPicker(board, y) {
+    const w = this.rowW;
+    const cy = y + PICKER_H / 2;
+    const name = CIRCUITS[this.circuit].name.replace(/^Circuito di /, '');
+    const size = name.length * TEXT_SIZE.normal <= w - 88 ? TEXT_SIZE.normal : TEXT_SIZE.small;
+    board.add(pixelText(this, w / 2, cy, name, { size, add: false }).setOrigin(0.5));
+    for (const step of [-1, 1]) {
+      const ax = step < 0 ? 26 : w - 26;
+      const arrow = new Phaser.GameObjects.Graphics(this);
+      arrow.fillStyle(hex(COLORS.gold)).fillTriangle(ax - 6 * step, cy - 9, ax - 6 * step, cy + 9, ax + 6 * step, cy);
+      const zone = new Phaser.GameObjects.Zone(this, ax, cy, 52, 44).setInteractive({ useHandCursor: true });
+      // vale alzando il dito, se non si stava scorrendo
+      zone.on('pointerup', () => {
+        if (this.scroll.drag && !this.scroll.drag.moved) this.stepCircuit(step);
+      });
+      board.add([arrow, zone]);
+    }
+  }
+
+  // Un riquadro dei record (circuits: con le frecce dei circuiti in alto; top: quante righe). Restituisce dove comincia quello dopo.
+  addBoard(y, game, subtitle, list, valueOf, { circuits = false, top = TOP } = {}) {
+    const w = this.rowW;
+    const mine = getPlayer()?.name;
+    const shown = (list ?? []).slice(0, top);
+    const me = (list ?? []).slice(top).find((row) => row.player_name === mine);
+    const small = { size: TEXT_SIZE.small, add: false };
+    const board = new Phaser.GameObjects.Container(this, 0, y);
+    const g = new Phaser.GameObjects.Graphics(this);
+    board.add(g);
+
+    board.add(new Phaser.GameObjects.Image(this, 10, 10, game.icon).setOrigin(0));
+    board.add(pixelText(this, 56, 21, game.name, {
+      size: game.name.length * TEXT_SIZE.normal <= w - 56 - 8 ? TEXT_SIZE.normal : TEXT_SIZE.small, add: false,
+    }).setOrigin(0, 0.5));
+    board.add(pixelText(this, 56, 39, subtitle, { ...small, color: COLORS.mist }).setOrigin(0, 0.5));
+
+    let lineY = BOARD_HEAD;
+    if (circuits) {
+      this.circuitPicker(board, lineY);
+      lineY += PICKER_H;
+    }
+    const addLine = (row) => {
+      const isMe = row.player_name === mine;
+      const midY = lineY + LINE_H / 2;
+      // col moltiplicatore la riga è più alta: sotto al nome c'è il punteggio prima della felicità
+      const mult = Number(row.multiplier) || 0;
+      const h = LINE_H + (mult ? LINE2_H : 0);
+      lines.push({ y: lineY, h, isMe });
+      board.add(pixelText(this, 28, lineY + h / 2, String(row.place), { ...small, color: PLACE_COLORS[row.place] ?? COLORS.mist }).setOrigin(0.5));
+      const name = String(row.player_name ?? '?');
+      const text = valueOf(row);
+      // se non ci stanno, prima diventa piccolo il nome e poi anche il valore
+      const roomy = 48 + name.length * TEXT_SIZE.small + 8 + text.length * TEXT_SIZE.normal <= w - 12;
+      const value = pixelText(this, w - 12, midY, text, {
+        size: roomy ? TEXT_SIZE.normal : TEXT_SIZE.small, color: COLORS.gold, add: false,
+      }).setOrigin(1, 0.5);
+      const fits = name.length * TEXT_SIZE.normal <= w - 12 - value.width - 8 - 48;
+      board.add([value, pixelText(this, 48, midY, name, { size: fits ? TEXT_SIZE.normal : TEXT_SIZE.small, add: false }).setOrigin(0, 0.5)]);
+      if (mult) {
+        const base = pixelText(this, 48, midY + 17, `Base ${thousands(row.base_score)}`, { ...small, color: COLORS.mist }).setOrigin(0, 0.5);
+        const mood = getHappinessLevel(Math.round((mult - 1) / HAPPINESS_SCORE_STEP));
+        board.add([base, pixelText(this, w - 12, midY + 17, `Felicità ${formatMultiplier(mult)}`, { ...small, color: mood.color }).setOrigin(1, 0.5)]);
+      }
+      lineY += h;
+    };
+    const lines = [];
+    shown.forEach(addLine);
+    let barY = null;
+    if (me) {
+      barY = lineY + 4;
+      lineY += 10;
+      addLine(me);
+    }
+    if (!shown.length) {
+      board.add(pixelText(this, w / 2, lineY + LINE_H / 2, list ? 'Ancora nessun record' : 'Classifica non disponibile', { ...small, color: COLORS.mist }).setOrigin(0.5));
+      lineY += LINE_H;
+    }
+
+    const height = lineY + BOARD_PAD;
+    g.fillStyle(hex(COLORS.slate)).fillRoundedRect(0, 0, w, height, 6);
+    g.fillStyle(hex(COLORS.ink)).fillRect(8, BOARD_HEAD - 4, w - 16, 2);
+    if (barY !== null) g.fillStyle(hex(COLORS.slateLight)).fillRect(8, barY, w - 16, 2);
+    // la propria riga, coi colori della propria card tra i giocatori
+    g.fillStyle(hex(COLORS.teal));
+    for (const line of lines) if (line.isMe) g.fillRoundedRect(6, line.y, w - 12, line.h, 4);
+    this.scroll.add(board);
+    return y + height + BOARD_GAP;
   }
 
   // La propria card fissa in fondo allo schermo, staccata dalla classifica da una barra.

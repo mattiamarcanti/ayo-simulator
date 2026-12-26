@@ -219,7 +219,7 @@ export class HomeScene extends Phaser.Scene {
       width: RANK_SIZE,
       height: RANK_SIZE,
       icon: iconKey('podium'),
-      onClick: () => goTo(this, 'Leaderboard'),
+      onClick: () => goTo(this, 'Leaderboard', { tab: 'players' }),
     });
   }
 

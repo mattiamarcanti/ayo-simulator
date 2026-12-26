@@ -469,7 +469,8 @@ export async function playerRpc(name, args) {
 }
 
 // Classifica di tutti i giocatori per punti aura: { ok: true, rows: [{ place, player_name, aura, equipped, is_me,
-// happiness, seen_seconds }] } (seen_seconds = secondi dall'ultima attività, null = mai entrato) oppure { ok: false, error }. Prima manda i progressi di questo telefono, così la propria riga è aggiornata.
+// happiness, seen_seconds }] } (seen_seconds = secondi dall'ultima attività, null = mai entrato) oppure
+// { ok: false, error }. Prima manda i progressi di questo telefono, così la propria riga è aggiornata.
 export async function auraLeaderboard() {
   if (!CLOUD_ENABLED) return { ok: false, error: 'disabled' };
   if (!player) return { ok: false, error: 'no_player' };
@@ -479,6 +480,36 @@ export async function auraLeaderboard() {
     return { ok: true, rows: Array.isArray(rows) ? rows : [] };
   } catch (error) {
     if (!error?.offline) console.warn('[cloud] classifica non letta', error);
+    return failure(error);
+  }
+}
+
+// Record dei minigiochi: { ok: true, scores: { idMinigioco: righe }, times: righe, kartTimes: righe } oppure { ok: false, error }.
+// Righe: [{ place, player_name, best_score, base_score, multiplier }] (al massimo 100; base_score = punteggio prima
+// del moltiplicatore della felicità), nei tempi di Ayodoku best_ms al posto di
+// best_score, in quelli di Ayo Kart anche circuit (tutti i circuiti insieme); null = quella classifica non si è potuta leggere.
+export async function gameRecords(ids) {
+  if (!CLOUD_ENABLED) return { ok: false, error: 'disabled' };
+  if (!player) return { ok: false, error: 'no_player' };
+  const board = async (name, args) => {
+    try {
+      const rows = await playerRpc(name, { ...args, p_limit: 100 });
+      return Array.isArray(rows) ? rows : null;
+    } catch (error) {
+      if (error?.offline) throw error;
+      console.warn('[cloud] record non letti', name, args, error);
+      return null;
+    }
+  };
+  try {
+    await flush();
+    const [times, kartTimes, ...scores] = await Promise.all([
+      board('ayodoku_times'),
+      board('kart_times'),
+      ...ids.map((id) => board('leaderboard', { p_minigame: id })),
+    ]);
+    return { ok: true, scores: Object.fromEntries(ids.map((id, i) => [id, scores[i]])), times, kartTimes };
+  } catch (error) {
     return failure(error);
   }
 }

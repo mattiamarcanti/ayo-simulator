@@ -36,7 +36,9 @@
 --   solo il necessario, e su ogni tabella c'è la Row Level Security (ognuno vede solo le sue righe).
 -- - Le viste player_overview (col codice di recupero) e daily_activity sono solo per l'amministratore
 --   (dashboard di Supabase).
--- - Le classifiche si leggono con le funzioni leaderboard() (un minigioco: solo nome e punteggio) e
+-- - Le classifiche si leggono con le funzioni leaderboard() (un minigioco: solo nome, punteggio e
+--   moltiplicatore della felicità),
+--   ayodoku_times() e kart_times() (nome e miglior tempo) e
 --   aura_leaderboard() (tutti i giocatori: nome, punti aura e vestiti di Ayo).
 
 create extension if not exists pgcrypto with schema extensions; -- gen_random_bytes per i codici
@@ -362,14 +364,15 @@ begin
 end
 $$;
 
--- Classifica di un minigioco: il miglior punteggio (moltiplicato per la felicità) di ogni giocatore.
+-- Classifica di un minigioco: il miglior punteggio (moltiplicato per la felicità) di ogni giocatore, con il
+-- punteggio di base e il moltiplicatore di quella partita.
 create function public.leaderboard(p_minigame text, p_limit int default 20)
-returns table (place int, player_name text, best_score int, achieved_at timestamptz)
+returns table (place int, player_name text, best_score int, achieved_at timestamptz, base_score int, multiplier numeric)
 language sql stable security definer set search_path = ''
 as $$
-  select (rank() over (order by b.final_score desc))::int, p.name, b.final_score, b.ended_at
+  select (rank() over (order by b.final_score desc))::int, p.name, b.final_score, b.ended_at, b.base_score, b.multiplier
   from (
-    select distinct on (g.player_id) g.player_id, g.final_score, g.ended_at
+    select distinct on (g.player_id) g.player_id, g.final_score, g.ended_at, g.base_score, g.multiplier
     from public.game_runs g
     where g.minigame_id = p_minigame and g.completed
     order by g.player_id, g.final_score desc, g.ended_at
@@ -377,6 +380,56 @@ as $$
   join public.players p on p.id = b.player_id
   order by b.final_score desc, b.ended_at
   limit least(greatest(coalesce(p_limit, 20), 1), 100)
+$$;
+
+-- Tempi di Ayodoku: il tempo più basso (in millisecondi) di ogni giocatore tra le partite vinte.
+create function public.ayodoku_times(p_limit int default 20)
+returns table (place int, player_name text, best_ms int, achieved_at timestamptz)
+language sql stable security definer set search_path = ''
+as $$
+  select (rank() over (order by b.ms))::int, p.name, b.ms, b.ended_at
+  from (
+    select distinct on (t.player_id) t.player_id, t.ms, t.ended_at
+    from (
+      select g.player_id, g.ended_at,
+        case when g.stats ->> 'timeMs' ~ '^[0-9]{1,9}$' then (g.stats ->> 'timeMs')::int end as ms
+      from public.game_runs g
+      where g.minigame_id = 'ayodoku' and g.completed and g.stats ->> 'won' = 'true'
+    ) t
+    where t.ms > 0
+    order by t.player_id, t.ms, t.ended_at
+  ) b
+  join public.players p on p.id = b.player_id
+  order by b.ms, b.ended_at
+  limit least(greatest(coalesce(p_limit, 20), 1), 100)
+$$;
+
+-- Tempi di Ayo Kart: per ogni circuito, il tempo di gara più basso (in millisecondi) di ogni giocatore.
+-- Una riga per giocatore e circuito, prima i primi di tutti i circuiti; p_limit = righe per circuito.
+create function public.kart_times(p_limit int default 20)
+returns table (circuit text, place int, player_name text, best_ms int, achieved_at timestamptz)
+language sql stable security definer set search_path = ''
+as $$
+  select r.circuit, r.place, p.name, r.ms, r.ended_at
+  from (
+    select b.*,
+      (rank() over (partition by b.circuit order by b.ms))::int as place,
+      row_number() over (partition by b.circuit order by b.ms, b.ended_at) as n
+    from (
+      select distinct on (t.circuit, t.player_id) t.circuit, t.player_id, t.ms, t.ended_at
+      from (
+        select g.player_id, g.ended_at, g.stats ->> 'circuit' as circuit,
+          case when g.stats ->> 'timeMs' ~ '^[0-9]{1,9}$' then (g.stats ->> 'timeMs')::int end as ms
+        from public.game_runs g
+        where g.minigame_id = 'ayo_kart' and g.completed
+      ) t
+      where t.ms > 0 and t.circuit is not null
+      order by t.circuit, t.player_id, t.ms, t.ended_at
+    ) b
+  ) r
+  join public.players p on p.id = r.player_id
+  where r.n <= least(greatest(coalesce(p_limit, 20), 1), 100)
+  order by r.n, r.circuit
 $$;
 
 -- Classifica generale: tutti i giocatori in ordine di punti aura, coi vestiti che il loro Ayo ha addosso
@@ -514,14 +567,18 @@ revoke execute on function
   public.create_player(text),
   public.recover_player(text, text),
   public.leaderboard(text, int),
-  public.aura_leaderboard(int)
+  public.aura_leaderboard(int),
+  public.ayodoku_times(int),
+  public.kart_times(int)
 from public, anon;
 grant execute on function
   public.current_player_id(),
   public.create_player(text),
   public.recover_player(text, text),
   public.leaderboard(text, int),
-  public.aura_leaderboard(int)
+  public.aura_leaderboard(int),
+  public.ayodoku_times(int),
+  public.kart_times(int)
 to authenticated;
 
 revoke execute on all functions in schema private from public;
