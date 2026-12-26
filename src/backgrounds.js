@@ -6,8 +6,13 @@
 //   allineato in basso al centro (i bordi in eccesso vengono tagliati). Con "ground" (riga del PNG su cui
 //   poggia Ayo) l'immagine si allinea invece a quella riga, così Ayo sta sempre nello stesso punto del
 //   disegno (es. sulla sabbia), nella Home come nel guardaroba.
+//   "top" (facoltativo) è un secondo PNG largo uguale che resta sempre in cima all'area, qualunque sia
+//   l'altezza dello schermo (es. la testata di una rivista). "date" (facoltativo) scrive sul PNG mese e
+//   anno di oggi (backgroundDate.js).
 import { COLORS } from './config.js';
+import { dateKey, drawBackgroundDate } from './backgroundDate.js';
 import { itemTextureKey } from './catalog.js';
+import { SKY_GROUND, SKY_H, SKY_W, drawSkyArt } from './skyArt.js';
 import { iconKey } from './ui/icons.js';
 import { hex } from './utils.js';
 
@@ -22,16 +27,35 @@ export function createBackground(scene, item, rect, groundY) {
   const container = new Phaser.GameObjects.Container(scene, 0, 0);
   container.animate = () => {};
 
-  const key = item?.image && itemTextureKey(item.image);
-  if (key && scene.textures.exists(key)) {
-    container.add(Number.isInteger(item.ground) && groundY != null
+  const key = backgroundTexture(scene, item);
+  if (key) {
+    const image = Number.isInteger(item.ground) && groundY != null
       ? groundedImage(scene, key, rect, groundY, item.ground)
-      : coverImage(scene, key, rect));
+      : coverImage(scene, key, rect);
+    container.add(image);
+    const topKey = item.top && itemTextureKey(item.top);
+    if (topKey && scene.textures.exists(topKey)) container.add(topImage(scene, topKey, rect, image.scaleX));
   } else {
     const draw = BUILTIN[item?.builtin] ?? drawSky;
     draw(scene, container, rect, groundY);
   }
   return container;
+}
+
+// Texture del PNG di uno sfondo, con la data di oggi se ha "date" (rifatta quando cambia il mese); null se manca.
+function backgroundTexture(scene, item) {
+  const key = item?.image && itemTextureKey(item.image);
+  if (!key || !scene.textures.exists(key)) return null;
+  if (!item.date) return key;
+  const dated = `${key}:${dateKey()}`;
+  if (!scene.textures.exists(dated)) {
+    const source = scene.textures.get(key).getSourceImage();
+    const texture = scene.textures.createCanvas(dated, source.width, source.height);
+    texture.context.drawImage(source, 0, 0);
+    drawBackgroundDate(texture.context, item.date);
+    texture.refresh();
+  }
+  return dated;
 }
 
 function coverImage(scene, key, { x, y, w, h }) {
@@ -58,6 +82,16 @@ function groundedImage(scene, key, { x, y, w, h }, groundY, ground) {
     .setOrigin(0.5, 0)
     .setScale(scale)
     .setCrop(Math.floor((iw - cropW) / 2), cropTop, cropW, cropBottom - cropTop);
+}
+
+// Striscia "top": in alto al centro, ingrandita come lo sfondo.
+function topImage(scene, key, { x, y, w }, scale) {
+  const { width: iw, height: ih } = scene.textures.get(key).getSourceImage();
+  const cropW = Math.min(iw, Math.ceil(w / scale));
+  return new Phaser.GameObjects.Image(scene, Math.round(x + w / 2), y, key)
+    .setOrigin(0.5, 0)
+    .setScale(scale)
+    .setCrop(Math.floor((iw - cropW) / 2), 0, cropW, ih);
 }
 
 // Cielo a fasce, prato con bordo a scacchiera e due nuvole che scorrono.
@@ -166,10 +200,13 @@ function rgbToHsl({ r, g, b }) {
   return { h: h / 6, s, l };
 }
 
-// Miniatura di uno sfondo per le card di negozio e guardaroba, centrata in (cx, cy).
+// Miniatura di uno sfondo per le card di negozio e guardaroba, centrata in (cx, cy): in verticale, con la
+// parte che si vede nella Home del telefono (THUMB_CROP, attorno alla riga "ground"), striscia "top" compresa.
+const THUMB_CROP = { x: 6, w: 78, h: 116, above: 105 };
+
 export function backgroundThumbnail(scene, item, cx, cy, maxWidth, maxHeight) {
-  const w = Math.min(maxWidth, 48);
-  const h = Math.min(maxHeight, 48);
+  const h = Math.min(maxHeight, Math.floor((maxWidth * THUMB_CROP.h) / THUMB_CROP.w));
+  const w = Math.round((h * THUMB_CROP.w) / THUMB_CROP.h);
   const rect = { x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h };
 
   const thumb = new Phaser.GameObjects.Container(scene, 0, 0);
@@ -178,41 +215,42 @@ export function backgroundThumbnail(scene, item, cx, cy, maxWidth, maxHeight) {
   frame.fillRect(rect.x - 2, rect.y - 2, w + 4, h + 4);
   thumb.add(frame);
 
-  const key = item?.image && itemTextureKey(item.image);
-  if (key && scene.textures.exists(key)) {
-    const { width: iw, height: ih } = scene.textures.get(key).getSourceImage();
-    // un quadrato preso dal basso al centro dell'immagine (o intorno alla riga "ground", con 3/4 di
-    // cielo sopra), rimpicciolito fino a w × h
-    const side = Math.min(iw, ih);
-    const cropX = Math.floor((iw - side) / 2);
-    const cropY = Number.isInteger(item.ground)
-      ? Phaser.Math.Clamp(item.ground - Math.round(side * 0.75), 0, ih - side)
-      : ih - side;
-    const sx = w / side;
-    const sy = h / side;
-    // con setCrop l'immagine resta posizionata come se fosse intera
-    const image = new Phaser.GameObjects.Image(scene, rect.x - cropX * sx, rect.y - cropY * sy, key)
-      .setOrigin(0, 0)
-      .setScale(sx, sy)
-      .setCrop(cropX, cropY, side, side);
-    thumb.add(image);
-  } else {
-    drawMiniSky(scene, thumb, rect);
-  }
+  const key = backgroundTexture(scene, item);
+  const texture = key ? thumbTexture(scene, item, key, w, h) : thumbTexture(scene, { ground: SKY_GROUND }, skyTexture(scene), w, h);
+  thumb.add(new Phaser.GameObjects.Image(scene, rect.x, rect.y, texture).setOrigin(0, 0));
   return thumb;
 }
 
-function drawMiniSky(scene, container, { x, y, w, h }) {
-  const g = new Phaser.GameObjects.Graphics(scene);
-  const groundY = y + Math.round(h * 0.7);
-  g.fillStyle(hex(COLORS.skyTop));
-  g.fillRect(x, y, w, Math.round((groundY - y) / 2));
-  g.fillStyle(hex(COLORS.skyBottom));
-  g.fillRect(x, y + Math.round((groundY - y) / 2), w, groundY - y - Math.round((groundY - y) / 2));
-  g.fillStyle(hex(COLORS.grass));
-  g.fillRect(x, groundY, w, y + h - groundY);
-  g.fillStyle(hex(COLORS.grassLight));
-  g.fillRect(x, groundY, w, 2);
-  const cloud = new Phaser.GameObjects.Image(scene, x + Math.round(w * 0.4), y + 10, iconKey('cloud'));
-  container.add([g, cloud]);
+// Lo sfondo rimpicciolito una volta sola e smussato: rimpicciolendo a pixel il disegno non si capirebbe.
+function thumbTexture(scene, item, key, w, h) {
+  const thumbKey = `thumb:${key}:${w}x${h}`;
+  if (scene.textures.exists(thumbKey)) return thumbKey;
+  const source = scene.textures.get(key).getSourceImage();
+  const crop = THUMB_CROP;
+  const bottom = Number.isInteger(item.ground) ? item.ground - crop.above + crop.h : source.height;
+  const cropY = Phaser.Math.Clamp(bottom - crop.h, 0, Math.max(0, source.height - crop.h));
+  const texture = scene.textures.createCanvas(thumbKey, w, h);
+  const ctx = texture.context;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const cropX = Math.round((source.width - crop.w) / 2);
+  ctx.drawImage(source, cropX, cropY, crop.w, crop.h, 0, 0, w, h);
+  const topKey = item.top && itemTextureKey(item.top);
+  if (topKey && scene.textures.exists(topKey)) {
+    const top = scene.textures.get(topKey).getSourceImage();
+    ctx.drawImage(top, cropX, 0, crop.w, top.height, 0, 0, w, (top.height * h) / crop.h);
+  }
+  texture.refresh();
+  return thumbKey;
+}
+
+// Il cielo della Home come disegno intero, per rimpicciolirlo come gli sfondi PNG.
+function skyTexture(scene) {
+  const key = 'background:sky';
+  if (!scene.textures.exists(key)) {
+    const texture = scene.textures.createCanvas(key, SKY_W, SKY_H);
+    drawSkyArt(texture.context);
+    texture.refresh();
+  }
+  return key;
 }

@@ -23,6 +23,17 @@ const MAX_AYO_SCALE = 4;
 // pulsante a destra nel riquadro dei dettagli; il testo deve lasciargli DETAIL_BUTTON_W di spazio
 export const DETAIL_BUTTON_W = 88;
 
+// Anteprima di uno sfondo: in verticale, come sul telefono, dentro una cornice. In cima c'è la barra della
+// Home (livello e Ayocoins) alta PREVIEW_BAR righe, che copre lo sfondo come nella Home. In tutto si vedono
+// PREVIEW_W colonne e almeno PREVIEW_ROWS righe, da PREVIEW_ABOVE righe sopra i piedi di Ayo in giù.
+const PREVIEW_W = 80;
+const PREVIEW_ROWS = 116;
+const PREVIEW_MAX_ROWS = 140;
+const PREVIEW_ABOVE = 105;
+const PREVIEW_BAR = 12;
+const PREVIEW_FRAME = 4;
+const PREVIEW_PAD = PREVIEW_FRAME * 2 + 8; // cornice e un po' di stanza, sopra e sotto
+
 // Base comune di Negozio e Guardaroba: Ayo in anteprima in una stanza, un riquadro con i dettagli
 // dell'oggetto scelto, le schede per slot e una griglia di oggetti che scorre.
 //
@@ -46,6 +57,8 @@ export class ItemBrowserScene extends Phaser.Scene {
     this.selected = null;
 
     this.stage = this.add.container(0, 0);
+    this.ayo = null; // Phaser riusa la scena: niente resti della visita prima
+    this.previewMask = null;
     this.stageItem = undefined;
     this.showStage(null);
     this.createAyo();
@@ -90,7 +103,11 @@ export class ItemBrowserScene extends Phaser.Scene {
       1,
       MAX_AYO_SCALE,
     );
-    const stageBottom = headerBottom + AYO.height * ayoScale + 24;
+    // l'anteprima degli sfondi si ingrandisce per fattori interi: se avanza posto, la stanza si alza un po'
+    const previewScale = Phaser.Math.Clamp(
+      Math.floor(Math.min((stageMax - PREVIEW_PAD) / PREVIEW_ROWS, (right - left) / PREVIEW_W)), 1, MAX_AYO_SCALE);
+    const stageH = Math.max(AYO.height * ayoScale + 24, PREVIEW_ROWS * previewScale + PREVIEW_PAD);
+    const stageBottom = headerBottom + stageH;
     const ayoY = stageBottom - 6;
     const floorY = ayoY - 10 * ayoScale;
 
@@ -106,27 +123,79 @@ export class ItemBrowserScene extends Phaser.Scene {
     const gridLeft = left + Math.floor((width - gridW) / 2);
 
     return {
-      W, H, safe, left, right, headerBottom, stageBottom, floorY, ayoScale,
+      W, H, safe, left, right, headerBottom, stageBottom, floorY, ayoScale, previewScale,
       ayoX: Math.round(W / 2), ayoY,
       detailTop, tabsTop, gridTop, gridLeft, gridW, gridH: Math.max(CARD_H, bottom - gridTop),
       cols, cardW, cardH: CARD_H,
     };
   }
 
-  // Fondo dietro ad Ayo: la stanza del negozio/guardaroba, oppure lo sfondo `item` in anteprima.
+  // Fondo dietro ad Ayo: la stanza del negozio/guardaroba; se `item` è uno sfondo, davanti alla stanza c'è
+  // la sua anteprima in verticale, con Ayo dentro in proporzione.
   showStage(item) {
     if (this.stageItem === item) return;
     this.stageItem = item;
     this.stage.removeAll(true);
+    this.stageBackground = null;
+    this.drawRoom();
+    if (item) this.showPreview(item);
+    else this.placeAyo(this.L.ayoX, this.L.ayoY, this.L.ayoScale);
+  }
+
+  showPreview(item) {
     const { L } = this;
-    if (item) {
-      const rect = { x: 0, y: L.headerBottom, w: L.W, h: L.stageBottom - L.headerBottom };
-      this.stageBackground = createBackground(this, item, rect, L.ayoY - 8 * L.ayoScale);
-      this.stage.add(this.stageBackground);
-    } else {
-      this.stageBackground = null;
-      this.drawRoom();
-    }
+    const s = L.previewScale;
+    const stageH = L.stageBottom - L.headerBottom;
+    const rows = Math.min(PREVIEW_MAX_ROWS, Math.floor((stageH - PREVIEW_PAD) / s));
+    const w = PREVIEW_W * s;
+    const h = rows * s;
+    const rect = { x: Math.round((L.W - w) / 2), y: L.headerBottom + Math.round((stageH - h) / 2), w, h };
+    // le righe in più vanno prima sopra, poi sotto (i disegni hanno 108 righe sopra i piedi)
+    const groundY = rect.y + Math.min(108, PREVIEW_ABOVE + rows - PREVIEW_ROWS) * s;
+
+    const frame = new Phaser.GameObjects.Graphics(this);
+    const f = PREVIEW_FRAME;
+    frame.fillStyle(hex(COLORS.ink), 0.35);
+    frame.fillRoundedRect(rect.x - f + 4, rect.y - f + 4, w + f * 2, h + f * 2, 6);
+    frame.fillStyle(hex(COLORS.ink));
+    frame.fillRoundedRect(rect.x - f, rect.y - f, w + f * 2, h + f * 2, 6);
+    frame.lineStyle(2, hex(COLORS.mist));
+    frame.strokeRoundedRect(rect.x - f, rect.y - f, w + f * 2, h + f * 2, 6);
+
+    // lo sfondo comincia sotto la barra, come nella Home
+    const bar = PREVIEW_BAR * s;
+    this.stageBackground = createBackground(this, item, { ...rect, y: rect.y + bar, h: h - bar }, groundY);
+    // le nuvole del cielo non devono uscire dalla cornice
+    this.previewMask ??= new Phaser.GameObjects.Graphics(this);
+    this.previewMask.clear().fillStyle(0xffffff).fillRect(rect.x, rect.y, w, h);
+    this.stageBackground.setMask(this.previewMask.createGeometryMask());
+    this.stage.add([frame, this.stageBackground, this.previewBar(rect, s)]);
+    this.placeAyo(Math.round(L.W / 2), groundY + 8 * s, s);
+  }
+
+  // La barra in cima alla Home in piccolo: livello, titolo, barra dell'aura e Ayocoins.
+  previewBar(rect, s) {
+    const g = new Phaser.GameObjects.Graphics(this);
+    const box = (color, x, y, w, h) => g.fillStyle(hex(color)).fillRect(rect.x + x * s, rect.y + y * s, w * s, h * s);
+    box(COLORS.ink, 0, 0, PREVIEW_W, PREVIEW_BAR);
+    box(COLORS.slate, 0, PREVIEW_BAR - 0.5, PREVIEW_W, 0.5);
+    box(COLORS.purple, 3, 3, 7, 6);
+    box(COLORS.white, 6, 4, 1, 4);
+    box(COLORS.white, 12, 3, 20, 2);
+    box(COLORS.slate, 12, 7, 28, 2);
+    box(COLORS.purple, 12, 7, 11, 2);
+    box(COLORS.slate, 61, 3, 16, 6);
+    box(COLORS.gold, 63, 4, 4, 4);
+    box(COLORS.white, 69, 5, 6, 2);
+    return g;
+  }
+
+  // Ayo (con la sua ombra) nel punto e alla scala dati.
+  placeAyo(x, y, scale) {
+    if (!this.ayo) return;
+    this.ayo.hopTween?.remove();
+    this.ayo.setPosition(x, y).setScale(scale);
+    this.ayoShadow.setPosition(x, y - 3 * scale).setScale(scale);
   }
 
   drawRoom() {
@@ -155,7 +224,7 @@ export class ItemBrowserScene extends Phaser.Scene {
   createAyo() {
     const { L } = this;
     const s = L.ayoScale;
-    this.add.ellipse(L.ayoX, L.ayoY - 3 * s, 36 * s, 6 * s, hex(COLORS.ink), 0.25);
+    this.ayoShadow = this.add.ellipse(L.ayoX, L.ayoY - 3 * s, 36, 6, hex(COLORS.ink), 0.25).setScale(s);
     this.ayo = new AyoSprite(this, L.ayoX, L.ayoY, getEquipped(), { scale: s }).startIdle();
   }
 
@@ -256,10 +325,10 @@ export class ItemBrowserScene extends Phaser.Scene {
     this.selected = entry;
     const card = this.cards.find((c) => c.entry === entry);
     if (card) this.scroll.scrollIntoView(card.row * (this.L.cardH + GAP), this.L.cardH);
+    // nella scheda degli sfondi si vede l'anteprima dello sfondo scelto (prima di onSelect, che fa saltare Ayo)
+    this.showStage(entry?.slot === 'background' ? entry.item : null);
     this.onSelect(entry, byUser);
     this.updateHighlights();
-    // nella scheda degli sfondi, lo sfondo scelto prende il posto della stanza
-    this.showStage(entry?.slot === 'background' ? entry.item : null);
     this.refreshDetail();
   }
 

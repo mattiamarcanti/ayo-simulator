@@ -263,15 +263,15 @@ table.wikitable {
   font-size: 13px;
   line-height: 1.35;
 }
-.gallery .frame { display: flex; align-items: flex-end; justify-content: center; height: 150px; background: #fff; border: 1px solid var(--border-light); overflow: hidden; }
+.gallery .frame { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 150px; background: #fff; border: 1px solid var(--border-light); overflow: hidden; }
 .gallery .frame img { max-height: 100%; }
+/* striscia in cima allo sfondo (testata, logo) e data di oggi: larghe come lo sfondo */
+.gallery .frame .top { position: absolute; top: 0; left: 50%; width: 84px; height: auto; transform: translateX(-50%); }
 .gallery .caption { margin-top: 4px; }
 .gallery .caption small { color: var(--muted); display: block; }
 
 /* faccia di un personaggio: il riquadro della testa (HEAD_CROP) del PNG 50×98 */
 .face { display: inline-block; background-repeat: no-repeat; vertical-align: middle; }
-
-.sky { background: linear-gradient(#3b7fd9, #73eff7); }
 
 .note-box {
   margin: 10px 0 14px;

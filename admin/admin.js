@@ -5,6 +5,7 @@
 //   la pagina può essere trovata da chiunque, ma senza l'account admin non mostra niente.
 // - Sessione salvata in localStorage (AUTH_KEY), separata da quella del gioco.
 // - Nessun dato dei giocatori passa da innerHTML: tutto il testo va nei nodi con textContent (h()).
+import { drawBackgroundDate } from '../src/backgroundDate.js';
 import { SUPABASE_KEY, SUPABASE_URL } from '../src/cloud/config.js';
 
 const AUTH_KEY = 'ayo-admin-auth';
@@ -442,6 +443,10 @@ async function drawScene(equipped, scale = 2) {
   if (bgImg) {
     const y = bg.ground !== undefined ? FEET - bg.ground : H - bgImg.height;
     ctx.drawImage(bgImg, Math.round((W - bgImg.width) / 2), y);
+    if (bg.date) drawBackgroundDate(ctx, bg.date, Math.round((W - bgImg.width) / 2), y);
+    // striscia sempre in cima (testata, logo), come in src/backgrounds.js
+    const topImg = bg.top ? await loadImage(bg.top) : null;
+    if (topImg) ctx.drawImage(topImg, Math.round((W - topImg.width) / 2), 0);
   } else {
     const grad = ctx.createLinearGradient(0, 0, 0, FEET);
     grad.addColorStop(0, SKY[0]);

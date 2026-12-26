@@ -68,13 +68,6 @@
     "default": true
   },
   {
-    "id": "shirt_concert",
-    "name": "Maglietta Concerto",
-    "slot": "shirt",
-    "image": "assets/ayo/items/maglia_ maglietta concerto_ayo_1.png",
-    "price": 6000
-  },
-  {
     "id": "shirt_temu",
     "name": "Maglietta Temu",
     "slot": "shirt",
@@ -238,55 +231,104 @@
   },
   {
     "id": "background_sky",
-    "name": "Cielo azzurro",
+    "name": "Cielo Azzurro",
     "slot": "background",
     "builtin": "sky",
     "price": 0,
     "default": true
   },
   {
-    "id": "background_miami_sunset",
-    "name": "GTA 6",
+    "id": "background_sunset",
+    "name": "Tramonto",
     "slot": "background",
-    "image": "assets/backgrounds/tramonto_miami.png",
+    "image": "assets/backgrounds/tramonto.png",
     "ground": 108,
-    "price": 8000
+    "cardColor": "#c2601e",
+    "price": 5000
+  },
+  {
+    "id": "background_tunisia",
+    "name": "Tunisi",
+    "slot": "background",
+    "image": "assets/backgrounds/tunisi.png",
+    "ground": 108,
+    "cardColor": "#1f6fc4",
+    "price": 5500
+  },
+  {
+    "id": "background_bologna",
+    "name": "Bologna",
+    "slot": "background",
+    "image": "assets/backgrounds/bologna.png",
+    "ground": 108,
+    "cardColor": "#b5472a",
+    "price": 6000
+  },
+  {
+    "id": "background_synthwave",
+    "name": "Synthwave",
+    "slot": "background",
+    "image": "assets/backgrounds/synthwave.png",
+    "ground": 108,
+    "cardColor": "#a31a9c",
+    "price": 6500
+  },
+  {
+    "id": "background_cyberpunk",
+    "name": "CyberPunk",
+    "slot": "background",
+    "image": "assets/backgrounds/cyberpunk.png",
+    "ground": 108,
+    "cardColor": "#5a1e8c",
+    "price": 7000
+  },
+  {
+    "id": "background_dark_ayo",
+    "name": "Darkwave",
+    "slot": "background",
+    "image": "assets/backgrounds/dark_ayo.png",
+    "ground": 108,
+    "cardColor": "#000000",
+    "price": 7500
   },
   {
     "id": "background_christmas",
     "name": "Natale",
     "slot": "background",
     "image": "assets/backgrounds/natale.png",
+    "top": "assets/backgrounds/natale_luna.png",
     "ground": 108,
     "cardColor": "#b8323d",
-    "price": 1000
+    "price": 7750
   },
   {
-    "id": "background_post_instagram",
-    "name": "Post Instagram",
+    "id": "background_miami_sunset",
+    "name": "GTA VI",
     "slot": "background",
-    "image": "assets/backgrounds/post_instagram.png",
+    "image": "assets/backgrounds/tramonto_miami.png",
     "ground": 108,
-    "cardColor": "#a8306f",
-    "price": 5000
+    "price": 8000
   },
   {
-    "id": "background_dark_ayo",
-    "name": "Dark Ayo",
+    "id": "background_live_twitch",
+    "name": "Live Twitch",
     "slot": "background",
-    "image": "assets/backgrounds/dark_ayo.png",
+    "image": "assets/backgrounds/live_twitch.png",
+    "top": "assets/backgrounds/live_twitch_soffitto.png",
     "ground": 108,
-    "cardColor": "#000000",
-    "price": 6000
+    "cardColor": "#b3202a",
+    "price": 8500
   },
   {
-    "id": "background_cyberpunk",
-    "name": "Cyberpunk",
+    "id": "background_vanity_fair",
+    "name": "Vanity Fair",
     "slot": "background",
-    "image": "assets/backgrounds/cyberpunk.png",
+    "image": "assets/backgrounds/vanity_fair.png",
+    "top": "assets/backgrounds/vanity_fair_testata.png",
+    "date": { "x": 8, "y": 97, "color": "#c4161c", "yearColor": "#17181c" },
     "ground": 108,
-    "cardColor": "#5a1e8c",
-    "price": 7000
+    "cardColor": "#b3141a",
+    "price": 9000
   },
   {
     "id": "special_robot",

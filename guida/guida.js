@@ -3,7 +3,9 @@
 // restano aggiornate da sole. Le costanti qui sotto sono copiate dal gioco (non si può importare
 // src/config.js: usa Phaser) e vanno tenute allineate. kits.js e chemistry.js invece non usano niente e si importano.
 
+import { drawBackgroundDate } from '../src/backgroundDate.js';
 import { chemistryWith } from '../src/chemistry.js';
+import { SKY_H, SKY_W, drawSkyArt } from '../src/skyArt.js';
 import { kitFor, moveNumbers, movePhoto } from '../src/minigames/ayoRoyale/kits.js';
 
 const ROOT = '../';
@@ -336,11 +338,21 @@ function fillCatalog(items) {
 
   const gallery = $('backgrounds');
   gallery.replaceChildren();
-  const backgrounds = items.filter((item) => item.slot === 'background').sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+  const backgrounds = items.filter((item) => item.slot === 'background' && !item.hidden).sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
   for (const bg of backgrounds) {
     const frame = el('div', { class: 'frame' });
-    if (bg.builtin === 'sky') frame.append(el('span', { class: 'sky', style: 'display:block;width:84px;height:150px' }));
+    if (bg.builtin === 'sky') {
+      const canvas = el('canvas', { width: SKY_W, height: SKY_H, class: 'pixel', style: 'width:84px;height:150px' });
+      drawSkyArt(canvas.getContext('2d'));
+      frame.append(canvas);
+    }
     if (bg.image) frame.append(el('img', { src: asset(bg.image), alt: bg.name, class: 'pixel', style: 'width:84px;height:150px;max-height:none' }));
+    if (bg.date) {
+      const canvas = el('canvas', { width: 90, height: 160, class: 'pixel top' });
+      drawBackgroundDate(canvas.getContext('2d'), bg.date);
+      frame.append(canvas);
+    }
+    if (bg.top) frame.append(el('img', { src: asset(bg.top), alt: '', class: 'pixel top' }));
     const price = bg.price ? `${num(bg.price)} Ayocoins` : 'Gratis';
     gallery.append(el('li', {}, [frame, el('div', { class: 'caption' }, [el('b', { text: bg.name }), el('small', { text: price })])]));
   }
