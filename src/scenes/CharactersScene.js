@@ -13,7 +13,7 @@ import { chemistryWith } from '../chemistry.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { getItems } from '../catalog.js';
 import {
-  buyCharacter, canPlayCharacter, cycleDrivingStyle, equip, getDrivingStyle, getEquipped, getPoints, isOwned,
+  buyCharacter, canPlayCharacter, cycleDrivingStyle, equip, getAyoVersions, getDrivingStyle, getEquipped, getPoints,
 } from '../save.js';
 import { battleTexts, kitFor, movePhoto } from '../minigames/ayoRoyale/kits.js';
 import { PixelButton } from '../ui/Button.js';
@@ -241,7 +241,7 @@ export class CharactersScene extends Phaser.Scene {
     // se ce l'hanno (le ragazze: "torso" e "legs" nel catalogo)
     const S = L.W >= 360 ? 2 : 1;
     this.player = id === AYO_ID
-      ? new AyoSprite(this, L.left + COURT_MID, top + L.showH - 14, this.equipped, { scale: S })
+      ? new AyoSprite(this, L.left + COURT_MID, top + L.showH - 14, this.equipped, { scale: S, pet: false }) // accanto non c'è posto per il Gatto
       : new AyoSprite(this, L.left + COURT_MID, top + L.showH - 14, CHARACTER_OUTFIT, {
         scale: S,
         head: headLayerTexture(this, id),
@@ -255,8 +255,8 @@ export class CharactersScene extends Phaser.Scene {
     const x = L.left + INFO_X;
     const maxW = L.right - x - 10;
     // con almeno una versione speciale (Ayo Robot, Baby Ayo) il nome di Ayo sta tra due frecce: si passa
-    // da un Ayo all'altro, ed è quello che si vede ovunque (si indossa come nella scheda SPECIALI)
-    const versions = id === AYO_ID ? ayoVersions() : [];
+    // da un Ayo all'altro, ed è quello che si vede ovunque (si indossa come nella scheda VARIANTI)
+    const versions = id === AYO_ID ? getAyoVersions() : [];
     const name = pixelText(this, x, top + 8, characterName(id), { size: TEXT_SIZE.normal, add: false });
     if (versions.length > 1) {
       this.versionPicker(name, x, top + 14, maxW, versions);
@@ -503,7 +503,7 @@ export class CharactersScene extends Phaser.Scene {
   }
 
   // Il nome di Ayo tra due frecce, centrato sulla riga cy: ogni freccia passa alla versione di Ayo prima
-  // o dopo tra quelle possedute (`versions`: null = Ayo normale, poi gli oggetti della scheda SPECIALI).
+  // o dopo tra quelle possedute (`versions`: null = Ayo normale, poi gli oggetti della scheda VARIANTI).
   versionPicker(name, x, cy, maxW, versions) {
     name.setOrigin(0.5).setPosition(x + maxW / 2, cy + 1);
     if (name.width > maxW - 44) name.setFontSize(TEXT_SIZE.small);
@@ -576,8 +576,5 @@ function characterDescription(id) {
 const tabGroups = (tab) => Object.entries(STAT_GROUPS)
   .filter(([group]) => group !== 'battle' && (group === 'traits') === (tab === 'info'));
 
-// Tutte le versioni speciali di Ayo del catalogo (scheda SPECIALI).
+// Tutte le versioni speciali di Ayo del catalogo (scheda VARIANTI).
 const specialItems = () => getItems().filter((item) => item.slot === 'special');
-
-// Le versioni di Ayo tra cui scegliere: Ayo normale (null) e quelle speciali possedute.
-const ayoVersions = () => [null, ...specialItems().filter((item) => isOwned(item.id))];

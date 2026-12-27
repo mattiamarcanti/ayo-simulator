@@ -331,6 +331,14 @@
     "price": 9000
   },
   {
+    "id": "pet_cat",
+    "name": "Gatto",
+    "slot": "pet",
+    "image": "assets/ayo/specials/speciali_ gatto_ayo_1.png",
+    "dx": 24,
+    "price": 25000
+  },
+  {
     "id": "special_robot",
     "name": "Ayo Robot",
     "slot": "special",
@@ -341,6 +349,34 @@
     "stats": {
       "traits": { "wow": 92, "aura": 92, "sympathy": 92 },
       "volley": { "serve": 92, "receive": 92, "set": 92, "attack": 92 }
+    },
+    "price": 30000
+  },
+  {
+    "id": "special_divine",
+    "name": "Ayo Divino",
+    "slot": "special",
+    "image": "assets/ayo/specials/speciali_ ayo divino_ayo_1.png",
+    "face": "assets/ayo/specials/testa_ ayo divino_ayo_1.png",
+    "model": "assets/ayo/specials/ayo divino.vrm",
+    "bio": "Ayo sceso dal cielo: armatura d'oro, occhi di luce e aura infinita.",
+    "stats": {
+      "traits": { "wow": 96, "aura": 96, "sympathy": 96 },
+      "volley": { "serve": 96, "receive": 96, "set": 96, "attack": 96 }
+    },
+    "price": 30000
+  },
+  {
+    "id": "special_lego",
+    "name": "Ayo Lego",
+    "slot": "special",
+    "image": "assets/ayo/specials/speciali_ ayo lego_ayo_1.png",
+    "face": "assets/ayo/specials/testa_ ayo lego_ayo_1.png",
+    "model": "assets/ayo/specials/ayo lego.vrm",
+    "bio": "Ayo fatto di mattoncini: si smonta, si rimonta e resta bellissimo.",
+    "stats": {
+      "traits": { "wow": 90, "aura": 90, "sympathy": 90 },
+      "volley": { "serve": 90, "receive": 90, "set": 90, "attack": 90 }
     },
     "price": 30000
   },

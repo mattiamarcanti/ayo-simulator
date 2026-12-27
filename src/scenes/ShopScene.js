@@ -13,8 +13,14 @@ import { DETAIL_BUTTON_W, ItemBrowserScene } from './ItemBrowserScene.js';
 // Prezzo come testo: "--" finché nel catalogo non c'è un numero.
 // Nei dettagli di ogni outfit (con un outfit si tiene solo l'oggetto in mano, vedi OUTFIT_COVERS).
 const OUTFIT_NOTE = 'Con gli outfit non è possibile indossare accessori e vestiti';
-// Nei dettagli delle versioni speciali di Ayo (scheda SPECIALI).
+// Nei dettagli delle altre versioni di Ayo (scheda VARIANTI).
 const SPECIAL_NOTE = 'Prende il posto di Ayo ovunque, anche nei minigiochi';
+// Se la variante non ha (ancora) un personaggio 3D suo (`model`).
+const NO_MODEL_NOTE = 'Prende il posto di Ayo, ma in 3D resta Ayo normale';
+// Nei dettagli del Gatto (scheda SPECIALI: non sostituisce niente).
+const PET_NOTE = 'Sta accanto ad Ayo, con qualsiasi look';
+// Al posto della descrizione, cosa comporta l'oggetto.
+const SLOT_NOTES = { outfit: OUTFIT_NOTE, special: SPECIAL_NOTE, pet: PET_NOTE };
 
 const priceLabel = (item) => (Number.isFinite(item.price) ? String(item.price) : '--');
 
@@ -97,9 +103,8 @@ export class ShopScene extends ItemBrowserScene {
 
     const { item } = entry;
     const price = { icon: 'coin', text: priceLabel(item), color: COLORS.gold };
-    if (item.slot === 'outfit' || item.slot === 'special') {
-      // al posto della descrizione, cosa comporta un outfit (la descrizione si legge nel guardaroba)
-      const note = item.slot === 'outfit' ? OUTFIT_NOTE : SPECIAL_NOTE;
+    const note = item.slot === 'special' && !item.model ? NO_MODEL_NOTE : SLOT_NOTES[item.slot];
+    if (note) {
       this.detailText(item.name, [price, { text: note, wrap: true }], { reserve: DETAIL_BUTTON_W, compact: true });
     } else {
       const description = item.description ?? (itemHasArt(this, item) ? null : 'Disegno in arrivo');

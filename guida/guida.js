@@ -40,7 +40,7 @@ const LAYER_ORDER = [{ body: 'head' }, { slot: 'pants' }, { slot: 'shoes' }, { b
 const OUTFIT_COVERS = ['accessory', 'shirt', 'pants', 'shoes'];
 const SLOTS = [
   ['held', 'Oggetti'], ['accessory', 'Accessori'], ['shirt', 'Sopra'], ['pants', 'Sotto'],
-  ['shoes', 'Scarpe'], ['outfit', 'Outfit'], ['special', 'Speciali'],
+  ['shoes', 'Scarpe'], ['outfit', 'Outfit'], ['special', 'Varianti'], ['pet', 'Speciali'],
 ];
 // da src/characters.js e src/scenes/CharactersScene.js
 const HEAD_CROP = { x: 13, y: 0, w: 26, h: 30 };
@@ -129,6 +129,12 @@ function fillAyo(target, worn) {
 function ayoBox(worn, scale = 2) {
   const box = el('span', { class: 'ayo', style: `width:${50 * scale}px;height:${98 * scale}px` });
   fillAyo(box, worn);
+  // l'animale (il Gatto) sta accanto, spostato di `dx` pixel: il riquadro gli lascia posto a destra
+  if (worn.pet?.image) {
+    const dx = (worn.pet.dx ?? 0) * scale;
+    box.append(el('img', { src: asset(worn.pet.image), alt: '', class: 'pixel', style: `left:${dx}px` }));
+    box.style.marginRight = `${Math.max(0, dx - 11 * scale)}px`; // il disegno del Gatto finisce 11 colonne prima del bordo
+  }
   return box;
 }
 
@@ -325,7 +331,9 @@ function fillCatalog(items) {
       for (const id of item.excludes ?? []) if (byId.has(id)) notes.push(`Non va con ${byId.get(id).name}`);
       for (const other of items) if (other.excludes?.includes(item.id)) notes.push(`Non va con ${other.name}`);
       if (slot === 'outfit') notes.push(item.covers?.includes('held') ? 'Completo intero: di Ayo resta solo la testa' : 'Completo: resta solo l\'oggetto in mano');
-      if (slot === 'special') notes.push('Prende il posto di Ayo ovunque: nome, faccia, statistiche (tutte a ' + item.stats?.volley?.serve + ') e personaggio 3D nei minigiochi');
+      if (slot === 'pet') notes.push('Sta accanto ad Ayo senza prendere il suo posto: va con qualunque vestito, outfit o variante');
+      if (slot === 'special') notes.push('Prende il posto di Ayo ovunque: nome, faccia, statistiche (tutte a ' + item.stats?.volley?.serve + ')'
+        + (item.model ? ' e personaggio 3D nei minigiochi' : '. Nei minigiochi in 3D si vede ancora Ayo normale'));
       table.append(el('tr', {}, [
         el('td', { class: 'img' }, ayoBox(worn, 1)),
         el('td', { text: item.name }),

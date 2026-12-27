@@ -146,7 +146,7 @@ export class ResultsScene extends Phaser.Scene {
     const s = L.ayoScale;
     const feetY = Math.round(L.stageTop + L.stageH - 4);
     this.add.ellipse(cx, feetY - 3 * s, 36 * s, 6 * s, hex(COLORS.slate), 1);
-    const ayo = new AyoSprite(this, cx, feetY, getEquipped(), { scale: s }).startIdle();
+    const ayo = new AyoSprite(this, cx, feetY, getEquipped(), { scale: s, petShadow: [COLORS.slate, 1] }).startIdle();
 
     if (result.newRecord) {
       const label = pixelText(this, cx, L.headerBottom + RECORD_Y, 'NUOVO RECORD!', { color: COLORS.gold }).setOrigin(0.5);

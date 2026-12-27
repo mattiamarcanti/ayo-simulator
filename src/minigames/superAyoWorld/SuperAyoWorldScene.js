@@ -1376,7 +1376,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
       .setTileScale(2).setDepth(depth).setAlpha(0);
     const box = this.add.container(Math.round(L.W / 2), down ? -20 : L.H + BODY_H * 2).setDepth(depth + 1);
     const board = this.add.image(0, 0, r.board.texture.key).setOrigin(0.5, 1);
-    const ayo = new AyoSprite(this, 0, r.ayo.y, getEquipped(), { scale: 1 });
+    const ayo = new AyoSprite(this, 0, r.ayo.y, getEquipped(), { scale: 1, pet: false });
     box.add([board, ayo]).setScale(2);
     fixToScreen(box);
     const dir = down ? 1 : -1;

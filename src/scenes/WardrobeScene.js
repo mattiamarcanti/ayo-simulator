@@ -107,7 +107,7 @@ export class WardrobeScene extends ItemBrowserScene {
     const worn = this.isHighlighted(entry);
     const description = item?.description ?? (item && !itemHasArt(this, item) ? 'Disegno in arrivo' : null);
 
-    let status = { icon: 'check', text: slot === 'background' ? 'Nella Home' : 'Indossato', color: COLORS.grassLight };
+    let status = { icon: 'check', text: { background: 'Nella Home', pet: 'Accanto ad Ayo' }[slot] ?? 'Indossato', color: COLORS.grassLight };
     const lockedBy = item && outfitLocking(getEquipped(), slot);
     if (lockedBy) status = { icon: 'lock', text: `Non va con l'outfit ${lockedBy.name}`, color: COLORS.slateLight };
     else if (multi && !item) status = 'Tolti tutti';

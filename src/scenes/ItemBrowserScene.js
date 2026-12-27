@@ -193,7 +193,7 @@ export class ItemBrowserScene extends Phaser.Scene {
   // Ayo (con la sua ombra) nel punto e alla scala dati.
   placeAyo(x, y, scale) {
     if (!this.ayo) return;
-    this.ayo.hopTween?.remove();
+    this.ayo.stopHop();
     this.ayo.setPosition(x, y).setScale(scale);
     this.ayoShadow.setPosition(x, y - 3 * scale).setScale(scale);
   }
@@ -225,7 +225,7 @@ export class ItemBrowserScene extends Phaser.Scene {
     const { L } = this;
     const s = L.ayoScale;
     this.ayoShadow = this.add.ellipse(L.ayoX, L.ayoY - 3 * s, 36, 6, hex(COLORS.ink), 0.25).setScale(s);
-    this.ayo = new AyoSprite(this, L.ayoX, L.ayoY, getEquipped(), { scale: s }).startIdle();
+    this.ayo = new AyoSprite(this, L.ayoX, L.ayoY, getEquipped(), { scale: s, petShadow: [COLORS.ink, 0.25] }).startIdle();
   }
 
   createHeader() {
@@ -261,11 +261,11 @@ export class ItemBrowserScene extends Phaser.Scene {
     const { L } = this;
     const n = this.tabs.length;
     // con tante schede si stringono gli spazi e, se non bastasse, le schede usano anche i margini (fino a
-    // 8 px dal bordo); solo sugli schermi più stretti scendono un poco sotto i 44 px (al minimo 40)
+    // 8 px dal bordo) e scendono un poco sotto i 44 px (con 9 schede: 38 su uno schermo largo 390, 36 su 360)
     const fits = (width) => 44 * n + 4 * (n - 1) <= width;
     const avail = fits(L.right - L.left) ? L.right - L.left : L.W - L.safe.left - L.safe.right - 16;
     const gap = (avail - 44 * n) / (n - 1) >= GAP ? GAP : Phaser.Math.Clamp(Math.floor((avail - 44 * n) / (n - 1)), 2, 4);
-    const tabW = Phaser.Math.Clamp(evenDown((avail - gap * (n - 1)) / n), 40, 88);
+    const tabW = Phaser.Math.Clamp(evenDown((avail - gap * (n - 1)) / n), 32, 88);
     const total = n * tabW + gap * (n - 1);
     const x0 = Math.round((L.W - total) / 2);
     const y = L.tabsTop + TAB_H / 2;
@@ -274,6 +274,7 @@ export class ItemBrowserScene extends Phaser.Scene {
     this.tabs.forEach((tab, i) => {
       const button = new PixelButton(this, x0 + tabW / 2 + i * (tabW + gap), y, {
         width: tabW,
+        minWidth: 32,
         height: TAB_H,
         icon: tab.icon ? iconKey(tab.icon) : null,
         label: tab.icon ? null : tab.label,

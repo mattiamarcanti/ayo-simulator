@@ -33,7 +33,7 @@ const statNames = (ids) => (ids ? ids.split('+').map((id) => `+${GAINS[id] ?? 1}
 const HANDSHAKES = { high_five: 'Il Ciocco', five_guns: 'Barça Sign' };
 const SLOTS = [
   ['outfit', 'Outfit'], ['shirt', 'Sopra'], ['pants', 'Sotto'], ['shoes', 'Scarpe'],
-  ['accessory', 'Accessori'], ['held', 'In mano'], ['special', 'Speciali'], ['background', 'Sfondo'],
+  ['accessory', 'Accessori'], ['held', 'In mano'], ['special', 'Varianti'], ['pet', 'Speciali'], ['background', 'Sfondo'],
 ];
 const STATS = {
   'traits.wow': 'Effetto Wow', 'traits.aura': 'Aura', 'traits.sympathy': 'Simpatia', 'volley.serve': 'Battuta',
@@ -375,7 +375,15 @@ function outfitCovering(equipped, slot) {
   return covers ? outfit : null;
 }
 
-// Ayo vestito su una tela 50×98.
+// L'animale accanto ad Ayo (slot "pet", il Gatto), spostato di `dx` come in AyoSprite; x, y = angolo del
+// riquadro 50×98 di Ayo.
+async function drawPet(ctx, equipped, x, y) {
+  const pet = itemById.get(equipped?.pet);
+  const img = pet?.slot === 'pet' ? await loadImage(pet.image) : null;
+  if (img) ctx.drawImage(img, x + (pet.dx ?? 0), y);
+}
+
+// Ayo vestito su una tela 50×98 (senza l'animale, che sta fuori dal riquadro: drawPet).
 async function drawAyo(equipped) {
   // versione speciale di Ayo (Ayo Robot, Baby Ayo: slot "special"): solo la sua immagine, come in AyoSprite
   const special = itemById.get(equipped?.special);
@@ -456,13 +464,21 @@ async function drawScene(equipped, scale = 2) {
     ctx.fillStyle = GRASS;
     ctx.fillRect(0, FEET, W, H - FEET);
   }
-  ctx.drawImage(await drawAyo(equipped), Math.round((W - AYO_W) / 2), FEET - AYO_H);
+  const ayoX = Math.round((W - AYO_W) / 2);
+  ctx.drawImage(await drawAyo(equipped), ayoX, FEET - AYO_H);
+  await drawPet(ctx, equipped, ayoX, FEET - AYO_H);
   return canvas;
 }
 
 async function thumb(equipped) {
-  const canvas = await drawAyo(equipped ?? {});
-  canvas.className = 'pixel thumb';
+  const ayo = await drawAyo(equipped ?? {});
+  ayo.className = 'pixel thumb';
+  if (!itemById.has(equipped?.pet)) return ayo;
+  // col Gatto accanto la miniatura è più larga; a sinistra di Ayo si tolgono 8 colonne vuote
+  const canvas = h('canvas', { class: 'pixel thumb', width: 56, height: AYO_H, style: 'width:56px' });
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(ayo, -8, 0);
+  await drawPet(ctx, equipped, -8, 0);
   return canvas;
 }
 

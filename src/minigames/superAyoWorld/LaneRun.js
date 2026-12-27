@@ -190,7 +190,7 @@ export class LaneRun {
     this.shadow = scene.add.ellipse(0, 0, 44, 10, 0x1b1326, 0.18);
     const info = BOARDS[zone.vehicle] ?? BOARDS.skate;
     this.board = scene.add.image(0, 0, info.key).setOrigin(0.5, 1);
-    this.ayo = new AyoSprite(scene, 0, -(this.board.height - info.deckTop - 2), getEquipped(), { scale: 1 });
+    this.ayo = new AyoSprite(scene, 0, -(this.board.height - info.deckTop - 2), getEquipped(), { scale: 1, pet: false });
     this.ayoBox.add([this.shadow, this.board, this.ayo]);
     this.front.add(this.ayoBox);
     fixToScreen(this.root);

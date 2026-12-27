@@ -1,6 +1,6 @@
 import { AYO, COLORS, GAME_TITLE, PUSH_REWARD_TEXT, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
-import { AyoSprite } from '../components/AyoSprite.js';
+import { AyoSprite, petRoom } from '../components/AyoSprite.js';
 import { backgroundCardColors, createBackground } from '../backgrounds.js';
 import { getItem } from '../catalog.js';
 import { statGain, statLabel } from '../characters.js';
@@ -127,7 +127,8 @@ export class HomeScene extends Phaser.Scene {
     const byWidth = Math.floor((right - left) / AYO.width);
     const ayoScale = Phaser.Math.Clamp(Math.min(byHeight, byWidth), 1, AYO.maxScale);
     const ayoH = AYO.height * ayoScale;
-    const ayoX = Math.round(W / 2);
+    // al centro, o un po' a sinistra se il Gatto accanto a lui uscirebbe dallo schermo
+    const ayoX = Math.min(Math.round(W / 2), Math.floor(W - safe.right - 4 - petRoom(this, getEquipped()) * ayoScale));
     // lo spazio libero va soprattutto sopra la testa, dove compare il fumetto
     const ayoY = Math.round(stageTop + Math.max(0, stageH - ayoH) * 0.7 + ayoH);
     // il prato parte qualche pixel sopra le suole, così Ayo ci sta "dentro"
@@ -150,7 +151,7 @@ export class HomeScene extends Phaser.Scene {
     // ombra sotto i piedi (riga 95 dei 98 pixel)
     const shadow = this.add.ellipse(L.ayoX, L.ayoY - 3 * s, 36 * s, 6 * s, hex(COLORS.ink), 0.25);
 
-    this.ayo = new AyoSprite(this, L.ayoX, L.ayoY, getEquipped(), { scale: s }).startIdle();
+    this.ayo = new AyoSprite(this, L.ayoX, L.ayoY, getEquipped(), { scale: s, petShadow: [COLORS.ink, 0.25] }).startIdle();
 
     // area toccabile sulla parte visibile di Ayo (pixel 10–40 in orizzontale, 2–95 in verticale)
     const hitArea = this.add.zone(L.ayoX, L.ayoY - 2 * s, 32 * s, 94 * s)

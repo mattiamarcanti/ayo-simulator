@@ -122,10 +122,12 @@ export const AYO = {
 
 // Slot che si possono personalizzare, nell'ordine delle schede di negozio e guardaroba.
 // - outfit: un completo che prende il posto di più slot insieme (vedi "parts" in data/items.json)
-// - special: un'altra versione di Ayo (Ayo Robot, Baby Ayo): un'immagine sola al posto di corpo e vestiti,
+// - special: (scheda VARIANTI; pet è la scheda SPECIALI) un'altra versione di Ayo (Ayo Robot, Baby Ayo): un'immagine sola al posto di corpo e vestiti,
 //   e ovunque (nome, faccia, statistiche, modello 3D dei minigiochi) c'è lei al posto di Ayo (vedi SPECIAL_COVERS)
+// - pet: un animale (il Gatto) a lato di Ayo (`dx` nel catalogo: di quanti pixel si sposta il disegno verso
+//   destra): non prende il posto di niente e sta con qualunque vestito, outfit o variante di Ayo
 // - background: lo sfondo della Home, non fa parte del disegno di Ayo
-export const SLOTS = ['held', 'accessory', 'shirt', 'pants', 'shoes', 'outfit', 'special', 'background'];
+export const SLOTS = ['held', 'accessory', 'shirt', 'pants', 'shoes', 'outfit', 'special', 'pet', 'background'];
 
 // Slot che una versione speciale di Ayo nasconde (restano memorizzati): scegliendo qualcosa in uno di
 // questi la versione speciale si toglie e torna Ayo vestito come prima. Lo sfondo invece resta.
@@ -153,7 +155,8 @@ export const SLOT_INFO = {
   pants: { label: 'SOTTO', icon: 'pants', empty: 'Nessun pantalone' },
   shoes: { label: 'SCARPE', icon: 'shoes', empty: 'Nessuna scarpa' },
   outfit: { label: 'OUTFIT', icon: 'hanger', empty: 'Nessun outfit' },
-  special: { label: 'SPECIALI', icon: 'star', empty: 'Ayo normale' },
+  special: { label: 'VARIANTI', icon: 'robot', empty: 'Ayo normale' },
+  pet: { label: 'SPECIALI', icon: 'star', empty: 'Niente di speciale' },
   background: { label: 'SFONDO', icon: 'picture', empty: 'Nessuno sfondo' },
 };
 

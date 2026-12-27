@@ -75,7 +75,7 @@ const AYO_STATS = {
 let currentSpecial = () => null;
 export const setAyoSpecial = (fn) => { currentSpecial = fn; };
 export const ayoSpecial = () => currentSpecial() ?? null;
-const ayoStats = () => ({ ...(ayoSpecial()?.stats ?? AYO_STATS), battle: battleStats(AYO_ID) });
+const ayoStats = (special = ayoSpecial()) => ({ ...(special?.stats ?? AYO_STATS), battle: battleStats(AYO_ID) });
 
 // Statistiche di Ayo come "gruppo.chiave" (es. "volley.attack"): i +1 degli handshake (vedi save.js).
 // Ogni handshake ne fa salire due: una di Ayo Volley ('volley') e una di Ayo Battle ('battle').
@@ -318,9 +318,10 @@ function composeFace(scene, key, sources) {
   return key;
 }
 
-// Statistiche di un personaggio per un minigioco, da 0 a 100.
-export function statValues(id, group = 'volley') {
-  const raw = id === AYO_ID ? ayoStats()[group] : group === 'battle' ? battleStats(id) : getCharacter(id)?.stats?.[group];
+// Statistiche di un personaggio per un minigioco, da 0 a 100. Per Ayo, quelle della variante
+// indossata, o di `special` (una variante del catalogo, null = Ayo normale).
+export function statValues(id, group = 'volley', special = undefined) {
+  const raw = id === AYO_ID ? ayoStats(special)[group] : group === 'battle' ? battleStats(id) : getCharacter(id)?.stats?.[group];
   const bonus = id === AYO_ID ? ayoGroupBonus(group) : {};
   const out = {};
   for (const [key] of STAT_GROUPS[group].stats) {

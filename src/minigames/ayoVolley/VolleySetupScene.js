@@ -5,7 +5,7 @@ import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
 import { AYO_ID, STAT_GROUPS, characterName, faceTexture, getCharacters, modelPath, statValues } from '../../characters.js';
 import { enterScene, goTo, restartOnResize } from '../../scenes/nav.js';
-import { canPlayCharacter, getEquipped, getVolleySetup, setVolleySetup } from '../../save.js';
+import { canPlayCharacter, equip, getAyoVersions, getEquipped, getVolleySetup, setVolleySetup } from '../../save.js';
 import { PixelButton } from '../../ui/Button.js';
 import { ScrollArea } from '../../ui/ScrollArea.js';
 import { iconKey } from '../../ui/icons.js';
@@ -180,8 +180,9 @@ export class VolleySetupScene extends Phaser.Scene {
         const card = new PixelButton(this, Math.round(L.left + w / 2 + i * (w + GAP)), y, {
           width: w,
           height: CARD_H,
-          // Ayo gioca sempre nella tua squadra: il suo posto non si cambia (lo si sposta scegliendolo in un altro posto)
-          onClick: () => (id === AYO_ID ? this.ayoStays() : this.openPicker(team.id, i)),
+          // Ayo gioca sempre nella tua squadra: nel suo posto si sceglie solo quale Ayo, tra le varianti possedute (lo si sposta
+          // scegliendolo in un altro posto)
+          onClick: () => (id === AYO_ID ? this.pickAyo() : this.openPicker(team.id, i)),
         });
         this.fillCard(card, id, w);
         this.cards.push(card);
@@ -204,8 +205,8 @@ export class VolleySetupScene extends Phaser.Scene {
   }
 
   // "BAT 81 RIC 75" e "PAL 76 SCH 82"
-  statLines(id) {
-    const v = statValues(id, 'volley');
+  statLines(id, special) {
+    const v = statValues(id, 'volley', special);
     const parts = STAT_GROUPS.volley.stats.map(([key]) => `${SHORT[key]} ${v[key]}`);
     return [parts.slice(0, 2).join(' '), parts.slice(2).join(' ')];
   }
@@ -217,45 +218,82 @@ export class VolleySetupScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ scelta del giocatore
 
-  // Elenco a tutto schermo: Ayo e i personaggi sbloccati.
+  // Chi può giocare in un posto: Ayo e i personaggi sbloccati.
   openPicker(teamId, index) {
+    // Ayo solo nella tua squadra (scegliendolo in un altro posto, si sposta lì)
+    const ids = [...(teamId === 'home' ? [AYO_ID] : []), ...getCharacters().map((c) => c.id).filter((id) => canPlayCharacter(id))];
+    const rows = ids.map((id) => {
+      const used = this.whereUsed(id);
+      return {
+        face: faceTexture(this, id, id === AYO_ID ? this.equipped : null),
+        name: characterName(id),
+        stats: this.statLines(id),
+        note: used && (used.teamId === 'home' ? 'Nella tua squadra' : 'Negli avversari'),
+        current: this.setup[teamId][index] === id,
+        choose: () => this.choose(teamId, index, id),
+      };
+    });
+    this.openList(teamId === 'home' ? 'Chi gioca con te?' : 'Chi gioca contro?', rows);
+  }
+
+  // Nel posto di Ayo: quale Ayo gioca, tra Ayo normale e le varianti possedute. È come sceglierlo nella
+  // scheda VARIANTI del guardaroba: da lì in poi c'è lui ovunque. Senza varianti, il posto non si cambia.
+  pickAyo() {
+    const versions = getAyoVersions();
+    if (versions.length < 2) {
+      this.ayoStays();
+      return;
+    }
+    const rows = versions.map((item) => {
+      const special = item?.id ?? null;
+      return {
+        face: faceTexture(this, AYO_ID, { ...this.equipped, special }),
+        name: item?.name ?? 'Ayo',
+        stats: this.statLines(AYO_ID, item),
+        note: null,
+        current: (this.equipped.special ?? null) === special,
+        choose: () => this.chooseAyo(special),
+      };
+    });
+    this.openList('Quale Ayo gioca?', rows, 'Ayo gioca sempre nella tua squadra');
+  }
+
+  // Elenco a tutto schermo: una riga con faccia, nome e statistiche per ogni scelta.
+  openList(title, rows, subtitle = null) {
     const { L } = this;
     playSfx('tick');
     const layer = this.add.container(0, 0).setDepth(1000);
     this.picker = layer;
     layer.add(this.add.rectangle(0, 0, L.W, L.H, hex(COLORS.ink), 0.92).setOrigin(0).setInteractive());
-    const title = teamId === 'home' ? 'Chi gioca con te?' : 'Chi gioca contro?';
     layer.add(pixelText(this, L.W / 2, L.safe.top + 24, title).setOrigin(0.5, 0));
-    // Ayo solo nella tua squadra (scegliendolo in un altro posto, si sposta lì)
-    const ids = [...(teamId === 'home' ? [AYO_ID] : []), ...getCharacters().map((c) => c.id).filter((id) => canPlayCharacter(id))];
-    const top = L.safe.top + 60;
+    if (subtitle) layer.add(pixelText(this, L.W / 2, L.safe.top + 50, subtitle, { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0.5, 0));
+    const top = L.safe.top + (subtitle ? 76 : 60);
     const bottom = L.H - L.safe.bottom - 80;
     const scroll = new ScrollArea(this, L.left, top, L.right - L.left, bottom - top);
     scroll.content.setDepth(1001);
     scroll.bar.setDepth(1001);
     const rowW = evenDown(L.right - L.left);
-    ids.forEach((id, i) => {
-      const used = this.whereUsed(id);
+    rows.forEach((entry, i) => {
       const row = new PixelButton(this, rowW / 2, i * (ROW_H + GAP) + ROW_H / 2, {
         width: rowW,
         height: ROW_H,
         onClick: (pointer) => {
-          if (scroll.contains(pointer)) this.choose(teamId, index, id);
+          if (scroll.contains(pointer)) entry.choose();
         },
       });
-      const face = new Phaser.GameObjects.Image(this, -rowW / 2 + 36, -2, faceTexture(this, id, id === AYO_ID ? this.equipped : null)).setScale(2);
-      const name = pixelText(this, -rowW / 2 + 72, -18, characterName(id), { size: TEXT_SIZE.normal, add: false }).setOrigin(0, 0.5);
-      const stats = pixelText(this, -rowW / 2 + 72, 4, this.statLines(id).join('  '), { size: TEXT_SIZE.small, color: COLORS.mist, add: false }).setOrigin(0, 0.5);
-      const note = used
-        ? pixelText(this, -rowW / 2 + 72, 20, used.teamId === 'home' ? 'Nella tua squadra' : 'Negli avversari', { size: TEXT_SIZE.small, color: COLORS.gold, add: false }).setOrigin(0, 0.5)
+      const face = new Phaser.GameObjects.Image(this, -rowW / 2 + 36, -2, entry.face).setScale(2);
+      const name = pixelText(this, -rowW / 2 + 72, -18, entry.name, { size: TEXT_SIZE.normal, add: false }).setOrigin(0, 0.5);
+      const stats = pixelText(this, -rowW / 2 + 72, 4, entry.stats.join('  '), { size: TEXT_SIZE.small, color: COLORS.mist, add: false }).setOrigin(0, 0.5);
+      const note = entry.note
+        ? pixelText(this, -rowW / 2 + 72, 20, entry.note, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }).setOrigin(0, 0.5)
         : null;
       row.content.add([face, name, stats, ...(note ? [note] : [])]);
-      if (this.setup[teamId][index] === id) row.setHighlighted(true);
+      if (entry.current) row.setHighlighted(true);
       scroll.add(row);
     });
-    scroll.setContentHeight(ids.length * (ROW_H + GAP) - GAP);
+    scroll.setContentHeight(rows.length * (ROW_H + GAP) - GAP);
     const more = getCharacters().length === 0
-      ? pixelText(this, L.W / 2, top + ids.length * (ROW_H + GAP) + 8, 'Sblocca altri personaggi\nnella sezione Personaggi!', { size: TEXT_SIZE.small, color: COLORS.mist, align: 'center' }).setOrigin(0.5, 0)
+      ? pixelText(this, L.W / 2, top + rows.length * (ROW_H + GAP) + 8, 'Sblocca altri personaggi\nnella sezione Personaggi!', { size: TEXT_SIZE.small, color: COLORS.mist, align: 'center' }).setOrigin(0.5, 0)
       : null;
     if (more) layer.add(more);
     const cancel = new PixelButton(this, L.W / 2, L.H - L.safe.bottom - 40, {
@@ -291,6 +329,16 @@ export class VolleySetupScene extends Phaser.Scene {
     this.setup[teamId][index] = id;
     setVolleySetup(this.setup);
     this.setup = getVolleySetup();
+    this.preloadTeams();
+    playSfx('coin');
+    this.closePicker();
+    this.refreshCards();
+  }
+
+  // Fa giocare un'altra versione di Ayo (id della variante, null = Ayo normale).
+  chooseAyo(special) {
+    equip('special', special);
+    this.equipped = getEquipped();
     this.preloadTeams();
     playSfx('coin');
     this.closePicker();

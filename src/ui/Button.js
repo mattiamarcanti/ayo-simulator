@@ -15,6 +15,7 @@ export class PixelButton extends Phaser.GameObjects.Container {
     const {
       width,
       height,
+      minWidth = 44, // solo le 9 schede di negozio e guardaroba sono più strette
       label = null,
       icon = null,
       iconScale = 2,
@@ -26,7 +27,7 @@ export class PixelButton extends Phaser.GameObjects.Container {
       onDisabledClick = null,
     } = options;
 
-    this.w = even(Math.max(44, width));
+    this.w = even(Math.max(minWidth, width));
     this.h = even(Math.max(44, height));
     this.faceHeight = this.h - BUTTON_DEPTH;
     this.face = hex(face);

@@ -13,7 +13,7 @@ import { COLORS, HAPPINESS_SCORE_STEP, TEXT_SIZE, levelColors } from '../config.
 import { backgroundWindow } from '../backgrounds.js';
 import { defaultEquipped, getItem } from '../catalog.js';
 import { auraLeaderboard, cloudMessage, gameRecords, getPlayer } from '../cloud/cloud.js';
-import { AyoSprite } from '../components/AyoSprite.js';
+import { AyoSprite, petRoom } from '../components/AyoSprite.js';
 import { playSfx } from '../audio/sfx.js';
 import { MINIGAMES } from '../minigames/registry.js';
 import { MINIGAME_ID as AYODOKU, clockText } from '../minigames/ayodoku/AyodokuScene.js';
@@ -356,8 +356,9 @@ export class LeaderboardScene extends Phaser.Scene {
     }).setOrigin(0.5));
 
     // i suoi vestiti e il suo sfondo; chi non ha ancora un salvataggio online ha quelli di partenza
-    const ayoX = PLACE_W + AYO_W / 2;
     const equipped = player.equipped ?? defaultEquipped();
+    // al centro del riquadro, un po' più a sinistra se accanto ha il Gatto
+    const ayoX = PLACE_W + Math.min(AYO_W / 2, AYO_W - 1 - petRoom(this, equipped));
     const feetY = ROW_H - 2 - AYO_FEET;
     row.add(backgroundWindow(this, getItem(equipped.background), { x: PLACE_W, y: 2, w: AYO_W, h: ROW_H - 4 }, feetY));
     row.add(new AyoSprite(this, ayoX, feetY, equipped, { scale: 1 }));

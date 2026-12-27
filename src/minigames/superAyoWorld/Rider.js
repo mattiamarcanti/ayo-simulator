@@ -81,7 +81,7 @@ export class Rider {
     this.inner = new Phaser.GameObjects.Container(scene, 0, BODY_H / 2);
     this.board = new Phaser.GameObjects.Image(scene, 0, 0, BOARDS.skate.key).setOrigin(0.5, 1);
     this.pack = new Phaser.GameObjects.Image(scene, 0, 0, 'saw:jetpack', 0).setOrigin(0.5, 1).setVisible(false);
-    this.ayo = new AyoSprite(scene, 0, 0, getEquipped(), { scale: 1 });
+    this.ayo = new AyoSprite(scene, 0, 0, getEquipped(), { scale: 1, pet: false });
     this.inner.add([this.board, this.pack, this.ayo]);
     this.view.add(this.inner);
 

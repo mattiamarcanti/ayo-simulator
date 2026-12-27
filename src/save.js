@@ -1,7 +1,7 @@
 // Salvataggio in localStorage. Il catalogo deve essere già caricato prima di loadSave().
 import { AURA, HAPPINESS_LEVELS, HAPPINESS_SCORE_STEP, PUSH_REWARD, SLOTS, TEST_MODE } from './config.js';
 import {
-  blockedBy, canBeEmpty, copyEquipped, defaultEquipped, getItem, isMultiSlot, outfitCovering, outfitLocking, specialWorn,
+  blockedBy, canBeEmpty, copyEquipped, defaultEquipped, getItem, getItems, isMultiSlot, outfitCovering, outfitLocking, specialWorn,
   takeOffItem, wearItem, wornIds,
 } from './catalog.js';
 import {
@@ -281,6 +281,9 @@ export const getPoints = () => state.points;
 export const getEquipped = () => copyEquipped(state.equipped);
 
 export const isOwned = (id) => ownsItem(state.owned, id);
+
+// Le versioni di Ayo tra cui scegliere: Ayo normale (null) e le varianti possedute (slot `special`).
+export const getAyoVersions = () => [null, ...getItems().filter((item) => item.slot === 'special' && isOwned(item.id))];
 
 // Indossa un oggetto (negli slot multipli si aggiunge agli altri; null svuota lo slot).
 // Un capo scelto in uno slot coperto dall'outfit toglie l'outfit.

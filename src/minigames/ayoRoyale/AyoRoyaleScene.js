@@ -108,8 +108,8 @@ export class AyoRoyaleScene extends Phaser.Scene {
     this.views = this.match.fighters.map((f) => {
       const face = this.textures.get(faceTexture(this, f.id, f.isPlayer ? equipped : null)).getSourceImage();
       this.faces.set(f, face);
-      // le versioni speciali di Ayo (robot, baby) tengono i loro colori
-      return new FighterView(this.arena, f, { vrm: this.models.get(f.id) ?? null, face, plain: f.isPlayer && Boolean(ayoSpecial()) });
+      // le versioni speciali di Ayo col loro modello 3D (robot, baby) tengono i loro colori
+      return new FighterView(this.arena, f, { vrm: this.models.get(f.id) ?? null, face, plain: f.isPlayer && Boolean(ayoSpecial()?.model) });
     });
     this.hud = new Hud(this.stage);
     this.state = 'intro';
