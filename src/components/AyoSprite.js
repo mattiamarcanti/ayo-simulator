@@ -1,4 +1,4 @@
-import { AYO, BODY_PARTS, LAYER_ORDER, SLOTS, UPPER_BODY_LAYERS, bodyTextureKey } from '../config.js';
+import { AYO, BODY_PARTS, LAYER_ORDER, SLOTS, bodyTextureKey } from '../config.js';
 import {
   copyEquipped, getItem, isMultiSlot, itemTextureKey, outfitCovering, specialWorn, wornIds, wornImage, wornItems,
 } from '../catalog.js';
@@ -44,15 +44,18 @@ const drawOrder = (items) => [...items].sort((a, b) => Boolean(b.replaces) - Boo
 //   non si vedono, restano memorizzati e tornano quando si toglie l'outfit; negli slot dei suoi `parts`
 //   si vedono le sue immagini (es. il cappello di Babbo Natale), gli altri restano vuoti.
 //   Resta solo l'oggetto in mano (a meno che sia in `covers`);
-// - l'animale (slot `pet`, il Gatto) sta a lato di Ayo, spostato di `dx` pixel, qualunque cosa indossi; non
-//   respira e non salta con lui. Esce dal riquadro 50×98: quanto posto serve lo dice petRoom;
+// - i pantaloni corti (gonnellina, costume) hanno `under`: un'immagine che si disegna subito sotto di loro,
+//   le gambe con le mutande;
+// - i piedi scalzi (`"beneath": "pants"`, tra le scarpe) stanno sotto ai pantaloni, così l'orlo cade sul piede;
+//   coi pantaloni corti ci sono già nelle gambe di `under`;
+// - l'animale (slot `pet`, il Gatto) sta a lato di Ayo, spostato di `dx` pixel, qualunque cosa indossi;
+//   respira con lui ma non salta. Esce dal riquadro 50×98: quanto posto serve lo dice petRoom;
 // - le immagini ancora vuote (oggetto non disegnato) vengono ignorate: la testa non sparisce.
 export class AyoSprite extends Phaser.GameObjects.Container {
   // head, arms: (facoltativi) texture 50×98 da usare al posto della testa e delle braccia di Ayo
   // (i personaggi: headLayerTexture e armsLayerTexture in characters.js)
   // body: (facoltativo) { torso, legs }, texture 50×98 del corpo intero già vestito (bodyLayerTexture):
-  // si vedono solo la testa e questo corpo, senza braccia né vestiti. Il busto (con le braccia) respira
-  // con la testa, le gambe stanno ferme.
+  // si vedono solo la testa e questo corpo, senza braccia né vestiti.
   // pet: false = senza l'animale (Super Ayo World, sezione Personaggi)
   // petShadow: (facoltativo) [colore, trasparenza] dell'ombra dell'animale, dove anche Ayo ha la sua
   constructor(scene, x, y, equipped = {}, { scale = 4, head = null, arms = null, body = null, pet = true, petShadow = null } = {}) {
@@ -73,6 +76,10 @@ export class AyoSprite extends Phaser.GameObjects.Container {
       this.layers.set(layer.body ?? layer.slot, object);
       this.add(object);
     }
+
+    // sotto ai pantaloni corti: le gambe con le mutande (`under`)
+    this.underImage = new Phaser.GameObjects.Image(scene, 0, 0, '__DEFAULT').setOrigin(0.5, 1).setVisible(false);
+    this.addAt(this.underImage, this.getIndex(this.layers.get('pants')));
 
     if (body) {
       // sopra la testa, così il collo entra nella scollatura; il busto sopra le gambe
@@ -142,6 +149,7 @@ export class AyoSprite extends Phaser.GameObjects.Container {
     const special = this.bodyKeys.head || this.fullBody ? null : specialWorn(this.equipped);
     const specialArt = special && hasArt(this.scene, special.image);
     this.specialImage.setVisible(Boolean(specialArt));
+    this.underImage.setVisible(false);
     if (specialArt) {
       applyTexture(this.specialImage, special.image, special.tint);
       for (const object of this.layers.values()) {
@@ -173,8 +181,13 @@ export class AyoSprite extends Phaser.GameObjects.Container {
         // l'immagine può dipendere da cos'altro indossa (`variants`: il casco con la North Face)
         const image = wornImage(item, this.equipped);
         if (!image || !hasArt(this.scene, image)) continue;
+        if (item.beneath === 'pants') {
+          if (!this.fullBody && !this.underImage.visible) applyTexture(this.underImage, image, item.tint);
+          continue;
+        }
         if (BODY_PARTS[item.replaces]) hidden.add(item.replaces);
         show(slot, { image, tint: item.tint });
+        if (slot === 'pants' && !this.fullBody && item.under && hasArt(this.scene, item.under)) applyTexture(this.underImage, item.under);
       }
     }
 
@@ -203,7 +216,7 @@ export class AyoSprite extends Phaser.GameObjects.Container {
     }
   }
 
-  // Respiro: la parte alta del corpo scende di 1 pixel a intervalli regolari.
+  // Respiro: tutto Ayo (vestiti, scarpe e varianti compresi) e l'animale scendono di 1 pixel a intervalli regolari.
   startIdle() {
     this.stopIdle();
     this.idleTimer = this.scene.time.addEvent({
@@ -223,8 +236,8 @@ export class AyoSprite extends Phaser.GameObjects.Container {
 
   setBreath(offset) {
     this.breath = offset;
-    for (const name of UPPER_BODY_LAYERS) this.layers.get(name).y = offset;
-    if (this.torsoImage) this.torsoImage.y = offset;
+    for (const part of this.list) if (part !== this.pet) part.y = offset;
+    this.petImage.y = offset; // solo il disegno: la sua ombra resta a terra
   }
 
   // Saltello di `height` pixel di Ayo (quindi moltiplicati per la scala). L'animale resta a terra.

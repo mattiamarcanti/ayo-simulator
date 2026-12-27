@@ -154,25 +154,76 @@
   },
   {
     "id": "pants_cargo_black",
-    "name": "Cargo neri",
+    "name": "Pantaloni Neri",
     "slot": "pants",
     "image": "assets/ayo/items/pantaloni_ cargo neri_ayo_1.png",
     "price": 0,
     "default": true
   },
   {
+    "id": "pants_cargo_brown",
+    "name": "Pantaloni Marroni",
+    "slot": "pants",
+    "image": "assets/ayo/items/pantaloni_ cargo marroni_ayo_1.png",
+    "price": 5000
+  },
+  {
+    "id": "pants_cargo_white",
+    "name": "Pantaloni Bianchi",
+    "slot": "pants",
+    "image": "assets/ayo/items/pantaloni_ cargo bianchi_ayo_1.png",
+    "price": 5500
+  },
+  {
+    "id": "pants_cargo_camo",
+    "name": "Pantaloni Militari",
+    "slot": "pants",
+    "image": "assets/ayo/items/pantaloni_ cargo militari_ayo_1.png",
+    "price": 6000
+  },
+  {
     "id": "pants_jeans_baggy",
-    "name": "Jeans baggy",
+    "name": "Jeans",
     "slot": "pants",
     "image": "assets/ayo/items/pantaloni_ jeans baggy_ayo_1.png",
     "price": 7500
+  },
+  {
+    "id": "pants_track_black",
+    "name": "Tuta Nera",
+    "slot": "pants",
+    "image": "assets/ayo/items/pantaloni_ tuta nera_ayo_1.png",
+    "price": 8000
+  },
+  {
+    "id": "pants_track_grey",
+    "name": "Tuta Grigia",
+    "slot": "pants",
+    "image": "assets/ayo/items/pantaloni_ tuta grigia_ayo_1.png",
+    "price": 8500
   },
   {
     "id": "skirt_pink",
     "name": "Gonnellina rosa",
     "slot": "pants",
     "image": "assets/ayo/items/pantaloni_ gonnellina rosa_ayo_1.png",
+    "under": "assets/ayo/items/pantaloni_ mutande_ayo_1.png",
     "price": 10000
+  },
+  {
+    "id": "shorts_hawaii",
+    "name": "Costume Hawaiano",
+    "slot": "pants",
+    "image": "assets/ayo/items/pantaloni_ costume hawaiano_ayo_1.png",
+    "under": "assets/ayo/items/pantaloni_ mutande_ayo_1.png",
+    "price": 11000
+  },
+  {
+    "id": "underwear_white",
+    "name": "Mutande",
+    "slot": "pants",
+    "image": "assets/ayo/items/pantaloni_ mutande_ayo_1.png",
+    "price": 12000
   },
   {
     "id": "shoes_black",
@@ -195,6 +246,14 @@
     "slot": "shoes",
     "image": "assets/ayo/items/scarpe_ scarpe clean_ayo_1.png",
     "price": 7500
+  },
+  {
+    "id": "barefoot",
+    "name": "Scalzo",
+    "slot": "shoes",
+    "image": "assets/ayo/items/scarpe_ scalzo_ayo_1.png",
+    "beneath": "pants",
+    "price": 5000
   },
   {
     "id": "outfit_volleyball",
@@ -290,6 +349,15 @@
     "ground": 108,
     "cardColor": "#000000",
     "price": 7500
+  },
+  {
+    "id": "background_summer",
+    "name": "Estate",
+    "slot": "background",
+    "image": "assets/backgrounds/estate.png",
+    "ground": 108,
+    "cardColor": "#1583bd",
+    "price": 7600
   },
   {
     "id": "background_christmas",

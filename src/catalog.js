@@ -15,6 +15,8 @@ export function imagePathsOf(item) {
   if (typeof item?.image === 'string') paths.push(item.image);
   // le versioni speciali di Ayo hanno anche la faccia (`face`, PNG 50×98 come la testa di Ayo)
   if (typeof item?.face === 'string') paths.push(item.face);
+  // i pantaloni corti hanno sotto le gambe con le mutande (`under`)
+  if (typeof item?.under === 'string') paths.push(item.under);
   // gli sfondi possono avere una striscia che resta in cima allo schermo (`top`)
   if (typeof item?.top === 'string') paths.push(item.top);
   for (const field of ['parts', 'variants']) {

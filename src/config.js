@@ -176,9 +176,6 @@ export const LAYER_ORDER = [
   { slot: 'held' },
 ];
 
-// Livelli che si spostano di 1 pixel nell'animazione del respiro.
-export const UPPER_BODY_LAYERS = ['head', 'arms', 'shirt', 'accessory', 'held'];
-
 export const bodyTextureKey = (part) => `body:${part}`;
 
 export const PHASER_CONFIG = {

@@ -116,7 +116,13 @@ function ayoLayers(worn) {
     if (layer.body) {
       if (!replaced.has(layer.body)) layers.push(BODY_PARTS[layer.body]);
     } else {
-      for (const item of inSlot(layer.slot)) if (item.image) layers.push(item.image);
+      // scalzo (`beneath`): i piedi stanno sotto ai pantaloni
+      if (layer.slot === 'pants') for (const item of inSlot('shoes')) if (item.beneath === 'pants') layers.push(item.image);
+      for (const item of inSlot(layer.slot)) {
+        if (item.beneath) continue;
+        if (item.under) layers.push(item.under); // le gambe con le mutande sotto ai pantaloni corti
+        if (item.image) layers.push(item.image);
+      }
     }
   }
   return layers;

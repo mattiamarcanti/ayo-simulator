@@ -397,6 +397,7 @@ async function drawAyo(equipped) {
   }
   const shown = new Map(); // livello -> [immagini]
   const show = (name, img) => shown.set(name, [...(shown.get(name) ?? []), img]);
+  let under = null; // le gambe con le mutande sotto ai pantaloni corti (`under`, come in AyoSprite)
   const hidden = new Set(); // livelli del corpo tolti da un oggetto (`replaces`: casco, balaklava)
   const fullOutfit = itemById.get(equipped?.outfit);
   if (fullOutfit && BODY[fullOutfit.replaces]) hidden.add(fullOutfit.replaces); // Super Ayo: niente braccia
@@ -419,8 +420,13 @@ async function drawAyo(equipped) {
       });
       const img = await loadImage(variant ? variant[1] : item.image);
       if (!img || isBlank(img)) continue;
+      if (item.beneath === 'pants') { // scalzo: i piedi stanno sotto ai pantaloni
+        under ??= img;
+        continue;
+      }
       if (BODY[item.replaces]) hidden.add(item.replaces);
       show(slot, item.tint ? tinted(img, item.tint) : img);
+      if (slot === 'pants') under = await loadImage(item.under);
     }
   }
   const canvas = h('canvas', { width: AYO_W, height: AYO_H });
@@ -433,6 +439,7 @@ async function drawAyo(equipped) {
       const body = await loadImage(BODY[layer]);
       if (body) list = [body];
     }
+    if (layer === 'pants' && under) list = [under, ...list];
     for (const img of list) ctx.drawImage(img, Math.round((AYO_W - img.width) / 2), AYO_H - img.height);
   }
   return canvas;

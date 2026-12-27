@@ -32,7 +32,7 @@
 // Le braccia (facoltative, es. "braccia scure.png" per i personaggi di colore) sono un PNG 50×98 come
 // il livello delle braccia di Ayo: si vedono nella sezione Personaggi (armsLayerTexture).
 // Il corpo (facoltativo, per le ragazze) sono due PNG 50×98 senza testa, già vestiti e allineati: "torso"
-// (busto e braccia, che si muovono col respiro) e "legs" (gambe e scarpe, ferme). Nella sezione Personaggi
+// (busto e braccia) e "legs" (gambe e scarpe). Nella sezione Personaggi
 // si vedono al posto di braccia e vestiti (bodyLayerTexture).
 // Il corpo e le animazioni sono uguali per tutti (vedi ayoVolley/art.js).
 import { BODY_PARTS, TEST_MODE, bodyTextureKey } from './config.js';
