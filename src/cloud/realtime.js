@@ -31,6 +31,7 @@ export function joinChannel(name, { presenceKey = '', onPresence = () => {}, onB
   let attempts = 0;
   let meta = null; // ultimo track, ripetuto dopo ogni riconnessione
   let presence = {}; // chiave → [meta con phx_ref]
+  let early = []; // chi è entrato o uscito prima che arrivasse l'elenco iniziale (null = elenco arrivato)
   const queue = []; // messaggi mandati prima di entrare nel canale
 
   const status = (s) => {
@@ -104,9 +105,13 @@ export function joinChannel(name, { presenceKey = '', onPresence = () => {}, onB
       case 'presence_state':
         presence = {};
         for (const [key, { metas = [] }] of Object.entries(msg.payload ?? {})) presence[key] = metas;
+        // l'elenco può essere più vecchio di loro: senza riapplicarli, chi entra insieme a me non si vedrebbe
+        for (const diff of early ?? []) applyDiff(diff);
+        early = null;
         emitPresence();
         break;
       case 'presence_diff':
+        early?.push(msg.payload ?? {});
         applyDiff(msg.payload ?? {});
         break;
       case 'broadcast':
@@ -176,6 +181,7 @@ export function joinChannel(name, { presenceKey = '', onPresence = () => {}, onB
     }
     // senza connessione nessuno è più visibile
     presence = {};
+    early = [];
     emitPresence();
     status('offline');
     const wait = RETRY_MS[Math.min(attempts, RETRY_MS.length - 1)];

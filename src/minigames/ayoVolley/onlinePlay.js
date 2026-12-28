@@ -1,4 +1,4 @@
-// Ayo Volley online: la squadra di là dalla rete la gioca l'altro telefono (vedi onlineMatch.js).
+// Ayo Volley online: la squadra di là dalla rete la gioca l'altro telefono (vedi onlineMatch.js e src/online/).
 // Questi metodi si aggiungono ad AyoVolleyScene (in fondo al file) e prendono il posto di quelli del
 // computer (cpuServe, cpuReceive, cpuBuild) quando la partita è online.
 //
@@ -10,7 +10,7 @@ import { playSfx } from '../../audio/sfx.js';
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { pixelText } from '../../ui/text.js';
 import { PREP_LEAD } from './AyoVolleyScene.js';
-import { closeMatch } from './onlineMatch.js';
+import { closeMatch } from '../../online/matchLink.js';
 
 const AFK_MS = 90000; // senza mosse per tanto tempo, l'avversario ha abbandonato
 const SLOW_MS = 20000; // da qui si dice che l'avversario non risponde

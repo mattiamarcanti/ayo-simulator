@@ -1,13 +1,17 @@
 // Schermata iniziale di Ayodoku: si sceglie la modalità (MODES in modes.js). Toccando una card si gioca subito.
+// Il pulsante "Online" apre la sala d'attesa delle sfide (AyodokuLobbyScene).
 // Niente `minigameId` sulla scena: così uscendo a metà partita e tornando qui il database online registra la
 // partita lasciata (sceneOpened in cloud.js).
 import { COLORS, TEXT_SIZE } from '../../config.js';
+import { playSfx } from '../../audio/sfx.js';
+import { onlineAvailability } from '../../online/lobby.js';
 import { getRecord } from '../../save.js';
 import { enterScene, goTo, restartOnResize } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { iconKey } from '../../ui/icons.js';
 import { getSafeArea } from '../../ui/safeArea.js';
 import { pixelText } from '../../ui/text.js';
+import { showToast } from '../../ui/toast.js';
 import { evenDown, hex } from '../../utils.js';
 import { createAyodokuTextures } from './art.js';
 import { MODES, preparePuzzle } from './modes.js';
@@ -38,14 +42,41 @@ export class AyodokuSetupScene extends Phaser.Scene {
     this.add.graphics().fillStyle(hex(COLORS.slate)).fillRect(0, headerBottom, W, 2);
     const midY = safe.top + HEADER_H / 2;
     new PixelButton(this, left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Minigames') });
-    pixelText(this, cx, midY, 'Ayodoku').setOrigin(0.5);
+    this.createOnline(left, right, midY, headerBottom);
 
-    pixelText(this, cx, headerBottom + 2 + TITLE_H / 2, 'SCEGLI LA MODALITÀ', { size: TEXT_SIZE.small, color: COLORS.gold }).setOrigin(0.5);
+    pixelText(this, cx, headerBottom + 2 + TITLE_H / 2, "SCEGLI LA MODALITA'", { size: TEXT_SIZE.small, color: COLORS.gold }).setOrigin(0.5);
     const cardW = evenDown(Math.min(420, right - left));
     MODES.forEach((mode, i) => this.createCard(mode, cx, headerBottom + 2 + TITLE_H + i * (CARD_H + GAP) + CARD_H / 2, cardW));
 
     restartOnResize(this);
     enterScene(this);
+  }
+
+  // Titolo e pulsante delle sfide online con chi è in sala in quel momento (servono internet e il nome online).
+  createOnline(left, right, midY, headerBottom) {
+    const roomy = right - 112 >= left + 56 + 'Ayodoku'.length * TEXT_SIZE.normal + 8;
+    const w = roomy ? 112 : 72;
+    pixelText(this, left + 56, midY, 'Ayodoku').setOrigin(0, 0.5);
+    const goOnline = () => {
+      const online = onlineAvailability();
+      if (online.ok) {
+        playSfx('tick');
+        goTo(this, 'AyodokuLobby');
+        return;
+      }
+      playSfx('bump');
+      showToast(this, online.reason, this.scale.width / 2, headerBottom + 40, { maxWidth: right - left });
+    };
+    new PixelButton(this, right - w / 2, midY, {
+      width: w,
+      height: 44,
+      label: 'Online',
+      fontSize: roomy ? TEXT_SIZE.normal : TEXT_SIZE.small,
+      face: COLORS.plum,
+      faceLight: COLORS.purple,
+      onClick: goOnline,
+      onDisabledClick: goOnline, // spiega perché non si può
+    }).setEnabled(onlineAvailability().ok);
   }
 
   // Intanto prepara le mappe, una modalità dopo l'altra.

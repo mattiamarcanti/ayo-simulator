@@ -17,6 +17,7 @@ const LOGO = `${ROOT}icons/icon-192.png`; // lo stesso logo del gioco
 
 // ─── Nomi mostrati ──────────────────────────────────────────────────────────────────────────────
 
+const VOLLEY_FIELDS = { indoor: 'Indoor', beach: 'Beach' };
 const MINIGAMES = { super_ayo_world: 'Super Ayo World', ayo_volley: 'Ayo Volley', ayo_kart: 'Ayo Kart', ayo_royale: 'Ayo Battle', ayodoku: 'Ayodoku', ayodoku_big: 'Ayodoku Grande', ayodoku_double: 'Ayodoku Doppio' };
 const SCENES = {
   Boot: 'Caricamento', Welcome: 'Benvenuto', Home: 'Home', Leaderboard: 'Classifica', Minigames: 'Minigiochi', Shop: 'Negozio', Wardrobe: 'Guardaroba',
@@ -24,7 +25,7 @@ const SCENES = {
   SuperAyoWorld: 'Super Ayo World', VolleySetup: 'Ayo Volley (squadre)', VolleyLobby: 'Ayo Volley (sala online)', AyoVolley: 'Ayo Volley (partita)',
   KartSetup: 'Ayo Kart (partenza)', AyoKart: 'Ayo Kart (gara)',
   RoyaleSetup: 'Ayo Battle (partenza)', AyoRoyale: 'Ayo Battle (partita)',
-  AyodokuSetup: 'Ayodoku (modalità)', Ayodoku: 'Ayodoku (partita)',
+  AyodokuSetup: 'Ayodoku (modalità)', AyodokuLobby: 'Ayodoku (sala online)', Ayodoku: 'Ayodoku (partita)',
 };
 // aumento vero di ogni handshake in Ayo Battle (battleGain in kits.js); le altre statistiche salgono di 1
 const GAINS = { 'battle.hp': '69', 'battle.damage': '31', 'battle.range': '0,16', 'battle.speed': '0,01' };
@@ -546,8 +547,9 @@ function describe(row) {
         if (s.cubes) extra.push(`${s.cubes} Cubi Potenza`);
       } else if (d.minigame_id.startsWith('ayodoku')) {
         extra.push(s.won ? 'Vinta' : 'Persa');
+        if (s.online) extra.push(`online contro ${s.opponent ?? '?'}${s.forfeit ? ' (a tavolino)' : ''}`);
         if (s.found !== undefined) extra.push(`${s.found} Ayo su ${s.total}`);
-        if (s.timeMs) extra.push(`tempo ${duration(s.timeMs)}`);
+        if (s.timeMs ?? s.playedMs) extra.push(`tempo ${duration(s.timeMs ?? s.playedMs)}`);
       } else if (d.minigame_id === 'super_ayo_world') {
         if (s.distance !== undefined) extra.push(`${fmt(s.distance)} m`);
         if (s.zonesCleared !== undefined) extra.push(`${s.zonesCleared} scenari`);
@@ -579,9 +581,13 @@ function describe(row) {
     case 'coin_shop_open':
       return { ico: '🪙', text: 'Ha aperto Compra Ayocoins' };
     case 'volley_online_invite':
-      return { ico: '🏐', text: `Ha sfidato ${d.opponent ?? '?'} ad Ayo Volley online` };
+      return { ico: '🏐', text: `Ha sfidato ${d.opponent ?? '?'} ad Ayo Volley online`, meta: [VOLLEY_FIELDS[d.mode]] };
     case 'volley_online_match':
-      return { ico: '🏐', text: `Sfida di Ayo Volley online con ${d.opponent ?? '?'}`, meta: [d.host ? 'ha sfidato lui' : 'ha accettato lui'] };
+      return { ico: '🏐', text: `Sfida di Ayo Volley online con ${d.opponent ?? '?'}`, meta: [VOLLEY_FIELDS[d.mode], d.host ? 'ha sfidato lui' : 'ha accettato lui'] };
+    case 'ayodoku_online_invite':
+      return { ico: '🧩', text: `Ha sfidato ${d.opponent ?? '?'} ad Ayodoku online`, meta: [MINIGAMES[d.mode]] };
+    case 'ayodoku_online_match':
+      return { ico: '🧩', text: `Sfida di Ayodoku online con ${d.opponent ?? '?'}`, meta: [MINIGAMES[d.mode], d.host ? 'sfida mandata' : 'sfida accettata'] };
     case 'level_up':
       return {
         ico: '⭐',

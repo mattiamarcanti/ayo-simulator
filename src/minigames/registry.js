@@ -11,7 +11,7 @@
 //   [etichetta, valore] o [etichetta, valore, colore]; senza, il pannello dei Risultati è più basso
 // - modes (facoltativo): modalità con record e classifiche separate, [{ id, name, title }]; l'id di una modalità vale
 //   come minigameId nei Risultati, nel salvataggio e nel database (vedi getMinigame)
-// - replayKey (facoltativo): la scena aperta da "Rigioca", se non è sceneKey
+// - replayKey (facoltativo): la scena aperta da "Rigioca", se non è sceneKey; anche una funzione delle stats
 import { AURA, COLORS } from '../config.js';
 import { createVolleyTextures } from './ayoVolley/art.js';
 import { AyoVolleyScene, MINIGAME_ID as AYO_VOLLEY } from './ayoVolley/AyoVolleyScene.js';
@@ -25,6 +25,7 @@ import { AyoRoyaleScene, KILL_MONEY, MINIGAME_ID as AYO_ROYALE, PLACE_MONEY } fr
 import { RoyaleSetupScene } from './ayoRoyale/RoyaleSetupScene.js';
 import { createAyodokuTextures } from './ayodoku/art.js';
 import { AyodokuScene, MINIGAME_ID as AYODOKU, clockText } from './ayodoku/AyodokuScene.js';
+import { AyodokuLobbyScene } from './ayodoku/AyodokuLobbyScene.js';
 import { AyodokuSetupScene } from './ayodoku/AyodokuSetupScene.js';
 import { MODES as AYODOKU_MODES, getMode as ayodokuMode } from './ayodoku/modes.js';
 import { createCommonTextures } from './superAyoWorld/art.js';
@@ -102,12 +103,13 @@ export const MINIGAMES = [
     name: 'Ayodoku',
     icon: 'ayodoku:icon',
     createIcon: (scene) => createAyodokuTextures(scene),
-    // prima si sceglie la modalità, poi si gioca; "Rigioca" riparte con la stessa
-    scenes: [AyodokuSetupScene, AyodokuScene],
+    // prima si sceglie la modalità, poi si gioca (online: prima la sala d'attesa); "Rigioca" riparte con la stessa, o
+    // dopo una sfida online torna nella sala
+    scenes: [AyodokuSetupScene, AyodokuLobbyScene, AyodokuScene],
     sceneKey: 'AyodokuSetup',
-    replayKey: 'Ayodoku',
+    replayKey: (stats) => (stats.online ? 'AyodokuLobby' : 'Ayodoku'),
     modes: AYODOKU_MODES,
-    // monete secondo la modalità: un premio se li trovi tutti, altrimenti qualcosa per ogni Ayo trovato prima di sbagliare
+    // monete secondo la modalità: un premio se vinci, altrimenti qualcosa per ogni Ayo trovato prima di sbagliare
     scoreToPoints: (score, stats) => {
       const { money } = ayodokuMode(stats?.mode);
       return stats?.won ? money.win : (stats?.found ?? 0) * money.ayo;
@@ -116,8 +118,9 @@ export const MINIGAMES = [
     scoreToAura: (score, stats) => Math.ceil(score / ayodokuMode(stats?.mode).auraDivisor),
     resultRows: (stats) => [
       ['PARTITA', stats.won ? 'VINTA!' : 'PERSA', stats.won ? COLORS.gold : COLORS.white],
+      ...(stats.online ? [['AVVERSARIO', stats.opponent ?? '?']] : []),
       ['AYO TROVATI', `${stats.found ?? 0} su ${stats.total ?? '-'}`],
-      ['TEMPO', clockText(stats.timeMs ?? 0)],
+      ['TEMPO', clockText(stats.timeMs ?? stats.playedMs ?? 0)],
     ],
   },
 ];

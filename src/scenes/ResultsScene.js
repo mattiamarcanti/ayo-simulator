@@ -273,6 +273,8 @@ export class ResultsScene extends Phaser.Scene {
     const w = evenDown((L.right - L.left - gap) / 2);
     const y = Math.round(L.buttonsY);
     const cx = L.W / 2;
+    const { replayKey } = game;
+    const replay = (typeof replayKey === 'function' ? replayKey(this.result.stats ?? {}) : replayKey) ?? game.sceneKey;
     new PixelButton(this, Math.round(cx - gap / 2 - w / 2), y, {
       width: w,
       height: BUTTON_H,
@@ -281,7 +283,7 @@ export class ResultsScene extends Phaser.Scene {
       face: COLORS.grass,
       faceLight: COLORS.grassLight,
       textColor: COLORS.ink,
-      onClick: () => goTo(this, game.replayKey ?? game.sceneKey, { minigameId: game.id }),
+      onClick: () => goTo(this, replay, { minigameId: game.id }),
     });
     new PixelButton(this, Math.round(cx + gap / 2 + w / 2), y, {
       width: w,

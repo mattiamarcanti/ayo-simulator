@@ -38,7 +38,8 @@ import { Player3D } from './Player3D.js';
 import { createVRM, isThreeLoaded, loadThree, modelProgress, preloadModel } from './three.js';
 import { createProgressBar } from '../../ui/progressBar.js';
 import { View3D } from './View3D.js';
-import { ayoNameFor, currentMatch } from './onlineMatch.js';
+import { currentMatch } from '../../online/matchLink.js';
+import { ayoNameFor } from './onlineMatch.js';
 import { ONLINE_METHODS } from './onlinePlay.js';
 
 export const MINIGAME_ID = 'ayo_volley';

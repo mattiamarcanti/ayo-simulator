@@ -235,7 +235,8 @@ export function sceneOpened(scene) {
   if (game) {
     const isSetup = (game.scenes?.length ?? 0) > 1 && key === game.sceneKey;
     setPlaying(isSetup ? null : scene.minigameId);
-    if (!isSetup && run?.sceneKey !== key) run = { minigameId: scene.minigameId, sceneKey: key, startedAt: Date.now() };
+    // nella sala d'attesa online la partita non è ancora cominciata
+    if (!isSetup && !scene.isLobby && run?.sceneKey !== key) run = { minigameId: scene.minigameId, sceneKey: key, startedAt: Date.now() };
   } else {
     setPlaying(null);
     if (run && key !== 'Results') {
