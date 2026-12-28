@@ -19,6 +19,8 @@ const SHIRTS = ['#ffffff', '#ff4a55', '#ffd23f', '#3cc85a', '#ff8a1a', '#b45cff'
 // out, fore: quanto braccio e avambraccio stanno staccati dal corpo.
 const ARM = { swing: 32, back: 4, elbow: [12, 20], bend: 13, lag: 0.55, out: 13, fore: 6 };
 
+const GHOST = 0.55; // quanto resta visibile Ayo nascosto in un cespuglio (0 = invisibile, 1 = pieno)
+
 const DEG = Math.PI / 180;
 const mix = (a, b, t) => a + (b - a) * t;
 
@@ -144,6 +146,55 @@ class SimpleBody {
   }
 }
 
+// Rende trasparente un personaggio intero. Ogni pezzo ha un doppione che non si vede e segna solo la profondità,
+// disegnato prima: così attraverso i vestiti si vede il cespuglio e non il corpo che c'è sotto.
+class Ghost {
+  constructor(object) {
+    this.parts = [];
+    this.shells = [];
+    this.on = false;
+    const meshes = [];
+    object.traverse((o) => (o.isMesh || o.isSprite) && meshes.push(o));
+    for (const mesh of meshes) {
+      const list = [].concat(mesh.material);
+      for (const m of list) this.parts.push({ mesh, m, transparent: m.transparent, opacity: m.opacity, order: mesh.renderOrder });
+      if (!mesh.isMesh || list.some((m) => m.transparent)) continue; // i pezzi già trasparenti non coprono niente
+      const mats = list.map((m) => {
+        const c = m.clone();
+        c.transparent = true; // va disegnato dopo il terreno, altrimenti ci farebbe un buco
+        c.colorWrite = false;
+        return c;
+      });
+      const shell = mesh.clone(false);
+      shell.material = Array.isArray(mesh.material) ? mats : mats[0];
+      shell.morphTargetInfluences = mesh.morphTargetInfluences; // stessa faccia (occhi chiusi, bocca)
+      shell.castShadow = false;
+      shell.renderOrder = 2.4;
+      shell.visible = false;
+      mesh.parent.add(shell);
+      this.shells.push(shell);
+    }
+  }
+
+  // alpha: 1 = pieno
+  set(alpha) {
+    const on = alpha < 0.99;
+    if (on !== this.on) {
+      this.on = on;
+      for (const shell of this.shells) shell.visible = on;
+      for (const { mesh, m, transparent, order } of this.parts) {
+        m.transparent = on || transparent;
+        m.needsUpdate = true;
+        mesh.renderOrder = on ? 2.5 + order * 0.001 : order;
+      }
+    }
+    for (const { m, opacity } of this.parts) {
+      m.opacity = on ? opacity * alpha : opacity;
+      if (m.uniforms?.opacity) m.uniforms.opacity.value = m.opacity;
+    }
+  }
+}
+
 export class FighterView {
   constructor(arena, f, { vrm, face, plain = false }) {
     const THREE = getThree();
@@ -181,11 +232,13 @@ export class FighterView {
     this.run = 0;
     this.time = Math.random() * 10;
     this.cheer = false;
+    this.ghost = f.isPlayer ? new Ghost(vrm ? vrm.scene : this.body.group) : null; // senza l'anello, che resta ben visibile
+    this.alpha = 1;
     arena.scene.add(this.root);
   }
 
-  // shown: chi guarda può vederlo (non è nascosto in un cespuglio).
-  update(dt, shown) {
+  // shown: chi guarda può vederlo (non è nascosto in un cespuglio); hidden: gli altri non lo vedono (solo Ayo).
+  update(dt, shown, hidden = false) {
     const { f, arena } = this;
     this.time += dt;
     const near = Math.abs(f.x - arena.look.x) < 17 && Math.abs(f.z - arena.look.z) < 13;
@@ -198,6 +251,10 @@ export class FighterView {
     this.run += (Math.min(1, speed / 2.4) - this.run) * Math.min(1, dt * 12);
     this.phase += dt * (6 + speed * 1.9);
     if (!this.root.visible) return;
+    if (this.ghost) {
+      this.alpha += ((hidden ? GHOST : 1) - this.alpha) * Math.min(1, dt * 12);
+      this.ghost.set(this.alpha);
+    }
     const hop = this.cheer ? Math.abs(Math.sin(this.time * 6)) * 0.35 : Math.abs(Math.cos(this.phase)) * 0.06 * this.run;
     this.root.position.set(f.x, 0, f.z);
     this.turn.position.y = hop;

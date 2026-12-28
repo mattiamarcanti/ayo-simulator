@@ -127,6 +127,11 @@ export class Match {
     return Math.hypot(a.x - b.x, a.z - b.z) < BUSH_SIGHT;
   }
 
+  // È in un cespuglio e nessun nemico lo vede?
+  isHidden(f) {
+    return f.alive && f.inBush && !this.fighters.some((e) => e !== f && e.alive && this.canSee(e, f));
+  }
+
   get aliveCount() {
     return this.fighters.reduce((n, f) => n + (f.alive ? 1 : 0), 0);
   }

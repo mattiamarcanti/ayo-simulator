@@ -159,7 +159,8 @@ export class AyoRoyaleScene extends Phaser.Scene {
     else {
       this.coolDown?.();
       this.coolDown = null;
-      const { root } = this.views[this.warm];
+      const { root, ghost } = this.views[this.warm];
+      ghost?.set(0.5); // anche Ayo trasparente (nei cespugli); al fotogramma dopo torna normale
       root.visible = true;
       root.position.set(x, -4, z);
     }
@@ -552,7 +553,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
     const inBush = v.alive && v.inBush;
     this.reveal = (this.reveal ?? 0) + ((inBush ? 2.4 : 0) - (this.reveal ?? 0)) * Math.min(1, dt * 12);
     arena.setReveal(v.x, v.z, this.reveal);
-    for (const view of this.views) view.update(dt, match.canSee(v, view.f));
+    for (const view of this.views) view.update(dt, match.canSee(v, view.f), view.f.isPlayer && match.isHidden(view.f));
     effects.blades(this.views);
     if (this.warm < this.views.length) this.warmUp();
     else if (this.wantsStart) this.startCountdown();
