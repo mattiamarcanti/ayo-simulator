@@ -24,7 +24,7 @@
 -- - player_state: la "foto" attuale, una riga per giocatore (il salvataggio intero più qualche numero
 --   copiato in colonne, per ordinare e confrontare).
 -- - sessions, game_runs, purchases, level_ups, handshakes, events: lo storico. Il gioco può solo
---   aggiungere righe, mai modificarle o cancellarle (tranne last_active_at delle sessioni).
+--   aggiungere righe, mai modificarle o cancellarle (tranne last_active_at e playing delle sessioni).
 -- - Ogni riga dello storico ha un id (uuid) creato dal telefono: le righe partono da una coda offline e
 --   possono essere rispedite, e con l'id già deciso un doppio invio viene ignorato.
 -- - player_id ha come valore predefinito current_player_id(): il gioco non lo manda mai.
@@ -156,6 +156,7 @@ create table public.sessions (
   standalone boolean not null default false,                 -- true = app aggiunta alla Home
   device text check (char_length(device) <= 300),
   app_version text check (char_length(app_version) <= 40),
+  playing text check (char_length(playing) <= 40),           -- minigioco della partita in corso (null = nessuna)
   created_at timestamptz not null default now()
 );
 create index sessions_player_idx on public.sessions (player_id, started_at desc);
@@ -437,10 +438,13 @@ $$;
 -- (il livello lo calcola il gioco dai punti aura). Chi non ha ancora mandato un salvataggio ha 0 aura.
 -- happiness = handshake degli ultimi 10 giorni, contati adesso (ora italiana): scende da sola anche se il
 -- giocatore non apre più il gioco. seen_seconds = secondi dall'ultima attività (null = mai entrato).
+-- playing = il minigioco (o la modalità) della partita in corso nell'ultima apertura del gioco, null se non sta
+-- giocando: vale solo se il giocatore è online.
 -- Risponde solo a chi ha già un giocatore; is_me = la riga di chi chiede.
 create function public.aura_leaderboard(p_limit int default 500)
 returns table (
-  place int, player_name text, aura int, equipped jsonb, is_me boolean, happiness int, seen_seconds int
+  place int, player_name text, aura int, equipped jsonb, is_me boolean, happiness int, seen_seconds int,
+  playing text
 )
 language sql stable security definer set search_path = ''
 as $$
@@ -456,7 +460,9 @@ as $$
      where h ->> 'day' between to_char((now() at time zone 'Europe/Rome')::date - 9, 'YYYY-MM-DD')
                            and to_char((now() at time zone 'Europe/Rome')::date, 'YYYY-MM-DD')),
     (select greatest(extract(epoch from now() - max(s.last_active_at)), 0)::int
-     from public.sessions s where s.player_id = p.id)
+     from public.sessions s where s.player_id = p.id),
+    (select s.playing from public.sessions s where s.player_id = p.id
+     order by s.last_active_at desc limit 1)
   from public.players p
   left join public.player_state st on st.player_id = p.id
   where public.current_player_id() is not null
@@ -555,8 +561,8 @@ begin
 end
 $$;
 
--- sessioni: l'unica modifica permessa è l'ora dell'ultima attività
-grant update (last_active_at) on public.sessions to authenticated;
+-- sessioni: si possono cambiare solo l'ora dell'ultima attività e la partita in corso
+grant update (last_active_at, playing) on public.sessions to authenticated;
 create policy "aggiorna le proprie" on public.sessions
   for update to authenticated
   using (player_id = (select public.current_player_id()))

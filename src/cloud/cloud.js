@@ -89,6 +89,8 @@ let started = false;
 let minigames = [];
 let lastScene = null;
 let run = null; // partita in corso: { minigameId, sceneKey, startedAt }
+let playing = null; // minigioco (o modalità) della partita sullo schermo, null altrove: lo vedono gli altri nella Classifica
+let playingColumn = true; // false se il database non ha ancora la colonna sessions.playing (migrazione 009)
 let linked = false; // questo telefono è collegato al giocatore (verificato in questa apertura)
 let stateDirty = true; // il salvataggio va mandato (all'avvio sempre)
 let flushing = null;
@@ -232,11 +234,22 @@ export function sceneOpened(scene) {
   const game = scene.minigameId ? minigames.find((g) => (g.modes ?? [g]).some(({ id }) => id === scene.minigameId)) : null;
   if (game) {
     const isSetup = (game.scenes?.length ?? 0) > 1 && key === game.sceneKey;
+    setPlaying(isSetup ? null : scene.minigameId);
     if (!isSetup && run?.sceneKey !== key) run = { minigameId: scene.minigameId, sceneKey: key, startedAt: Date.now() };
-  } else if (run && key !== 'Results') {
-    track('minigame_quit', { minigame_id: run.minigameId, duration_ms: Date.now() - run.startedAt });
-    run = null;
+  } else {
+    setPlaying(null);
+    if (run && key !== 'Results') {
+      track('minigame_quit', { minigame_id: run.minigameId, duration_ms: Date.now() - run.startedAt });
+      run = null;
+    }
   }
+}
+
+// Gli altri lo vedono nella Classifica dopo il prossimo invio (touchSession), che parte tra poco.
+function setPlaying(id) {
+  if (playing === id) return;
+  playing = id;
+  scheduleFlush(SOON_MS);
 }
 
 // Partita finita (dai Risultati). Restituisce l'id della partita (per collegarci i livelli raggiunti).
@@ -452,10 +465,18 @@ async function pushState() {
   }
 }
 
-// Ora dell'ultima attività di questa apertura del gioco (dopo che la sessione è arrivata al database).
+// Ora dell'ultima attività e partita in corso di questa apertura del gioco (dopo che la sessione è arrivata al database).
 async function touchSession() {
   if (outbox.some((e) => e.table === 'sessions' && e.row.id === sessionId)) return;
-  await api.updateRows('sessions', `id=eq.${sessionId}`, { last_active_at: nowIso() });
+  const update = (values) => api.updateRows('sessions', `id=eq.${sessionId}`, { last_active_at: nowIso(), ...values });
+  if (!playingColumn) return update();
+  try {
+    await update({ playing });
+  } catch (error) {
+    if (error.code !== 'PGRST204' && error.code !== '42703') throw error;
+    playingColumn = false; // migrazione 009 non ancora eseguita: resta solo "Online"
+    await update();
+  }
 }
 
 // Stato per le Impostazioni: { pending: attività in coda, lastSync: Date o null, problem: 'offline' | 'error' | null }
@@ -469,7 +490,8 @@ export async function playerRpc(name, args) {
 }
 
 // Classifica di tutti i giocatori per punti aura: { ok: true, rows: [{ place, player_name, aura, equipped, is_me,
-// happiness, seen_seconds }] } (seen_seconds = secondi dall'ultima attività, null = mai entrato) oppure
+// happiness, seen_seconds, playing }] } (seen_seconds = secondi dall'ultima attività, null = mai entrato; playing = id
+// del minigioco o della modalità della partita in corso, vale solo se è online) oppure
 // { ok: false, error }. Prima manda i progressi di questo telefono, così la propria riga è aggiornata.
 export async function auraLeaderboard() {
   if (!CLOUD_ENABLED) return { ok: false, error: 'disabled' };

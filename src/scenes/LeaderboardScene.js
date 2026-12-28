@@ -5,7 +5,7 @@
 //   Sotto ogni punteggio: quello di base e il moltiplicatore della felicità di quella partita.
 //
 // Giocatori: una riga per giocatore: posizione, il suo Ayo vestito com'è adesso davanti al suo sfondo, nome, livello, punti aura, felicità
-// e ultimo accesso (o "Online").
+// e ultimo accesso (o "Online", col minigioco se sta facendo una partita: "Online su Ayo Kart").
 // Finché la propria card è più in basso di quello che si vede, una copia resta fissa in fondo, sotto una barra.
 // Record: un riquadro per classifica coi primi TOP e, se si è più in basso, la propria riga staccata sotto.
 // I dati arrivano dal database online (auraLeaderboard e gameRecords in cloud.js): serve internet.
@@ -15,7 +15,7 @@ import { defaultEquipped, getItem } from '../catalog.js';
 import { auraLeaderboard, cloudMessage, gameRecords, getPlayer } from '../cloud/cloud.js';
 import { AyoSprite, petRoom } from '../components/AyoSprite.js';
 import { playSfx } from '../audio/sfx.js';
-import { MINIGAMES } from '../minigames/registry.js';
+import { MINIGAMES, getMinigame } from '../minigames/registry.js';
 import { MINIGAME_ID as AYODOKU, clockText } from '../minigames/ayodoku/AyodokuScene.js';
 import { MINIGAME_ID as AYO_KART, timeText } from '../minigames/ayoKart/AyoKartScene.js';
 import { MODES as AYODOKU_MODES } from '../minigames/ayodoku/modes.js';
@@ -387,10 +387,21 @@ export class LeaderboardScene extends Phaser.Scene {
 
     // chi guarda la classifica è per forza online
     const online = player.is_me || (player.seen_seconds != null && player.seen_seconds < ONLINE_S);
-    if (online) g.fillStyle(hex(COLORS.grassLight)).fillCircle(textX + 4, 86, 4);
-    row.add(pixelText(this, textX + (online ? 14 : 0), 87, online ? 'Online' : lastSeen(player.seen_seconds), {
-      ...small, color: online ? COLORS.grassLight : COLORS.mist,
-    }).setOrigin(0, 0.5));
+    // con una partita in corso: "Online su Ayo Kart". Se è troppo lungo si toglie il pallino, poi la parola "Online"
+    const game = online && !player.is_me ? getMinigame(player.playing)?.name : null;
+    const fitsAt = (x, text) => x + text.length * TEXT_SIZE.small <= w - 6;
+    let status = online ? 'Online' : lastSeen(player.seen_seconds);
+    let dot = online;
+    if (game) {
+      status = `Online su ${game}`;
+      dot = fitsAt(textX + 14, status);
+      if (!dot && !fitsAt(textX, status)) {
+        status = `Su ${game}`;
+        dot = true;
+      }
+    }
+    if (dot) g.fillStyle(hex(COLORS.grassLight)).fillCircle(textX + 4, 86, 4);
+    row.add(pixelText(this, textX + (dot ? 14 : 0), 87, status, { ...small, color: online ? COLORS.grassLight : COLORS.mist }).setOrigin(0, 0.5));
     return row;
   }
 
