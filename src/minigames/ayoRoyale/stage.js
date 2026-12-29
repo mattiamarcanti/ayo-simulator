@@ -16,6 +16,7 @@ const STYLE_ID = 'ayo-royale-style';
 const DEAD = 13; // pixel: sotto non si sta mirando (rilasciando qui dopo aver mirato si annulla)
 export const STICK_R = 50; // raggio dei joystick
 export const SUPER_R = 31;
+export const SWAP_R = 27; // CAMBIO (Doppia Sopravvivenza)
 
 const CSS = `
 body.ayo-royale-on #rotate-msg { display: none !important; }
@@ -61,6 +62,14 @@ body.ayo-royale-on #rotate-msg { display: none !important; }
 .royale-ui .standings .name { flex: 1; min-width: 0; line-height: 1.5; text-align: left; }
 .royale-ui .standings .kills { flex: none; color: ${COLORS.mist}; }
 .royale-ui .standings button { min-width: 200px; }
+.royale-ui .cards { display: flex; gap: 12px; justify-content: center; }
+.royale-ui .cards button { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 164px; padding: 14px 10px; background: ${COLORS.slate}; border-color: ${COLORS.gold}; }
+.royale-ui .cards canvas { position: static; width: 48px; height: 48px; image-rendering: pixelated; }
+.royale-ui .cards b { font-weight: normal; color: ${COLORS.gold}; }
+.royale-ui .cards span { line-height: 1.8; }
+.royale-ui .cards i { margin-top: auto; font-style: normal; color: ${COLORS.mist}; }
+.royale-ui .choose { width: 96%; text-align: center; }
+.royale-ui .choose h2 { font-size: 16px; }
 .royale-ui .blink { animation: royale-blink 1s steps(2) infinite; }
 .royale-ui .phone { display: inline-block; width: 22px; height: 40px; margin: 0 0 14px; border: 3px solid ${COLORS.white}; border-radius: 6px; animation: royale-turn 2.2s ease-in-out infinite; }
 @keyframes royale-blink { 50% { opacity: 0.25; } }
@@ -70,7 +79,7 @@ body.ayo-royale-on #rotate-msg { display: none !important; }
 const STOPPED = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mousemove', 'mouseup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'contextmenu'];
 
 export class Stage {
-  // on: { attack(aim), super(aim), resize(), key(code) }; aim = { dir, power (0-1) }, { auto: true } o
+  // on: { attack(aim), super(aim), resize(), key(code), swap() (facoltativo: pulsante CAMBIO) }; aim = { dir, power (0-1) }, { auto: true } o
   // { point: { x, y } } (mouse).
   constructor({ canvas, on }) {
     this.on = on;
@@ -129,6 +138,7 @@ export class Stage {
     this.moveHome = { x: Math.max(this.safe.left, 14) + 88 * small, y: this.H - Math.max(this.safe.bottom, 12) - 80 * small };
     this.aimHome = { x: this.W - Math.max(this.safe.right, 14) - 84 * small, y: this.H - Math.max(this.safe.bottom, 12) - 84 * small };
     this.superHome = { x: this.aimHome.x - 104 * small, y: this.aimHome.y + 32 * small };
+    this.swapHome = { x: this.aimHome.x - 86 * small, y: this.aimHome.y - 58 * small };
   }
 
   // Dal punto dello schermo a quello della vista.
@@ -184,6 +194,10 @@ export class Stage {
     if (!this.enabled) return;
     e.preventDefault();
     const p = this.local(e);
+    if (this.on.swap && Math.hypot(p.x - this.swapHome.x, p.y - this.swapHome.y) < SWAP_R + 6) {
+      this.on.swap();
+      return;
+    }
     if (e.pointerType === 'mouse') {
       this.mouse = { ...p, down: true, isSuper: e.button === 2 };
       if (Math.hypot(p.x - this.superHome.x, p.y - this.superHome.y) < SUPER_R) this.mouse.isSuper = true;

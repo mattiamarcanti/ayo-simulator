@@ -41,17 +41,18 @@ class FighterBody extends VrmDriver {
   }
 
   // s: { phase, run (0-1), attack (secondi dall'ultimo attacco), both (due mani), cheer, stun, time,
-  // slash (katana in mano: null, o { cuts, cut } = colpi già dati e secondi dall'ultimo) }
+  // slash (katana in mano: null, o { cuts, cut } = colpi già dati e secondi dall'ultimo),
+  // ride: seduto ai comandi della macchina di un boss (bossView.js): dove stanno le mani, { left, right }; steer }
   pose(s) {
     const V = this.THREE.Vector3;
     const d = (this.dirs ??= Array.from({ length: 4 }, () => new V()));
     const { run } = s;
     const sway = Math.sin(s.time * 2.2) * 0.03;
-    const lean = s.stun ? Math.sin(s.time * 5) * 0.2 : 0;
+    const lean = s.stun ? Math.sin(s.time * 5) * 0.2 : s.ride ? s.steer * 0.14 : 0;
     this.aim('spine', 'chest', this.dir(lean + sway, 1, 0.06 + run * 0.2, d[0]));
     this.aim('neck', 'head', this.dir(lean, 1, 0.05, d[0]));
     const head = this.bone('head');
-    if (head) head.rotation.set(s.stun ? 0.3 : -0.12, Math.sin(s.time * 0.9) * 0.12 * (1 - run), lean);
+    if (head) head.rotation.set(s.stun ? 0.3 : -0.12, s.ride ? s.steer * 0.35 : Math.sin(s.time * 0.9) * 0.12 * (1 - run), lean);
     for (const [side, sx, k] of [['left', 1, 1], ['right', -1, -1]]) {
       const swing = Math.sin(s.phase) * k;
       const lift = Math.max(0, Math.cos(s.phase) * k);
@@ -60,7 +61,16 @@ class FighterBody extends VrmDriver {
       this.aim(`${side}UpperLeg`, `${side}LowerLeg`, this.dir(sx * 0.1, -Math.cos(thigh), Math.sin(thigh), d[1]));
       this.aim(`${side}LowerLeg`, `${side}Foot`, this.dir(sx * 0.02, -Math.cos(shin), Math.sin(shin), d[2]));
       if (this.bone(`${side}Toes`)) this.aim(`${side}Foot`, `${side}Toes`, this.dir(sx * 0.15, -0.25 - lift * run, 1, d[3]));
-      this.arm3(side, sx, k, s, d);
+      if (s.ride) {
+        this.aim(`${side}UpperLeg`, `${side}LowerLeg`, this.dir(sx * 0.22, -0.12, 1, d[1]));
+        this.aim(`${side}LowerLeg`, `${side}Foot`, this.dir(0, -1, 0.2, d[2]));
+        // mani sui comandi, gomiti larghi e in basso
+        this.arm(side, this.point(s.ride[side], d[1]), this.dir(sx * 0.8, -0.7, -0.3, d[2]));
+      } else this.arm3(side, sx, k, s, d);
+    }
+    if (Boolean(s.ride) !== this.driving) {
+      this.driving = Boolean(s.ride);
+      this.curl(this.driving ? 0.95 : 0.45);
     }
   }
 
@@ -196,15 +206,21 @@ class Ghost {
 }
 
 export class FighterView {
-  constructor(arena, f, { vrm, face, plain = false }) {
+  // color: anello a terra; shirt: colore della maglia (altrimenti uno a turno).
+  constructor(arena, f, { vrm, face, plain = false, color = f.isPlayer ? '#3fc8ff' : '#ff4a55', shirt = SHIRTS[f.index % SHIRTS.length] }) {
     const THREE = getThree();
     this.f = f;
     this.arena = arena;
     this.root = new THREE.Group();
     this.turn = new THREE.Group();
     this.root.add(this.turn);
-    const color = f.isPlayer ? '#3fc8ff' : '#ff4a55';
-    this.body = vrm ? new FighterBody(vrm, this.turn, plain ? null : SHIRTS[f.index % SHIRTS.length]) : new SimpleBody(this.turn, face, color);
+    // il corpo sta in un gruppo suo: si sposta sulla macchina di un boss, o si sdraia quando è a terra
+    this.rider = new THREE.Group();
+    this.turn.add(this.rider);
+    this.machine = null;
+    this.superTime = 9;
+    this.lie = 0;
+    this.body = vrm ? new FighterBody(vrm, this.rider, plain ? null : shirt) : new SimpleBody(this.rider, face, color);
     // anello a terra: azzurro Ayo, rosso gli altri; quello di Ayo ha la punta verso dove guarda
     const ring = new THREE.RingGeometry(0.5, 0.64, 32);
     ring.rotateX(-Math.PI / 2);
@@ -225,6 +241,7 @@ export class FighterView {
       const arrow = new THREE.Mesh(tip, mat);
       arrow.renderOrder = 2;
       this.turn.add(arrow);
+      this.arrow = arrow; // nella Doppia Sopravvivenza ce l'ha solo chi si sta controllando
       this.free.push(tip);
     }
     this.yaw = Math.PI / 2 - f.dir;
@@ -237,12 +254,33 @@ export class FighterView {
     arena.scene.add(this.root);
   }
 
+  // Sale sulla macchina di un boss (null: torna a piedi).
+  ride(machine) {
+    if (this.machine === machine) return;
+    if (this.machine) {
+      this.machine.group.removeFromParent();
+      this.machine.group.visible = false;
+    }
+    this.machine = machine;
+    this.superTime = 9;
+    this.rider.position.set(0, 0, 0);
+    this.rider.rotation.set(0, 0, 0);
+    (machine ? machine.seat : this.turn).add(this.rider); // seduto si muove con la macchina
+    this.ring.scale.setScalar(machine ? 1 + this.f.big * 1.7 : 1);
+    this.fill.scale.copy(this.ring.scale);
+    if (!machine) return;
+    this.turn.add(machine.group);
+    machine.group.scale.setScalar(machine.size);
+    machine.group.visible = true;
+  }
+
   // shown: chi guarda può vederlo (non è nascosto in un cespuglio); hidden: gli altri non lo vedono (solo Ayo).
   update(dt, shown, hidden = false) {
     const { f, arena } = this;
     this.time += dt;
     const near = Math.abs(f.x - arena.look.x) < 17 && Math.abs(f.z - arena.look.z) < 13;
-    this.root.visible = f.alive && shown && near;
+    this.root.visible = near && ((f.alive && shown) || Boolean(f.down)); // down: a terra, da rianimare (Doppia Sopravvivenza)
+    this.superTime += dt;
     // la rotazione va avanti anche quando non si vede, così ricompare già girato
     let d = Math.PI / 2 - f.dir - this.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -250,6 +288,7 @@ export class FighterView {
     const speed = Math.hypot(f.vx, f.vz);
     this.run += (Math.min(1, speed / 2.4) - this.run) * Math.min(1, dt * 12);
     this.phase += dt * (6 + speed * 1.9);
+    this.lie += ((f.down ? 1 : 0) - this.lie) * Math.min(1, dt * 9);
     if (!this.root.visible) return;
     if (this.ghost) {
       this.alpha += ((hidden ? GHOST : 1) - this.alpha) * Math.min(1, dt * 12);
@@ -257,12 +296,21 @@ export class FighterView {
     }
     const hop = this.cheer ? Math.abs(Math.sin(this.time * 6)) * 0.35 : Math.abs(Math.cos(this.phase)) * 0.06 * this.run;
     this.root.position.set(f.x, 0, f.z);
-    this.turn.position.y = hop;
+    this.turn.position.y = this.machine ? 0 : hop * (1 - this.lie);
     this.turn.rotation.y = this.yaw;
+    if (f.isPlayer) {
+      // a terra: sdraiato a pancia in su; appena rialzato lampeggia (non può essere colpito)
+      this.rider.rotation.x = -this.lie * Math.PI * 0.5;
+      this.rider.position.set(0, this.lie * 0.22, this.lie * 0.9);
+      this.rider.visible = !(f.shield > 0 && Math.sin(this.time * 26) > 0.35);
+    }
+    const steer = Math.max(-1, Math.min(1, d * 2.5));
+    this.machine?.update(dt, { f, phase: this.phase, run: this.run, time: this.time, superTime: this.superTime, steer });
     const type = f.kit.attack.type;
     this.body.update({
       phase: this.phase, run: this.run, attack: f.attackTime, both: type === 'wave' || type === 'cone', cheer: this.cheer,
       slash: this.armed ? { cuts: f.slash?.cuts ?? f.kit.super.n, cut: f.slash?.cuts ? f.slash.sinceCut : 9 } : null,
+      ride: this.machine?.hands, steer: this.machine?.steer ?? 0,
       stun: f.stun > 0, time: this.time, mood: this.cheer ? 'happy' : f.stun > 0 || f.hp < f.maxHp * 0.25 ? 'sad' : null,
     }, dt, true, null);
   }

@@ -134,6 +134,7 @@ const SOUNDS = {
   hitEnemy: () => { noise(0.05, { volume: 0.22, from: 4200, to: 900 }); tone(720, 0.07, { to: 420, volume: 0.13 }); },
   slash: () => { noise(0.12, { volume: 0.3, from: 9000, to: 1800 }); tone(2600, 0.14, { to: 1500, type: 'triangle', volume: 0.12 }); }, // colpo di katana
   superReady: () => notes([784, 988, 1175, 1568], 0.06, { volume: 0.18 }),
+  alarm: () => notes([196, 147, 196, 147, 196, 147], 0.16, { type: 'sawtooth', volume: 0.2 }), // arriva un boss
   cube: () => { tone(660, 0.08, { type: 'triangle', volume: 0.28 }); tone(990, 0.16, { type: 'triangle', volume: 0.28, delay: 0.07 }); },
   elimination: () => notes([523, 784, 1047], 0.08, { volume: 0.2 }),
 };

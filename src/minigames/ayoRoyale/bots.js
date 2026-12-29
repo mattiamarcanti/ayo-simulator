@@ -129,7 +129,7 @@ export class BotBrain {
     let best = null;
     let bestScore = Infinity;
     for (const e of m.fighters) {
-      if (e === f || !m.canSee(f, e)) continue;
+      if (!m.foe(f, e) || !m.canSee(f, e)) continue;
       const d = Math.hypot(e.x - f.x, e.z - f.z);
       if (d > SIGHT) continue;
       let score = d + (e.hp / e.maxHp) * 3 - (e === this.target ? 1.5 : 0);
@@ -184,7 +184,7 @@ export class BotBrain {
       if (m.blocked(x, z) || !m.inZone(x, z, 1.5)) continue;
       let score = Math.hypot(x - enemy.x, z - enemy.z) * 1.5;
       for (const e of m.fighters) {
-        if (e !== f && e !== enemy && m.canSee(f, e)) score += Math.min(8, Math.hypot(x - e.x, z - e.z)) * 0.5;
+        if (m.foe(f, e) && e !== enemy && m.canSee(f, e)) score += Math.min(8, Math.hypot(x - e.x, z - e.z)) * 0.5;
       }
       if (m.tile(x, z) === T.BUSH) score += 3;
       if (!m.clearShot(enemy.x, enemy.z, x, z)) score += 2.5;
@@ -232,6 +232,10 @@ export class BotBrain {
   goTo(x, z, near = false) {
     const { m, f } = this;
     this.goal = { x, z };
+    if (f.flying) {
+      this.way = { x, z }; // dritto, sopra a tutto
+      return;
+    }
     const sx = Math.floor(f.x);
     const sz = Math.floor(f.z);
     const gx = Math.floor(x);
@@ -248,7 +252,7 @@ export class BotBrain {
     let tail = 0;
     queue[tail++] = start;
     let found = -1;
-    const avoidCloud = m.inZone(f.x, f.z, 0.5);
+    const avoidCloud = m.cloudHurts(f) && m.inZone(f.x, f.z, 0.5);
     const free = (i, j) => i >= 0 && j >= 0 && i < SIZE && j < SIZE && !m.blocked(i + 0.5, j + 0.5);
     while (head < tail && found < 0) {
       const k = queue[head++];
@@ -394,7 +398,7 @@ export class BotBrain {
     const s = f.kit.super;
     if (s.type === 'heal') return f.hp < f.maxHp * 0.5;
     if (s.type === 'pulse') return d < s.area * 0.85;
-    if (d > s.range * 0.85) return false;
+    if (d > (s.reach ?? s.range) * 0.85) return false;
     if (s.type === 'dash') return t.hp < f.hp && m.clearShot(f.x, f.z, t.x, t.z);
     return s.breaks || s.type === 'lob' || s.type === 'rain' || m.clearShot(f.x, f.z, t.x, t.z);
   }

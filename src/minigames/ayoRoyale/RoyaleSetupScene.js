@@ -1,4 +1,4 @@
-// Schermata iniziale di Ayo Battle (in verticale come il resto del gioco): cosa si fa, i dieci di questa
+// Schermata iniziale della Sopravvivenza di Ayo Battle (la modalità si sceglie prima, in RoyaleModesScene; in verticale come il resto del gioco): cosa si fa, i dieci di questa
 // partita, i comandi e "Gioca!". Intanto si scaricano three.js e i personaggi 3D. La partita poi è in
 // orizzontale (stage.js).
 import { faceTexture, modelPath } from '../../characters.js';
@@ -13,8 +13,7 @@ import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { loadKartModels } from '../ayoKart/AyoKartScene.js';
 import { loadThree, preloadModel } from '../ayoVolley/three.js';
-import { MINIGAME_ID, pickRoster } from './AyoRoyaleScene.js';
-import { createRoyaleTextures } from './art.js';
+import { pickRoster } from './AyoRoyaleScene.js';
 
 const MARGIN = 16;
 const HEADER_H = 56;
@@ -34,14 +33,12 @@ export class RoyaleSetupScene extends Phaser.Scene {
   }
 
   init(data) {
-    this.minigameId = data?.minigameId ?? MINIGAME_ID;
     this.ids = data?.ids ?? pickRoster();
   }
 
   create() {
     loadThree().catch(() => {});
     for (const id of this.ids) preloadModel(modelPath(id));
-    createRoyaleTextures(this);
     this.starting = false;
     this.cameras.main.setBackgroundColor(COLORS.ink);
     const W = this.scale.width;
@@ -65,7 +62,7 @@ export class RoyaleSetupScene extends Phaser.Scene {
       textColor: COLORS.ink,
       onClick: () => this.play(),
     });
-    restartOnResize(this, () => ({ minigameId: this.minigameId, ids: this.ids }));
+    restartOnResize(this, () => ({ ids: this.ids }));
     enterScene(this);
   }
 
@@ -74,8 +71,8 @@ export class RoyaleSetupScene extends Phaser.Scene {
     const g = this.add.graphics();
     g.fillStyle(hex(COLORS.slate)).fillRect(0, L.headerBottom, L.W, 2);
     const midY = L.safe.top + HEADER_H / 2;
-    new PixelButton(this, L.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'Minigames') });
-    pixelText(this, L.left + 56, midY, 'Ayo Battle').setOrigin(0, 0.5);
+    new PixelButton(this, L.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'RoyaleModes') });
+    pixelText(this, L.left + 56, midY, 'Sopravvivenza').setOrigin(0, 0.5);
   }
 
   createIntro(y) {
@@ -136,7 +133,7 @@ export class RoyaleSetupScene extends Phaser.Scene {
     loadKartModels(this.ids, (v) => bar.set(v))
       .then((models) => {
         bar.set(1);
-        this.time.delayedCall(180, () => goTo(this, 'AyoRoyale', { minigameId: this.minigameId, ids: this.ids, models }));
+        this.time.delayedCall(180, () => goTo(this, 'AyoRoyale', { ids: this.ids, models }));
       })
       .catch(() => {
         bar.destroy();

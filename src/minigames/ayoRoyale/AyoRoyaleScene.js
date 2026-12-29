@@ -7,6 +7,7 @@
 // Le regole stanno in match.js (senza grafica), i bot in bots.js, la mappa in map.js, gli attacchi in kits.js,
 // gli ambienti in themes.js, il mondo 3D in arena.js, i personaggi in fighterView.js, i colpi in effects.js,
 // le scritte e i comandi in hud.js. Questa scena li mette insieme; Phaser qui fa solo da orologio.
+// La Doppia Sopravvivenza (DoubleScene.js) è una sottoclasse: cambia le parti in "cosa cambia da una modalità all'altra".
 import { playMusic } from '../../audio/music.js';
 import { playSfx } from '../../audio/sfx.js';
 import { AYO_ID, ayoGroupBonus, ayoSpecial, characterName, faceTexture, getCharacters, statValues } from '../../characters.js';
@@ -24,10 +25,9 @@ import { Hud } from './hud.js';
 import { boostKit, kitFor } from './kits.js';
 import { PLAYERS, T, generateMap, makeRng } from './map.js';
 import { Match, ZONE } from './match.js';
+import { SURVIVAL } from './modes.js';
 import { Stage } from './stage.js';
 import { css, pickTheme } from './themes.js';
-
-export const MINIGAME_ID = 'ayo_royale';
 
 // Punteggio e Ayocoins per posizione (dal primo al decimo); poi 150 punti e 20 Ayocoins per eliminazione.
 export const PLACE_POINTS = [3000, 2200, 1800, 1500, 1200, 1000, 800, 600, 400, 200];
@@ -48,13 +48,68 @@ export function pickRoster() {
 }
 
 export class AyoRoyaleScene extends Phaser.Scene {
-  constructor() {
-    super('AyoRoyale');
+  constructor(key = 'AyoRoyale') {
+    super(key);
   }
 
+  // ------------------------------------------------------------------ cosa cambia da una modalità all'altra
+
+  get modeId() {
+    return SURVIVAL;
+  }
+
+  pickIds() {
+    return pickRoster();
+  }
+
+  makeMap() {
+    return generateMap(this.seed);
+  }
+
+  // Bravura del computer: dall'Aura del personaggio (DOTI), un po' a caso.
+  makeMatch(map) {
+    const roster = this.ids.map((id) => ({
+      id,
+      name: characterName(id),
+      isPlayer: id === AYO_ID,
+      kit: this.kitOf(id),
+      skill: Math.max(0.3, Math.min(0.85, (statValues(id, 'traits').aura - 60) / 80 + 0.3 + Math.random() * 0.15)),
+    }));
+    return new Match({ map, roster, seed: this.seed + 1, on: (type, data) => this.onEvent(type, data) });
+  }
+
+  // Ayo ha i punti in più degli handshake.
+  kitOf(id) {
+    return id === AYO_ID ? boostKit(kitFor(id), ayoGroupBonus('battle')) : kitFor(id);
+  }
+
+  makeHud() {
+    return new Hud(this.stage);
+  }
+
+  viewOptions() {
+    return {};
+  }
+
+  introText() {
+    return `${PLAYERS} giocatori, una mappa che si restringe: vince l'ultimo che resta`;
+  }
+
+  // Quanto è larga l'inquadratura mentre si gioca.
+  get playZoom() {
+    return 1;
+  }
+
+  // La partita è ferma (si sta scegliendo un potenziamento).
+  get frozen() {
+    return false;
+  }
+
+  // ------------------------------------------------------------------ preparazione
+
   init(data) {
-    this.minigameId = data?.minigameId ?? MINIGAME_ID;
-    this.ids = data?.ids ?? pickRoster();
+    this.minigameId = data?.minigameId ?? this.modeId;
+    this.ids = data?.ids ?? this.pickIds();
     this.models = data?.models ?? null;
     this.seed = data?.seed ?? Math.floor(Math.random() * 1e9);
     if (data) data.models = null; // i modelli valgono per una partita sola
@@ -75,20 +130,12 @@ export class AyoRoyaleScene extends Phaser.Scene {
     }
     // un seme diverso da quello della mappa: con lo stesso, disposizione e ambiente uscivano sempre in coppia
     const r = makeRng(this.seed + 7919);
-    const map = generateMap(this.seed);
+    const map = this.makeMap();
     this.theme = pickTheme(r);
     this.mapName = `${map.layout.name} ${this.theme.name}`;
     const equipped = getEquipped();
-    const roster = this.ids.map((id) => ({
-      id,
-      name: characterName(id),
-      isPlayer: id === AYO_ID,
-      // Ayo ha i punti in più degli handshake
-      kit: id === AYO_ID ? boostKit(kitFor(id), ayoGroupBonus('battle')) : kitFor(id),
-      // bravura del computer: dall'Aura del personaggio (DOTI), un po' a caso
-      skill: Math.max(0.3, Math.min(0.85, (statValues(id, 'traits').aura - 60) / 80 + 0.3 + Math.random() * 0.15)),
-    }));
-    this.match = new Match({ map, roster, seed: this.seed + 1, on: (type, data) => this.onEvent(type, data) });
+    this.effects = null; // onEvent non fa niente finché non è pronto tutto
+    this.match = this.makeMatch(map);
     this.me = this.match.player;
     this.viewer = this.me; // chi segue la telecamera (dopo l'eliminazione, chi ci ha eliminato)
 
@@ -99,6 +146,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
         super: (aim) => this.act(aim, true),
         resize: () => this.arena?.resize(this.stage.W, this.stage.H),
         key: (code) => this.key(code),
+        ...(this.swap && { swap: () => this.swap() }),
       },
     });
     this.stage.superReady = () => this.me.charge >= 1;
@@ -106,12 +154,12 @@ export class AyoRoyaleScene extends Phaser.Scene {
     this.effects = new Effects(this.arena);
     this.faces = new Map();
     this.views = this.match.fighters.map((f) => {
-      const face = this.textures.get(faceTexture(this, f.id, f.isPlayer ? equipped : null)).getSourceImage();
+      const face = this.textures.get(faceTexture(this, f.id, f.id === AYO_ID ? equipped : null)).getSourceImage();
       this.faces.set(f, face);
       // le versioni speciali di Ayo col loro modello 3D (robot, baby) tengono i loro colori
-      return new FighterView(this.arena, f, { vrm: this.models.get(f.id) ?? null, face, plain: f.isPlayer && Boolean(ayoSpecial()?.model) });
+      return new FighterView(this.arena, f, { vrm: this.models.get(f.id) ?? null, face, plain: f.id === AYO_ID && Boolean(ayoSpecial()?.model), ...this.viewOptions(f) });
     });
-    this.hud = new Hud(this.stage);
+    this.hud = this.makeHud();
     this.state = 'intro';
     this.warm = -1; // vedi warmUp
     this.wantsStart = false;
@@ -144,7 +192,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
           turned && { className: 'phone' },
           { tag: 'h2', className: 'gold map', text: this.match.map.layout.name },
           { tag: 'h2', className: 'gold map place', text: this.theme.name },
-          { tag: 'p', className: 'light', text: `${PLAYERS} giocatori, una mappa che si restringe: vince l'ultimo che resta` },
+          { tag: 'p', className: 'light', text: this.introText() },
           { tag: 'p', className: 'light blink', text: turned ? 'Gira il telefono e tocca per iniziare' : 'Tocca per iniziare' },
         ],
       }],
@@ -155,7 +203,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
   // volta sotto il pavimento: immagini e shader arrivano alla scheda grafica adesso e non a metà partita.
   warmUp() {
     const { x, z } = this.arena.look;
-    if (this.warm < 0) this.coolDown = this.effects.warmUp(this.match.fighters.map((f) => f.kit), x, z);
+    if (this.warm < 0) this.coolDown = this.warmEffects(x, z);
     else {
       this.coolDown?.();
       this.coolDown = null;
@@ -165,6 +213,10 @@ export class AyoRoyaleScene extends Phaser.Scene {
       root.position.set(x, -4, z);
     }
     this.warm++;
+  }
+
+  warmEffects(x, z) {
+    return this.effects.warmUp(this.match.fighters.map((f) => f.kit), x, z);
   }
 
   closePanel() {
@@ -526,27 +578,13 @@ export class AyoRoyaleScene extends Phaser.Scene {
       me.moveZ = m.z;
       this.showAim();
     }
-    if (this.state !== 'intro' && this.state !== 'countdown') {
+    if (this.state !== 'intro' && this.state !== 'countdown' && !this.frozen) {
       match.update(dt);
-      if (this.state === 'play' && match.over) this.win();
-      if (!this.cloudWarned && !match.over && match.time > ZONE.start) {
-        this.cloudWarned = true;
-        this.hud.message('LA NUBE SI STRINGE!', '#ff9ae0', 2, 'Resta fuori dalla lacca');
-        playSfx('spray');
-      }
-      if (this.state === 'won' && this.stateTime > 2.4) this.showEnd();
-      if (this.state === 'dead') {
-        if (this.stateTime > 1.8 && !this.watching) this.showEnd();
-        // finita anche per gli altri: classifica
-        if (this.watching && match.over) {
-          this.overTime = (this.overTime ?? 0) + dt;
-          if (this.overTime > 1.5) this.showStandings();
-        }
-      }
+      this.afterStep(dt);
     }
 
     // telecamera: larga all'inizio, poi vicina ad Ayo
-    const zoom = this.state === 'intro' ? 1.9 : 1;
+    const zoom = this.state === 'intro' ? 1.9 : this.playZoom;
     arena.zoom += (zoom - arena.zoom) * Math.min(1, dt * 2.2);
     const v = this.viewer;
     arena.follow(v.x, v.z, dt);
@@ -561,11 +599,31 @@ export class AyoRoyaleScene extends Phaser.Scene {
     arena.update(dt, match);
     arena.render();
     this.hud.draw(dt, {
-      match, me, viewer: v, arena, faces: this.faces,
+      match, me: this.me, viewer: v, arena, faces: this.faces,
       playing: this.state === 'play' || this.state === 'countdown',
       hideTop: this.state === 'intro',
       countdown: this.state === 'countdown' ? Math.max(0.01, COUNTDOWN - this.stateTime) : 0,
     });
+  }
+
+  // Dopo ogni passo della partita: vittoria, nube e pannello di fine.
+  afterStep(dt) {
+    const { match } = this;
+    if (this.state === 'play' && match.over) this.win();
+    if (!this.cloudWarned && !match.over && match.time > ZONE.start) {
+      this.cloudWarned = true;
+      this.hud.message('LA NUBE SI STRINGE!', '#ff9ae0', 2, 'Resta fuori dalla lacca');
+      playSfx('spray');
+    }
+    if (this.state === 'won' && this.stateTime > 2.4) this.showEnd();
+    if (this.state === 'dead') {
+      if (this.stateTime > 1.8 && !this.watching) this.showEnd();
+      // finita anche per gli altri: classifica
+      if (this.watching && match.over) {
+        this.overTime = (this.overTime ?? 0) + dt;
+        if (this.overTime > 1.5) this.showStandings();
+      }
+    }
   }
 
   go() {

@@ -3,12 +3,14 @@
 import { getThree } from '../ayoVolley/three.js';
 import { C } from '../ayoKart/particles.js';
 import { mergeAll } from '../ayoKart/world.js';
+import { css } from './themes.js';
 
 const COLORS = {
   volley: '#ffd23f', soccer: '#ffffff', note: '#5fe0a0', trap_note: '#ffa800', gold_disc: '#ffcf3f', platinum_disc: '#dfe9f5',
   star: '#ffe066', teabag: '#e0b070', petard: '#ff4a3a', question: '#c07aff', heart: '#ff2f7e', fries: '#ffd23f', hotdog: '#ff9a4a',
   crypto: '#ffcf3f', fireball: '#ff7a1a', wave: '#5ab8ff', voice: '#ff7ac8', flash: '#fff6c0', pulse: '#5ab8ff', heal: '#6af08a',
   dash: '#5fe0a0', figure_hero: '#ff4a4a', figure_robot: '#7fd0ff', figure_manga: '#ffb03a', katana: '#bfeaff',
+  hammer: '#ffd9a0', shock: '#4fe0ff', bomb: '#ff8a2a', rocket: '#ff5a2a', bullet: '#ffb03a', // i boss (bosses.js)
 };
 // Colpi che girano su se stessi mentre volano.
 const SPIN = new Set(['note', 'trap_note', 'star', 'fries', 'hotdog', 'figure_hero', 'figure_robot', 'figure_manga']);
@@ -292,6 +294,30 @@ export class Effects {
         material = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#9fdcff', emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.2 });
         break;
       }
+      case 'bomb': {
+        // bomba nera con la fascia e la miccia
+        geometry = mergeAll(THREE, [
+          paint(new THREE.SphereGeometry(1, 16, 12), '#2b2f42'), paint(new THREE.CylinderGeometry(0.36, 0.4, 0.3, 12).translate(0, 1.02, 0), '#8b98ae'),
+          paint(new THREE.TorusGeometry(1.01, 0.09, 6, 24), '#ff5ab4'), paint(new THREE.CylinderGeometry(0.07, 0.07, 0.6, 6).rotateZ(-0.5).translate(0.13, 1.35, 0), '#f0e0c0'),
+        ]);
+        material = colored();
+        break;
+      }
+      case 'rocket': {
+        // razzo in piedi con la punta in basso: cade dal cielo
+        const parts = [
+          paint(new THREE.CylinderGeometry(0.42, 0.42, 1.5, 14), '#f4f4f8'), paint(new THREE.ConeGeometry(0.42, 0.75, 14).rotateX(Math.PI).translate(0, -1.12, 0), '#e0302f'),
+          paint(new THREE.CylinderGeometry(0.45, 0.45, 0.2, 14).translate(0, 0.35, 0), '#ffc425'),
+        ];
+        for (let i = 0; i < 4; i++) parts.push(paint(new THREE.BoxGeometry(0.5, 0.55, 0.09).translate(0.55, 0.62, 0).rotateY((i * Math.PI) / 2), '#e0302f'));
+        geometry = mergeAll(THREE, parts);
+        material = colored();
+        break;
+      }
+      case 'bullet':
+        geometry = plain(new THREE.CapsuleGeometry(0.42, 1.1, 4, 10).rotateZ(Math.PI / 2));
+        material = mat({ color: '#ffd98a', emissive: '#ff8a1a', emissiveIntensity: 1.2 });
+        break;
       case 'wave':
       case 'voice': {
         // archi uno dietro l'altro, come un'onda sonora
@@ -328,7 +354,7 @@ export class Effects {
   // prepara tutto subito e non a metà partita (sarebbe uno scatto). Restituisce la funzione che li toglie.
   warmUp(kits, x, z) {
     const names = new Set(kits.flatMap((k) => [k.attack.kind, ...(k.attack.kinds ?? []), k.super.kind]));
-    const meshes = [...names].filter((n) => !['flash', 'dash', 'heal', 'pulse'].includes(n)).map((n) => this.mesh(n, 0.4));
+    const meshes = [...names].filter((n) => !['flash', 'dash', 'heal', 'pulse', 'hammer', 'shock'].includes(n)).map((n) => this.mesh(n, 0.4));
     meshes.push(this.flat(this.circle, '#ffffff', 0.5), this.flat(this.ringGeo, '#ffffff', 0.5));
     for (const m of meshes) m.position.set(x, -4, z);
     return () => meshes.forEach((m) => this.scene.remove(m));
@@ -341,7 +367,7 @@ export class Effects {
   }
 
   addLob(lob) {
-    const size = { teabag: 0.24, petard: 0.72, crypto: 1.05, question: 0.5 }[lob.kind] ?? 0.3;
+    const size = { teabag: 0.24, petard: 0.72, crypto: 1.05, question: 0.5, bomb: 0.36, rocket: 0.42, hammer: 0.001, shock: 0.001 }[lob.kind] ?? 0.3; // martello e scossa: solo il cerchio a terra
     const mesh = this.mesh(lob.kind, size);
     // dove cadrà: il cerchio rosso che avvisa
     const ring = this.flat(this.ringGeo, lob.owner.isPlayer ? '#ffffff' : '#ff4a55', 0.8);
@@ -374,6 +400,39 @@ export class Effects {
     this.flying.delete(key);
   }
 
+  // La Scossa del Robottone: fulmini dal centro in tutte le direzioni.
+  bolts(x, z, area) {
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.28 + Math.random() * 0.4;
+      const pos = [];
+      let [px, pz, w] = [0, 0, 0.16];
+      const steps = 6;
+      for (let k = 1; k <= steps; k++) {
+        const d = (k / steps) * area;
+        const off = k === steps ? 0 : (Math.random() - 0.5) * 0.9;
+        const qx = Math.cos(a) * d - Math.sin(a) * off;
+        const qz = Math.sin(a) * d + Math.cos(a) * off;
+        const v = w * 0.8;
+        const [sx, sz] = [-Math.sin(a), Math.cos(a)];
+        pos.push(px + sx * w, 0, pz + sz * w, px - sx * w, 0, pz - sz * w, qx + sx * v, 0, qz + sz * v, px - sx * w, 0, pz - sz * w, qx - sx * v, 0, qz - sz * v, qx + sx * v, 0, qz + sz * v);
+        [px, pz, w] = [qx, qz, v];
+      }
+      const g = new this.THREE.BufferGeometry();
+      g.setAttribute('position', new this.THREE.Float32BufferAttribute(pos, 3));
+      this.mark(g, i % 2 ? '#ffffff' : COLORS.shock, x, z, 1, 1, 0.3 + Math.random() * 0.25, 1, true).position.y = 0.5;
+    }
+  }
+
+  // Un nemico che esce dalla nube.
+  emerge(x, z, big = 0) {
+    const P = this.arena.particles;
+    for (let i = 0; i < 10 + big * 20; i++) {
+      const a = Math.random() * 6.28;
+      P.puff({ x, y: 0.4 + Math.random(), z, vx: Math.cos(a) * 2.6, vy: 1, vz: Math.sin(a) * 2.6, life: 0.7, size: 0.6 + big, grow: 0.9, color: linear(css(this.arena.theme.cloud, 8)), drag: 2.5, alpha: 0.7 });
+    }
+  }
+
   addPuddle(p) {
     const m = this.flat(this.circle, '#c87830', 0.55);
     m.position.set(p.x, 0.06, p.z);
@@ -400,6 +459,8 @@ export class Effects {
       const a = (i / 6) * 6.28;
       P.puff({ x: x + Math.cos(a) * area * 0.4, y: 0.4, z: z + Math.sin(a) * area * 0.4, vx: Math.cos(a) * 2, vy: 1.4, vz: Math.sin(a) * 2, life: 0.6, size: 0.7, grow: 1.1, color: C.smoke, drag: 2, alpha: 0.5 });
     }
+    if (kind === 'shock') this.bolts(x, z, area);
+    if (kind === 'hammer') this.debris(x, z, '#8a7a6a', 12);
     if (kind === 'petard' || kind === 'crypto') {
       // le esplosioni più grosse: lampo, un secondo anello e una pioggia di scintille
       this.mark(this.circle, '#ffffff', x, z, area * 0.3, area * 0.9, 0.16, 0.9);
@@ -672,8 +733,16 @@ export class Effects {
             P.spark({ x: m.position.x - 0.4 + k(), y: m.position.y + 0.5 + k(), z: m.position.z - 0.4 + k(), life: 0.45, size: 0.7, color: i ? C.fire : C.purple });
           }
         } else {
-          m.position.set(key.x0 + (key.x1 - key.x0) * u, 0.8 * (1 - u) + 4 * top * u * (1 - u), key.z0 + (key.z1 - key.z0) * u);
-          if (key.kind === 'petard') {
+          const from = key.owner.flying ? 2.7 : key.owner.boss ? 2.4 : 0.8;
+          m.position.set(key.x0 + (key.x1 - key.x0) * u, from * (1 - u) + 4 * top * u * (1 - u), key.z0 + (key.z1 - key.z0) * u);
+          if (key.kind === 'rocket') {
+            // prima sale dai cannoni, poi cade dritto sul bersaglio
+            const up = u < 0.35;
+            const v = up ? u / 0.35 : (u - 0.35) / 0.65;
+            m.position.set(up ? key.x0 : key.x1, up ? 2.6 + v * 11 : 0.5 + 13 * (1 - v), up ? key.z0 : key.z1);
+            m.rotation.set(up ? Math.PI : 0, key.t * 5, 0);
+            P.spark({ x: m.position.x, y: m.position.y + (up ? -0.6 : 0.6), z: m.position.z, vy: up ? -3 : 3, life: 0.3, size: 0.6, color: C.fire });
+          } else if (key.kind === 'petard') {
             // gira piano, con la miccia che sfrigola
             m.rotation.set(0.3, 0, -key.t * 5);
             const a = m.rotation.z;

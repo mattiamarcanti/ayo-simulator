@@ -18,13 +18,14 @@ const LOGO = `${ROOT}icons/icon-192.png`; // lo stesso logo del gioco
 // ─── Nomi mostrati ──────────────────────────────────────────────────────────────────────────────
 
 const VOLLEY_FIELDS = { indoor: 'Indoor', beach: 'Beach' };
-const MINIGAMES = { super_ayo_world: 'Super Ayo World', ayo_volley: 'Ayo Volley', ayo_kart: 'Ayo Kart', ayo_royale: 'Ayo Battle', ayodoku: 'Ayodoku', ayodoku_big: 'Ayodoku Grande', ayodoku_double: 'Ayodoku Doppio' };
+const MINIGAMES = { super_ayo_world: 'Super Ayo World', ayo_volley: 'Ayo Volley', ayo_kart: 'Ayo Kart', ayo_royale: 'Ayo Battle', ayo_royale_double: 'Ayo Battle Doppia', ayodoku: 'Ayodoku', ayodoku_big: 'Ayodoku Grande', ayodoku_double: 'Ayodoku Doppio' };
 const SCENES = {
   Boot: 'Caricamento', Welcome: 'Benvenuto', Home: 'Home', Leaderboard: 'Classifica', Minigames: 'Minigiochi', Shop: 'Negozio', Wardrobe: 'Guardaroba',
   Characters: 'Personaggi', Settings: 'Impostazioni', Handshake: 'Handshake', Results: 'Risultati',
   SuperAyoWorld: 'Super Ayo World', VolleySetup: 'Ayo Volley (squadre)', VolleyLobby: 'Ayo Volley (sala online)', AyoVolley: 'Ayo Volley (partita)',
   KartSetup: 'Ayo Kart (partenza)', AyoKart: 'Ayo Kart (gara)',
-  RoyaleSetup: 'Ayo Battle (partenza)', AyoRoyale: 'Ayo Battle (partita)',
+  RoyaleModes: 'Ayo Battle (modalità)', RoyaleSetup: 'Ayo Battle (partenza)', AyoRoyale: 'Ayo Battle (partita)',
+  DoubleSetup: 'Ayo Battle Doppia (compagno)', AyoDouble: 'Ayo Battle Doppia (partita)',
   AyodokuSetup: 'Ayodoku (modalità)', AyodokuLobby: 'Ayodoku (sala online)', Ayodoku: 'Ayodoku (partita)',
 };
 // aumento vero di ogni handshake in Ayo Battle (battleGain in kits.js); le altre statistiche salgono di 1
@@ -545,6 +546,13 @@ function describe(row) {
         if (s.kills !== undefined) extra.push(`${s.kills} eliminati`);
         if (s.damage !== undefined) extra.push(`${fmt(s.damage)} danni`);
         if (s.cubes) extra.push(`${s.cubes} Cubi Potenza`);
+      } else if (d.minigame_id === 'ayo_royale_double') {
+        if (s.map) extra.push(s.map);
+        if (s.mate) extra.push(`con ${characterName(s.mate)}`);
+        if (s.waves !== undefined) extra.push(`${s.waves} ondate`);
+        if (s.bosses) extra.push(`${s.bosses} boss`);
+        if (s.kills !== undefined) extra.push(`${s.kills} eliminati`);
+        if (s.revives) extra.push(`${s.revives} rianimazioni`);
       } else if (d.minigame_id.startsWith('ayodoku')) {
         extra.push(s.won ? 'Vinta' : 'Persa');
         if (s.online) extra.push(`online contro ${s.opponent ?? '?'}${s.forfeit ? ' (a tavolino)' : ''}`);

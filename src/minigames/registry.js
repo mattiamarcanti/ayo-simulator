@@ -12,6 +12,7 @@
 // - modes (facoltativo): modalità con record e classifiche separate, [{ id, name, title }]; l'id di una modalità vale
 //   come minigameId nei Risultati, nel salvataggio e nel database (vedi getMinigame)
 // - replayKey (facoltativo): la scena aperta da "Rigioca", se non è sceneKey; anche una funzione delle stats
+import { characterName } from '../characters.js';
 import { AURA, COLORS } from '../config.js';
 import { createVolleyTextures } from './ayoVolley/art.js';
 import { AyoVolleyScene, MINIGAME_ID as AYO_VOLLEY } from './ayoVolley/AyoVolleyScene.js';
@@ -21,7 +22,11 @@ import { createKartTextures } from './ayoKart/art.js';
 import { AyoKartScene, MINIGAME_ID as AYO_KART, POSITION_MONEY, timeText } from './ayoKart/AyoKartScene.js';
 import { KartSetupScene } from './ayoKart/KartSetupScene.js';
 import { createRoyaleTextures } from './ayoRoyale/art.js';
-import { AyoRoyaleScene, KILL_MONEY, MINIGAME_ID as AYO_ROYALE, PLACE_MONEY } from './ayoRoyale/AyoRoyaleScene.js';
+import { AyoRoyaleScene, KILL_MONEY, PLACE_MONEY } from './ayoRoyale/AyoRoyaleScene.js';
+import { DoubleScene } from './ayoRoyale/DoubleScene.js';
+import { DoubleSetupScene } from './ayoRoyale/DoubleSetupScene.js';
+import { BOSS_MONEY, MODES as ROYALE_MODES, SURVIVAL as AYO_ROYALE, WAVE_MONEY } from './ayoRoyale/modes.js';
+import { RoyaleModesScene } from './ayoRoyale/RoyaleModesScene.js';
 import { RoyaleSetupScene } from './ayoRoyale/RoyaleSetupScene.js';
 import { createAyodokuTextures } from './ayodoku/art.js';
 import { AyodokuScene, MINIGAME_ID as AYODOKU, clockText } from './ayodoku/AyodokuScene.js';
@@ -84,19 +89,29 @@ export const MINIGAMES = [
     name: 'Ayo Battle',
     icon: 'royale:icon',
     createIcon: (scene) => createRoyaleTextures(scene),
-    // prima la schermata coi giocatori e i comandi, poi la partita (in orizzontale)
-    scenes: [RoyaleSetupScene, AyoRoyaleScene],
-    sceneKey: 'RoyaleSetup',
-    // monete secondo la posizione (500 al primo, 100 al decimo) più 20 per ogni eliminazione
-    scoreToPoints: (score, stats) => (PLACE_MONEY[(stats?.position ?? 10) - 1] ?? 100) + (stats?.kills ?? 0) * KILL_MONEY,
+    // prima la modalità, poi la sua schermata iniziale e la partita (in orizzontale)
+    scenes: [RoyaleModesScene, RoyaleSetupScene, AyoRoyaleScene, DoubleSetupScene, DoubleScene],
+    sceneKey: 'RoyaleModes',
+    replayKey: (stats) => (stats.mode === 'double' ? 'DoubleSetup' : 'RoyaleSetup'),
+    modes: ROYALE_MODES,
+    // Sopravvivenza: monete secondo la posizione (500 al primo, 100 al decimo) più 20 per ogni eliminazione;
+    // Doppia Sopravvivenza: per ondata superata e per boss
+    scoreToPoints: (score, stats) => (stats?.mode === 'double'
+      ? (stats.waves ?? 0) * WAVE_MONEY + (stats.bosses ?? 0) * BOSS_MONEY
+      : (PLACE_MONEY[(stats?.position ?? 10) - 1] ?? 100) + (stats?.kills ?? 0) * KILL_MONEY),
     // punti aura: il punteggio finale (già moltiplicato per la felicità) diviso 10, arrotondato per eccesso
     scoreToAura: (score) => Math.ceil(score / 10),
-    resultRows: (stats) => [
+    resultRows: (stats) => (stats.mode === 'double' ? [
+      ['ONDATE', String(stats.waves ?? 0), COLORS.gold],
+      ['BOSS', String(stats.bosses ?? 0)],
+      ['ELIMINATI', String(stats.kills ?? 0)],
+      ['COMPAGNO', characterName(stats.mate)],
+    ] : [
       ['POSIZIONE', `${stats.position ?? '-'}° su ${stats.players ?? 10}`, stats.won ? COLORS.gold : COLORS.white],
       ['ELIMINATI', String(stats.kills ?? 0)],
       ['DANNI FATTI', String(stats.damage ?? 0)],
       ['CUBI POTENZA', String(stats.cubes ?? 0)],
-    ],
+    ]),
   },
   {
     id: AYODOKU,

@@ -1,6 +1,8 @@
 // Ayo Battle: le regole della partita (movimento, colpi, danni, cespugli, casse, nube), senza disegnare niente:
 // quello che succede lo racconta con gli eventi (`on(tipo, dati)`), che la scena trasforma in effetti e suoni.
 // Unità: caselle e secondi. Le direzioni sono angoli: x = cos, z = sin.
+// Qui c'è la Sopravvivenza (tutti contro tutti); la Doppia Sopravvivenza è una sottoclasse (survival.js) che cambia
+// solo chi è nemico di chi, la nube, i cubi e le eliminazioni.
 //
 // Eventi: shot, super, hit, crateHit, crateBroken, cube, wallBroken, explode, cone, pulse, heal, dash, slash, landing,
 // death, end.
@@ -33,6 +35,7 @@ export class Match {
   constructor({ map, roster, on = () => {}, seed = 1 }) {
     this.map = map;
     this.tiles = map.tiles.slice(); // i muri si possono rompere
+    this.botVsBot = BOT_VS_BOT;
     this.on = on;
     this.rng = makeRng(seed);
     this.time = 0;
@@ -58,12 +61,36 @@ export class Match {
         ammo: MAX_AMMO, charge: 0, cooldown: 0,
         calm: REGEN_DELAY, reveal: 0, slow: 0, stun: 0, haste: 0, cloud: 0, cloudTick: 0,
         pushX: 0, pushZ: 0, dash: null, slash: null, sheath: 0, attackTime: 9, aimDir: 0,
+        // big: quanto è più grosso del normale (i boss); flying: passa sopra muri e acqua
+        big: 0, flying: false,
         alive: true, inBush: false, kills: 0, damage: 0, place: 0, lastHitBy: null,
       };
-      f.brain = who.isPlayer && !who.auto ? null : new BotBrain(this, f);
+      f.brain = this.brainFor(f);
       return f;
     });
     this.player = this.fighters.find((f) => f.isPlayer) ?? this.fighters[0];
+  }
+
+  // ------------------------------------------------------------------ cosa cambia da una modalità all'altra
+
+  // Chi guida il personaggio: null = il giocatore.
+  brainFor(f) {
+    return f.isPlayer && !f.auto ? null : new BotBrain(this, f);
+  }
+
+  // a può colpire b? Qui sono tutti contro tutti.
+  foe(a, b) {
+    return a !== b;
+  }
+
+  // La nube gli fa danno?
+  cloudHurts() {
+    return true;
+  }
+
+  // Chi può raccogliere i cubi.
+  get pickers() {
+    return this.fighters;
   }
 
   // ------------------------------------------------------------------ mappa
@@ -123,13 +150,13 @@ export class Match {
   // a vede b? Chi è in un cespuglio si vede solo da vicino, o per un attimo se attacca o viene colpito.
   canSee(a, b) {
     if (!b.alive) return false;
-    if (a === b || !b.inBush || b.reveal > 0) return true;
+    if (!this.foe(a, b) || !b.inBush || b.reveal > 0) return true;
     return Math.hypot(a.x - b.x, a.z - b.z) < BUSH_SIGHT;
   }
 
   // È in un cespuglio e nessun nemico lo vede?
   isHidden(f) {
-    return f.alive && f.inBush && !this.fighters.some((e) => e !== f && e.alive && this.canSee(e, f));
+    return f.alive && f.inBush && !this.fighters.some((e) => this.foe(e, f) && e.alive && this.canSee(e, f));
   }
 
   get aliveCount() {
@@ -188,7 +215,7 @@ export class Match {
     this.move(f, dt);
     f.inBush = this.tile(f.x, f.z) === T.BUSH;
     // nella nube di lacca: un colpo ogni mezzo secondo, sempre più forte
-    if (!this.inZone(f.x, f.z)) {
+    if (!this.inZone(f.x, f.z) && this.cloudHurts(f)) {
       f.cloud += dt;
       f.cloudTick += dt;
       if (f.cloudTick >= 0.5) {
@@ -219,7 +246,7 @@ export class Match {
       if (crate) this.hurtCrate(crate, d.dmg * this.power(f), f);
       if (d.left <= 0 || this.blocked(nx, nz)) f.dash = null;
       for (const e of this.fighters) {
-        if (e === f || !e.alive || d.hit.has(e) || Math.hypot(e.x - f.x, e.z - f.z) > 0.95) continue;
+        if (!this.foe(f, e) || !e.alive || d.hit.has(e) || Math.hypot(e.x - f.x, e.z - f.z) > 0.95 + e.big) continue;
         d.hit.add(e);
         this.hurt(e, d.dmg * this.power(f), f, { isSuper: true });
         this.push(e, d.dir, d.push);
@@ -258,18 +285,19 @@ export class Match {
     const d = Math.hypot(s.x - f.x, s.z - f.z);
     if (d > 0.01) f.dir = Math.atan2(s.z - f.z, s.x - f.x);
     // strada da fare: tutta nello scatto, poi solo quanto serve per restare vicino
-    const go = Math.max(0, Math.min((s.cutting ? 5 : spec.speed) * dt, d - SLASH_GAP));
+    const gap = SLASH_GAP + t.big;
+    const go = Math.max(0, Math.min((s.cutting ? 5 : spec.speed) * dt, d - gap));
     f.x += Math.cos(f.dir) * go;
     f.z += Math.sin(f.dir) * go;
     if (!s.cutting) {
       f.vx = Math.cos(f.dir) * spec.speed;
       f.vz = Math.sin(f.dir) * spec.speed;
-      if (d - go > SLASH_GAP + 0.05 && s.time < (spec.range / spec.speed) * 2) return;
+      if (d - go > gap + 0.05 && s.time < (spec.range / spec.speed) * 2) return;
       s.cutting = true;
       s.time = 0;
     }
     this.collide(f);
-    if (!t.alive || f.stun > 0 || d > 2.6) {
+    if (!t.alive || f.stun > 0 || d > 2.6 + t.big) {
       this.endSlash(f);
       return;
     }
@@ -298,7 +326,7 @@ export class Match {
     let best = null;
     let low = Infinity;
     for (const e of this.fighters) {
-      if (e === f || !this.canSee(f, e)) continue;
+      if (!this.foe(f, e) || !this.canSee(f, e)) continue;
       const d = Math.hypot(e.x - f.x, e.z - f.z);
       if (d > spec.range || !this.clearShot(f.x, f.z, e.x, e.z)) continue;
       const a = Math.atan2(e.z - f.z, e.x - f.x) - dir;
@@ -318,7 +346,7 @@ export class Match {
   // Fuori dai muri: il cerchio del corpo viene spinto via dalle caselle piene, così scivola lungo i bordi.
   collide(f) {
     const R = BODY_R;
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 2 && !f.flying; pass++) {
       const cx = Math.floor(f.x);
       const cz = Math.floor(f.z);
       for (let j = cz - 1; j <= cz + 1; j++) {
@@ -362,13 +390,15 @@ export class Match {
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
-        const min = BODY_R * 2;
+        const min = BODY_R * 2 + a.big + b.big;
         if (d >= min || d < 1e-5) continue;
-        const k = (min - d) / d / 2;
-        a.x -= dx * k;
-        a.z -= dz * k;
-        b.x += dx * k;
-        b.z += dz * k;
+        // chi è più grosso si sposta di meno
+        const k = (min - d) / d;
+        const ka = (k * (1 + b.big * 4)) / (2 + (a.big + b.big) * 4);
+        a.x -= dx * ka;
+        a.z -= dz * ka;
+        b.x += dx * (k - ka);
+        b.z += dz * (k - ka);
         this.collide(a);
         this.collide(b);
       }
@@ -434,7 +464,7 @@ export class Match {
       case 'cone':
         this.on('cone', { f, spec, dir });
         for (const e of this.fighters) {
-          if (e === f || !e.alive || !this.inCone(f, e, dir, spec) || !this.clearShot(f.x, f.z, e.x, e.z)) continue;
+          if (!this.foe(f, e) || !e.alive || !this.inCone(f, e, dir, spec) || !this.clearShot(f.x, f.z, e.x, e.z)) continue;
           this.hurt(e, spec.dmg * this.power(f), f, { spec, isSuper });
         }
         for (const c of this.crates) {
@@ -476,10 +506,11 @@ export class Match {
     const dx = e.x - f.x;
     const dz = e.z - f.z;
     const d = Math.hypot(dx, dz);
-    if (d > spec.range + 0.4) return false;
+    const wide = 0.4 + (e.big ?? 0);
+    if (d > spec.range + wide) return false;
     let a = Math.atan2(dz, dx) - dir;
     a = Math.atan2(Math.sin(a), Math.cos(a));
-    return Math.abs(a) < spec.angle / 2 + 0.4 / Math.max(0.6, d);
+    return Math.abs(a) < spec.angle / 2 + wide / Math.max(0.6, d);
   }
 
   launch(f, spec, dir, isSuper, silent = false, kind = spec.kind) {
@@ -518,11 +549,11 @@ export class Match {
       if (!s.back) this.shotWalls(s, ox, oz);
       if (s.dead) continue;
       for (const e of this.fighters) {
-        if (e === s.owner || !e.alive || s.hit.has(e)) continue;
+        if (!this.foe(s.owner, e) || !e.alive || s.hit.has(e)) continue;
         // le onde sono larghe di lato ma sottili in avanti
         const dx = e.x - s.x;
         const dz = e.z - s.z;
-        const reach = s.r + HIT_R;
+        const reach = s.r + HIT_R + e.big;
         if (dx * dx + dz * dz > reach * reach) continue;
         s.hit.add(e);
         this.hurt(e, s.dmg, s.owner, { spec: s.spec, isSuper: s.isSuper });
@@ -617,7 +648,7 @@ export class Match {
       if (p.tick > 0) continue;
       p.tick += 0.5;
       for (const e of this.fighters) {
-        if (e === p.owner || !e.alive || Math.hypot(e.x - p.x, e.z - p.z) > p.r) continue;
+        if (!this.foe(p.owner, e) || !e.alive || Math.hypot(e.x - p.x, e.z - p.z) > p.r) continue;
         this.hurt(e, p.dps * 0.5 * this.power(p.owner), p.owner, {});
       }
     }
@@ -627,8 +658,8 @@ export class Match {
   // Esplosione: danno a tutti nel raggio (skip: chi è già stato colpito).
   blast(x, z, spec, owner, isSuper, skip = null) {
     for (const e of this.fighters) {
-      if (e === owner || !e.alive || skip?.has(e)) continue;
-      if (Math.hypot(e.x - x, e.z - z) > spec.area + 0.3) continue;
+      if (!this.foe(owner, e) || !e.alive || skip?.has(e)) continue;
+      if (Math.hypot(e.x - x, e.z - z) > spec.area + 0.3 + e.big) continue;
       this.hurt(e, spec.dmg * this.power(owner), owner, { spec, isSuper });
       if (spec.push) this.push(e, Math.atan2(e.z - z, e.x - x), spec.push);
     }
@@ -656,7 +687,7 @@ export class Match {
 
   hurt(f, amount, by, { spec = null, isSuper = false, cloud = false } = {}) {
     if (!f.alive || this.over) return;
-    const dmg = Math.round(amount * (by?.brain && f.brain ? BOT_VS_BOT : 1));
+    const dmg = Math.round(amount * (by?.brain && f.brain ? this.botVsBot : 1));
     f.hp -= dmg;
     f.calm = 0;
     if (!cloud) f.reveal = REVEAL;
@@ -726,18 +757,22 @@ export class Match {
     let any = false;
     for (const c of this.cubes) {
       if (this.time - c.born < 0.35) continue;
-      for (const f of this.fighters) {
+      for (const f of this.pickers) {
         if (!f.alive || Math.hypot(f.x - c.x, f.z - c.z) > 0.85) continue;
         c.taken = true;
         any = true;
-        f.cubes += 1;
-        f.maxHp += CUBE_HP;
-        f.hp += CUBE_HP;
+        this.gainCube(f);
         this.on('cube', { f, cube: c });
         break;
       }
     }
     if (any) this.cubes = this.cubes.filter((c) => !c.taken);
+  }
+
+  gainCube(f) {
+    f.cubes += 1;
+    f.maxHp += CUBE_HP;
+    if (f.alive) f.hp += CUBE_HP;
   }
 
   // ------------------------------------------------------------------ mira automatica (tocco veloce)
@@ -747,7 +782,7 @@ export class Match {
     const range = (spec.range ?? 4) + 1;
     let best = null;
     for (const e of this.fighters) {
-      if (e === f || !this.canSee(f, e)) continue;
+      if (!this.foe(f, e) || !this.canSee(f, e)) continue;
       const d = Math.hypot(e.x - f.x, e.z - f.z);
       // chi è dietro un muro viene dopo gli altri
       const score = d + (spec.type === 'lob' || spec.type === 'rain' || this.clearShot(f.x, f.z, e.x, e.z) ? 0 : 6);

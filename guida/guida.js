@@ -1,12 +1,14 @@
 // Guida e info di Ayo Simulator: indice, sezioni che si aprono su telefono, ricerca, e le tabelle che
 // dipendono dai cataloghi del gioco (oggetti, sfondi, personaggi, livelli), lette da ../data/*.json così
 // restano aggiornate da sole. Le costanti qui sotto sono copiate dal gioco (non si può importare
-// src/config.js: usa Phaser) e vanno tenute allineate. kits.js e chemistry.js invece non usano niente e si importano.
+// src/config.js: usa Phaser) e vanno tenute allineate. kits.js, bosses.js, upgrades.js e chemistry.js invece non usano niente e si importano.
 
 import { drawBackgroundDate } from '../src/backgroundDate.js';
 import { chemistryWith } from '../src/chemistry.js';
 import { SKY_H, SKY_W, drawSkyArt } from '../src/skyArt.js';
+import { BOSSES } from '../src/minigames/ayoRoyale/bosses.js';
 import { kitFor, moveNumbers, movePhoto } from '../src/minigames/ayoRoyale/kits.js';
+import { UPGRADES } from '../src/minigames/ayoRoyale/upgrades.js';
 
 const ROOT = '../';
 
@@ -276,6 +278,18 @@ function fillRoyale() {
   });
 }
 
+// Doppia Sopravvivenza: potenziamenti (upgrades.js) e boss (bosses.js).
+function fillDouble() {
+  $('upgrades-table').replaceChildren(
+    el('tr', {}, [el('th', { text: 'Potenziamento' }), el('th', { text: 'Cosa fa' }), el('th', { text: 'Quante volte' })]),
+    ...UPGRADES.map((u) => el('tr', {}, [el('th', { scope: 'row', text: u.name }), el('td', { text: u.text }), el('td', { class: 'center', text: u.max ? `Al massimo ${u.max}` : 'Sempre' })])),
+  );
+  $('bosses-table').replaceChildren(
+    el('tr', {}, [el('th', { text: 'Boss' }), el('th', { text: 'Com\'è' }), el('th', { text: 'Attacco' }), el('th', { text: 'Super' })]),
+    ...BOSSES.map((b) => el('tr', {}, [el('th', { scope: 'row', text: b.name }), el('td', { text: b.text }), el('td', { text: b.kit.attack.name }), el('td', { text: b.kit.super.name })])),
+  );
+}
+
 // Attacco e Super di ogni personaggio in Ayo Battle: nomi, testi e numeri da kits.js, foto in assets/battle/ (movePhoto).
 function fillBattle(characters) {
   const move = (c, key, label) => {
@@ -437,6 +451,7 @@ async function start() {
   fillHappiness();
   fillKart();
   fillRoyale();
+  fillDouble();
 
   const [items, characters, quotes, info] = await Promise.all([
     getJSON('data/items.json'), getJSON('data/characters.json'), getJSON('data/quotes.json'), getJSON('data/version.json'),

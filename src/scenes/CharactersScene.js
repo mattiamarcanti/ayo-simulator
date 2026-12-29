@@ -301,7 +301,7 @@ export class CharactersScene extends Phaser.Scene {
     this.show.add(desc);
     y = this.statGroups(id, 'info', x, y + this.L.descH + 10, maxW);
 
-    // INTESE (src/chemistry.js): per ora solo da vedere, nei minigiochi non cambiano niente
+    // INTESE (src/chemistry.js): contano solo nella Doppia Sopravvivenza di Ayo Battle
     this.show.add(pixelText(this, x, y, 'INTESE', { size: TEXT_SIZE.small, color: COLORS.gold, add: false }));
     y += 16;
     const friends = this.friendSpots(id, maxW);

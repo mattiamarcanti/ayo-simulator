@@ -116,16 +116,22 @@ export class Hud {
 
   drawFighter(f, { arena, me }) {
     const { c, stage } = this;
-    const p = arena.project(f.x, 2.75, f.z);
+    const p = arena.project(f.x, f.boss?.height ?? 2.75, f.z);
     if (p.x < -60 || p.x > stage.W + 60 || p.y < -20 || p.y > stage.H + 60) return;
-    const mine = f === me;
+    const mine = f.isPlayer; // nella Doppia Sopravvivenza anche il compagno
+    if (f.boss) {
+      // la vita del boss è la barra grande in alto
+      this.text(f.name, p.x, p.y, { color: COLORS.gold });
+      if (f.stun > 0) this.text('* ? *', p.x, p.y - 12, { color: COLORS.gold });
+      return;
+    }
     const w = 58;
     const x = Math.round(p.x - w / 2);
     let y = Math.round(p.y);
     this.text(f.name, p.x, y - 19, { color: mine ? COLORS.grassLight : '#ff9aa4' });
     this.text(String(Math.ceil(f.hp)), p.x, y - 8);
     this.bar(x, y, w, 6, f.hp / f.maxHp, mine ? '#4fdf6a' : '#ff4a55');
-    if (mine) {
+    if (f === me) {
       // i tre colpi: quello che si sta ricaricando è più scuro
       y += 10;
       const seg = (w - 4) / MAX_AMMO;
@@ -321,7 +327,7 @@ export class Hud {
       if (a <= 0) continue;
       const pop = m.t < 0.15 ? 0.6 + (m.t / 0.15) * 0.4 : 1;
       c.save();
-      c.translate(stage.W / 2, Math.max(stage.safe.top, 6) + 56);
+      c.translate(stage.W / 2, Math.max(stage.safe.top, 6) + (this.messageY ?? 56));
       c.scale(pop, pop);
       const size = m.text.length * 24 > stage.W * 0.45 ? 16 : 24;
       this.text(m.text, 0, 0, { size, color: m.color, outline: 6, alpha: a });
