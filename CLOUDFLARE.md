@@ -1,5 +1,7 @@
 # Sito di prova su Cloudflare
 
+Indirizzo: https://ayo-simulator-test.mattiamarcanti99.workers.dev/
+
 Serve a provare il gioco sul telefono prima di pubblicarlo su `main`. A ogni push sul branch `test` Cloudflare prepara il sito da solo e lo mette online in HTTPS, quindi sul telefono funziona come quello vero: si installa sulla Home, si aggiorna da solo e tiene salvati i personaggi 3D. Il sito vero (GitHub Pages, branch `main`) non viene toccato.
 
 ## Collegarlo (una volta sola, circa 10 minuti, meglio dal computer)
