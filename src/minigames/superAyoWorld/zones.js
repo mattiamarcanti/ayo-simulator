@@ -22,11 +22,13 @@
 //   'roller' rotola verso Ayo); il disegno è il ruolo 'special' in ZONE_ART
 // - noGaps: niente buchi nel terreno (in mare si galleggia sempre)
 // - waves: il terreno è acqua che scorre (mare, fognature)
-// - weather: particelle in primo piano ('rain', 'snow', 'dust', 'drips', 'sparks')
+// - weather: particelle in primo piano ('rain', 'snow', 'dust', 'drips', 'sparks', 'confetti')
 // - tratti speciali (giro della morte, volo, jetpack, discesa, muro, sottosopra): in tutti gli scenari,
 //   vedi SPECIALS in LevelGenerator.js
 // - pillar: colori delle colonne del tratto in volo [corpo, luce, ombra, dettaglio]
 // - wall: il muro da sfondare toccando veloce (stile e colori [corpo, luce, ombra, dettaglio])
+// - random: scenario tutto a caso (Beyond the AyoVerse): nemici, colori, sfondo e regole li crea ayoverse.js
+// - orbit: scenario nello spazio: ci si arriva col razzo e si torna sulla Terra con la capsula (spaceTravel.js)
 // - underground: scenario sotto terra; si può mettere sullo scenario principale e vale per tutti i suoi
 //   secondari (come gli altri campi scritti lì). Entrando Ayo scende in un buco nel terreno e cade giù
 //   nella terra, uscendo sale da una scala e salta fuori da un tombino (al posto del portale)
@@ -62,6 +64,35 @@ export const SCENARIOS = [
         weather: null,
         pillar: ['#d84a3a', '#f07a5a', '#9a2e24', '#ffffff'],
         wall: { style: 'shutter', colors: ['#3a7fd0', '#6aa8ec', '#24548e', '#ffd23f'] },
+      },
+    ],
+  },
+  {
+    title: 'BOLOGNA',
+    areas: [
+      {
+        id: 'bologna',
+        area: 'Centro storico',
+        vehicle: 'skate',
+        gravity: 2000,
+        jumpScale: 1,
+        shooter: 'mortar',
+        special: 'roller',
+        weather: null,
+        pillar: ['#e0cca8', '#f8ecd4', '#a8906c', '#b4553a'],
+        wall: { style: 'gate', colors: ['#7a4a2a', '#a4703e', '#48281a', '#e0b050'] },
+      },
+      {
+        id: 'colli',
+        area: 'Colli bolognesi',
+        vehicle: 'skate',
+        gravity: 2000,
+        jumpScale: 1,
+        shooter: 'mortar',
+        special: 'roller',
+        weather: null,
+        pillar: ['#a8774f', '#cfa074', '#6a4428', '#74b452'],
+        wall: { style: 'gate', colors: ['#8a5a34', '#b07c4c', '#54341c', '#74b452'] },
       },
     ],
   },
@@ -208,6 +239,7 @@ export const SCENARIOS = [
   {
     title: 'SPAZIO',
     id: 'space',
+    orbit: true, // ci si va col razzo e si torna con la capsula (spaceTravel.js)
     vehicle: 'jet',
     gravity: 1400,
     jumpScale: 0.84,
@@ -216,6 +248,11 @@ export const SCENARIOS = [
     weather: null,
     pillar: ['#5a6478', '#8a93a6', '#3a404c', '#4ef0ff'],
     wall: { style: 'rock', colors: ['#7a6a8e', '#9a8aae', '#4a3f5a', '#4ef0ff'] },
+  },
+  {
+    title: 'BEYOND THE AYOVERSE',
+    id: 'ayoverse',
+    random: true, // tutto a caso, un mondo nuovo ogni volta che ci si entra: gli altri campi li sceglie ayoverse.js
   },
 ];
 
@@ -233,14 +270,39 @@ function shuffle(list) {
   return out;
 }
 
-// Un "giro": tutti gli scenari una volta, in ordine casuale.
-// Il primo scenario del giro nuovo non è mai quello appena finito.
-// Restituisce gli indici in ZONES.
-export function buildRoute(avoidIndex = null) {
-  const order = shuffle(ZONES.map((_, index) => index));
-  if (order.length > 1 && order[0] === avoidIndex) {
-    const k = 1 + Math.floor(Math.random() * (order.length - 1));
-    [order[0], order[k]] = [order[k], order[0]];
+// Scenari già visti, ricordati anche tra una partita e l'altra (nel telefono, fuori dal salvataggio): chi fa
+// partite brevi li incontra comunque tutti prima di rivederne uno. seen = id visti in questo giro, last = l'ultimo.
+const SEEN_KEY = 'ayo-simulator-saw-seen';
+let memory = null;
+
+function seenZones() {
+  if (!memory) {
+    try {
+      memory = JSON.parse(localStorage.getItem(SEEN_KEY));
+    } catch { /* si riparte da zero */ }
+    if (!Array.isArray(memory?.seen)) memory = { seen: [], last: null };
   }
-  return order;
+  return memory;
+}
+
+// Ayo è entrato in uno scenario. Visti tutti, si ricomincia.
+export function markSeen(index) {
+  const { id } = ZONES[index];
+  const seen = new Set([...seenZones().seen, id]);
+  memory = { seen: ZONES.every((zone) => seen.has(zone.id)) ? [] : [...seen], last: id };
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify(memory));
+  } catch { /* vale fino alla chiusura del gioco */ }
+}
+
+// Un "giro": tutti gli scenari una volta, in ordine casuale, prima quelli non ancora visti.
+// Se si può, il primo è di un luogo diverso dall'ultimo scenario visto. Restituisce gli indici in ZONES.
+export function buildRoute() {
+  const { seen, last } = seenZones();
+  const all = ZONES.map((_, index) => index);
+  const fresh = shuffle(all.filter((index) => !seen.includes(ZONES[index].id)));
+  const place = ZONES.find((zone) => zone.id === last)?.location;
+  const k = fresh.findIndex((index) => ZONES[index].location !== place);
+  if (k > 0) [fresh[0], fresh[k]] = [fresh[k], fresh[0]];
+  return [...fresh, ...shuffle(all.filter((index) => !fresh.includes(index)))];
 }

@@ -6,7 +6,7 @@ import { AyoSprite } from '../../components/AyoSprite.js';
 import { playSfx } from '../../audio/sfx.js';
 import { getEquipped } from '../../save.js';
 import { hex } from '../../utils.js';
-import { BOARDS, zoneKey } from './art.js';
+import { BOARDS, variantKey, zoneKey } from './art.js';
 import { DEPTH } from './LevelGenerator.js';
 import { PixelCanvas, makeRng } from '../../pixel.js';
 
@@ -74,6 +74,22 @@ const THEMES = {
     edge: '#f4f4f4',
     line: '#f4f4f4',
   },
+  colli: {
+    // stradina tra le vigne
+    bg: '#7fb84e',
+    specks: ['#6aa53e', '#98cc64', '#7a3a8a'],
+    track: '#8a8e9a',
+    edge: '#f4f0e0',
+    line: '#f4f0e0',
+  },
+  bologna: {
+    // strada di sampietrini tra i portici
+    bg: '#b8674a',
+    specks: ['#a85a3e', '#c87a5a', '#e0b890'],
+    track: '#a89a90',
+    edge: '#f0dcb0',
+    line: '#d8ccc0',
+  },
   dolomiti: {
     bg: '#e6eefa',
     specks: ['#ffffff', '#cddcf0', '#d8e4f5'],
@@ -130,7 +146,7 @@ const THEMES = {
   },
 };
 
-// Le zone senza un tema proprio usano i colori delle colonne (zones.js).
+// Uno scenario a caso porta il suo tema con sé (zone.lane). Le zone senza un tema proprio usano i colori delle colonne (zones.js).
 function laneTheme(zone) {
   const [body, light, dark] = zone.pillar;
   const obstacle = zoneKey(zone.id, 'obstacle');
@@ -142,7 +158,7 @@ function laneTheme(zone) {
     line: '#ffffff',
     decor: [[obstacle, 0, 2], [obstacle, 1, 2]],
     flags: false,
-    ...THEMES[zone.id],
+    ...(zone.lane ?? THEMES[zone.id]),
   };
 }
 
@@ -237,7 +253,7 @@ export class LaneRun {
 
   addBlock(lane, z) {
     const explosive = Math.random() < 0.2;
-    const key = zoneKey(this.zone.id, explosive ? 'explosive' : 'obstacle');
+    const key = variantKey(this.zone.id, explosive ? 'explosive' : 'obstacle');
     const frame = explosive ? 0 : Math.floor(Math.random() * 2);
     const sprite = this.scene.add.image(0, 0, key, frame).setOrigin(0.5, 1).setScale(BLOCK_SCALE);
     this.addItem('block', lane, z, sprite).explosive = explosive;

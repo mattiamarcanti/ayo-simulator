@@ -491,7 +491,7 @@ function drawIcons(scene) {
 
 // Disegni per ogni zona. Ogni voce: [larghezza, altezza, fotogrammi, draw(p, i), opzioni?].
 // Tutti i nemici guardano a sinistra (verso Ayo che arriva).
-const ZONE_ART = {
+export const ZONE_ART = {
   pescarola: {
     walker: [30, 16, 2, (p, i) => { // topo
       p.ellipse(16, 10, 9, 4, '#8a6650').ellipse(16, 12, 6, 2, '#b08a6e');
@@ -630,6 +630,102 @@ const ZONE_ART = {
       p.line(12, 3, 15, 0, '#d8c070').px(15, 0, '#ff6a2a').px(16, 0, '#ffd23f');
     }],
     bullet: [10, 8, 1, (p) => p.ellipse(5, 4, 4, 3, '#9af04a').px(4, 3, '#eaffd8')],
+  },
+
+  // Bologna: si corre (e si mangia) sotto i portici
+  colli: {
+    walker: [30, 22, 2, (p, i) => { // cinghiale
+      p.ellipse(17, 11, 11, 7, '#6a4a34').ellipse(16, 9, 9, 4, '#84604a').rect(12, 3, 13, 2, '#3a2418').rect(15, 2, 7, 1, '#3a2418');
+      p.ellipse(7, 12, 5, 5, '#6a4a34').rect(1, 12, 5, 5, '#c08a7a').rect(1, 13, 1, 2, OUT).rect(3, 13, 1, 2, OUT).rect(4, 16, 3, 1, '#ffffff').rect(5, 14, 1, 2, '#ffffff');
+      p.poly([[8, 7], [11, 2], [13, 8]], '#4a3022').rect(7, 9, 2, 3, OUT).line(5, 8, 8, 9, OUT);
+      p.rect(27, 7, 2, 2, '#3a2418').rect(28, 5, 1, 2, '#3a2418');
+      for (const x of i ? [9, 14, 20, 25] : [11, 13, 22, 24]) p.rect(x, 16, 3, 5, '#4a3022').rect(x, 20, 3, 1, OUT);
+    }],
+    flyer: [28, 22, 2, (p, i) => { // ape
+      if (i === 0) p.ellipse(15, 4, 4, 4, '#e4f4ff').ellipse(21, 5, 3, 4, '#c8e4f6');
+      else p.ellipse(17, 8, 7, 2, '#e4f4ff').ellipse(22, 9, 4, 2, '#c8e4f6');
+      p.ellipse(15, 13, 10, 6, '#ffcf3a').ellipse(13, 10, 6, 2, '#ffe68a').rect(14, 7, 3, 13, '#3a2a1c').rect(20, 9, 3, 9, '#3a2a1c').poly([[24, 11], [27, 13], [24, 15]], '#3a2a1c');
+      p.rect(7, 10, 3, 4, OUT).px(7, 10, '#ffffff').line(5, 8, 9, 9, OUT).rect(7, 16, 4, 1, OUT).line(8, 7, 5, 3, OUT).line(11, 7, 10, 3, OUT);
+    }],
+    shooter: [30, 28, 2, (p, i) => { // botte di Pignoletto che lancia acini d'uva
+      p.ellipse(15, 16, 12, 11, '#a86a3a').rect(5, 8, 20, 17, '#a86a3a').ellipse(11, 14, 6, 8, '#c4864e');
+      for (const x of [9, 15, 21]) p.rect(x, 7, 1, 19, '#7a4824');
+      p.rect(4, 10, 23, 2, '#8a93a3').rect(4, 21, 23, 2, '#8a93a3');
+      p.ellipse(15, 6, 9, 2, '#6a3a1c');
+      for (const [x, y] of [[9, 5], [14, 4], [19, 5], [12, 3], [17, 3]]) p.circle(x, y - (i ? 1 : 0), 2, x % 2 ? '#7a3a9a' : '#9a5ab8').px(x - 1, y - 1 - (i ? 1 : 0), '#d8a8ec');
+      p.rect(8, 14, 3, 4, OUT).rect(17, 14, 3, 4, OUT).px(8, 14, '#ffffff').px(17, 14, '#ffffff').line(6, 12, 10, 13, OUT).line(20, 12, 16, 13, OUT).rect(11, i ? 19 : 20, 5, i ? 2 : 1, OUT);
+      p.rect(5, 25, 5, 3, '#5a3418').rect(20, 25, 5, 3, '#5a3418');
+    }],
+    obstacle: [26, 26, 2, (p, i) => {
+      if (i === 0) { // cassetta piena d'uva
+        for (const [x, y] of [[5, 7], [10, 5], [15, 6], [20, 7], [7, 10], [13, 9], [18, 10]]) p.circle(x, y, 3, (x + y) % 2 ? '#7a3a9a' : '#a8c84a').px(x - 1, y - 1, '#f4e8ff');
+        p.rect(12, 0, 2, 4, '#5a8a3a').rect(14, 1, 5, 2, '#74b452');
+        p.rect(1, 12, 24, 14, '#c89a5e').rect(1, 12, 24, 1, '#ecc68c').rect(1, 16, 24, 1, '#8a5e30').rect(1, 21, 24, 1, '#8a5e30').rect(1, 12, 3, 14, '#a8763e').rect(22, 12, 3, 14, '#a8763e');
+      } else { // catasta di legna
+        for (const [x, y] of [[6, 20], [19, 20], [12, 11]]) p.disc(x, y, 5, '#7a4e2c').disc(x, y, 4, '#e0b47a').ring(x, y, 1, 2, '#b8864e').px(x, y, '#8a5e30');
+        p.rect(10, 5, 5, 1, '#6fae48');
+      }
+    }],
+    explosive: [20, 28, 1, (p) => { // damigiana di vino agitata
+      p.rect(8, 4, 5, 8, '#5f9a6a').disc(10, 17, 9, '#5f9a6a').ellipse(7, 13, 3, 3, '#a8d8a8');
+      p.rect(7, 1, 7, 4, '#d8b070').rect(1, 18, 18, 8, '#c89a5e').rect(1, 18, 18, 1, '#ecc68c');
+      for (let x = 2; x < 18; x += 4) p.rect(x, 19, 2, 3, '#a8763e').rect(x + 2, 22, 2, 3, '#a8763e');
+      p.px(4, 1, '#f4ffc8').px(16, 0, '#f4ffc8').px(17, 3, '#ffffff').px(3, 5, '#ffffff');
+    }],
+    bullet: [12, 12, 1, (p) => p.circle(6, 6, 4, '#7a3a9a').circle(5, 5, 2, '#a868c8').px(4, 4, '#f0d0ff').rect(6, 1, 1, 2, '#5a8a3a')], // acino
+    special: [30, 30, 1, (p) => { // rotoballa di fieno
+      p.disc(15, 15, 13, '#c4923a').disc(15, 15, 11, '#ecc45c').ring(15, 15, 7, 8, '#c4923a').ring(15, 15, 3, 4, '#c4923a').rect(14, 14, 3, 3, '#a87428');
+      for (const [x, y] of [[8, 7], [22, 9], [20, 22], [7, 20], [15, 5]]) p.rect(x, y, 3, 1, '#ffe6a0');
+    }],
+  },
+  bologna: {
+    walker: [26, 22, 2, (p, i) => { // tortellino che cammina
+      p.ring(13, 11, 4, 8, '#f2cf7a').ellipse(13, 15, 9, 3, '#f2cf7a').poly([[8, 5], [13, 0], [19, 5], [13, 8]], '#ffe4a0').ellipse(12, 5, 4, 1, '#fff2c8');
+      p.ellipse(13, 17, 7, 1, '#d8a850').rect(19, 8, 2, 6, '#d8a850').rect(11, 9, 5, 5, '#c89040');
+      p.rect(7, 9, 2, 3, OUT).rect(12, 9, 2, 3, OUT).line(6, 7, 8, 8, OUT).line(14, 7, 12, 8, OUT).rect(8, 14, 5, 1, OUT);
+      const f = i ? [6, 17] : [8, 15];
+      p.rect(f[0], 18, 4, 3, '#b8442e').rect(f[1], 18, 4, 3, '#b8442e');
+    }],
+    flyer: [32, 24, 2, (p, i) => { // fetta di mortadella con le ali
+      if (i === 0) p.poly([[8, 11], [0, 1], [11, 6]], '#ffffff').poly([[22, 11], [31, 1], [20, 6]], '#ffffff');
+      else p.poly([[8, 11], [0, 19], [10, 16]], '#ffffff').poly([[22, 11], [31, 19], [21, 16]], '#ffffff');
+      p.disc(15, 12, 9, '#c8606a').disc(15, 12, 8, '#f49aa4');
+      for (const [x, y] of [[10, 7], [18, 6], [20, 14], [12, 17], [16, 18]]) p.rect(x, y, 2, 2, '#fff0ec');
+      p.rect(14, 5, 1, 1, '#6aa84a').rect(21, 11, 1, 1, '#6aa84a').rect(9, 14, 1, 1, '#6aa84a');
+      p.rect(10, 10, 2, 3, OUT).rect(16, 10, 2, 3, OUT).rect(12, 15, 4, 1, OUT);
+    }],
+    shooter: [30, 26, 2, (p, i) => { // pentola di ragù che lancia polpette
+      p.rect(4, 10, 22, 14, '#9aa3b4').rect(4, 10, 4, 14, '#d0d8e4').rect(22, 10, 4, 14, '#6a7384').rect(3, 9, 24, 2, '#d0d8e4');
+      p.rect(0, 13, 4, 3, '#4a4e5c').rect(26, 13, 4, 3, '#4a4e5c');
+      p.rect(6, i ? 6 : 7, 18, 3, '#c43a22').circle(10, i ? 5 : 7, 2, '#e0583a').circle(18, i ? 4 : 7, 3, '#e0583a').px(17, i ? 3 : 6, '#ffb08a');
+      if (i) p.rect(8, 1, 2, 2, '#e0583a').rect(21, 0, 2, 2, '#c43a22');
+      p.rect(8, 14, 3, 3, OUT).rect(15, 14, 3, 3, OUT).line(7, 12, 10, 13, OUT).line(18, 12, 15, 13, OUT).rect(10, 20, 6, 1, OUT);
+      p.rect(6, 23, 18, 3, '#ff9a3c').rect(9, 23, 3, 2, '#ffd23f').rect(17, 23, 3, 2, '#ffd23f');
+    }],
+    obstacle: [26, 28, 2, (p, i) => {
+      if (i === 0) { // fittone di pietra, con la catena
+        p.rect(7, 8, 12, 19, '#cfc0a8').rect(7, 8, 3, 19, '#efe4d0').rect(16, 8, 3, 19, '#a08e76').ellipse(13, 7, 6, 5, '#cfc0a8').ellipse(11, 5, 3, 2, '#efe4d0');
+        p.rect(6, 12, 14, 2, '#a08e76').rect(4, 24, 18, 4, '#b4a28a');
+        for (const [x, y] of [[1, 15], [3, 17], [5, 18], [20, 18], [22, 17], [24, 15]]) p.rect(x, y, 2, 2, '#4a4e5c');
+      } else { // forma di parmigiano con lo spicchio tagliato
+        p.rect(2, 12, 22, 13, '#d89a34').ellipse(13, 12, 11, 4, '#f6d888').ellipse(13, 25, 11, 2, '#b87820').rect(2, 13, 3, 11, '#f0b850');
+        p.poly([[13, 12], [20, 15], [20, 26], [13, 22]], '#fbe8b0').poly([[13, 12], [13, 22], [9, 26], [9, 16]], '#f0d080');
+        for (const [x, y] of [[15, 16], [17, 20], [11, 18]]) p.px(x, y, '#d8b060');
+        for (const x of [4, 6, 22]) p.rect(x, 18, 1, 3, '#a86a18');
+      }
+    }],
+    explosive: [18, 30, 1, (p) => { // bottiglia di lambrusco agitata
+      p.rect(7, 4, 5, 9, '#3a5a34').poly([[7, 11], [12, 11], [16, 17], [3, 17]], '#3a5a34').rect(3, 16, 13, 13, '#3a5a34').rect(4, 16, 2, 12, '#6a9a5a');
+      p.rect(6, 1, 7, 4, '#d8b070').rect(6, 6, 7, 1, '#e8c84a');
+      p.rect(3, 18, 13, 7, '#f6ecd8').rect(6, 20, 7, 3, '#8a1e4a').rect(3, 18, 13, 1, '#8a1e4a');
+      p.px(4, 1, '#ff9ac0').px(14, 0, '#ff9ac0').px(15, 3, '#ffd0e0').px(3, 4, '#ffd0e0');
+    }],
+    bullet: [12, 12, 1, (p) => p.circle(6, 6, 5, '#a8442c').circle(5, 5, 3, '#c8603e').px(4, 3, '#ffb08a').rect(7, 8, 2, 1, '#7a2c1c')], // polpetta
+    special: [30, 30, 1, (p) => { // mortadella intera che rotola
+      p.disc(15, 15, 13, '#b04a54').disc(15, 15, 11, '#f49aa4').disc(13, 12, 7, '#fab0b8');
+      for (const [x, y] of [[9, 8], [19, 7], [22, 15], [17, 21], [9, 20], [14, 14], [7, 14]]) p.rect(x, y, 3, 2, '#fff0ec');
+      for (const [x, y] of [[14, 6], [20, 19], [11, 17], [18, 12]]) p.rect(x, y, 2, 2, '#6aa84a');
+    }],
   },
 
   medina: {
@@ -1210,3 +1306,10 @@ function drawWall(p, i, style, [body, light, dark, accent]) {
 }
 
 export const hasRole = (zone, role) => Boolean(ZONE_ART[zone]?.[role]);
+
+// Uno scenario può avere più disegni per lo stesso ruolo ("walker", "walker:1", "walker:2"...: lo fa
+// Beyond the AyoVerse, vedi ayoverse.js): ogni volta ne esce uno a caso. Gli altri scenari ne hanno uno solo.
+export function variantKey(zone, role) {
+  const names = Object.keys(ZONE_ART[zone]).filter((name) => name === role || name.startsWith(`${role}:`));
+  return zoneKey(zone, names[Math.floor(Math.random() * names.length)] ?? role);
+}

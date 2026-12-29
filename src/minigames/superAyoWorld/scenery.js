@@ -2,6 +2,7 @@
 // Ogni livello che scorre si ripete orizzontalmente senza giunture (larghezza TW).
 import { PixelCanvas, makeRng, mix } from '../../pixel.js';
 import { wordCells } from './coinWords.js';
+import { bologna, colli } from './bologna.js';
 
 // --------------------------------------------------------------- aiuti di disegno
 
@@ -15,7 +16,7 @@ function sample(stops, t) {
 }
 
 // Cielo a fasce con una riga retinata tra una fascia e l'altra.
-function skyGradient(p, w, h, stops, band = 6) {
+export function skyGradient(p, w, h, stops, band = 6) {
   for (let y = 0; y < h; y += band) {
     p.rect(0, y, w, band, sample(stops, y / h));
     if (y + band < h) p.dither(0, y + band - 1, w, 1, sample(stops, (y + band) / h), y / band);
@@ -23,7 +24,7 @@ function skyGradient(p, w, h, stops, band = 6) {
 }
 
 // Profilo periodico (si ripete ogni TW pixel): somma di sinusoidi con frequenze intere.
-function periodic(TW, rng, comps) {
+export function periodic(TW, rng, comps) {
   const phases = comps.map(() => rng() * Math.PI * 2);
   return Array.from({ length: TW }, (_, x) => comps.reduce(
     (sum, [f, a], i) => sum + a * Math.sin((2 * Math.PI * f * x) / TW + phases[i]), 0,
@@ -31,7 +32,7 @@ function periodic(TW, rng, comps) {
 }
 
 // Profilo pieno; sul versante in discesa una fascia d'ombra sotto la cresta.
-function ridge(p, heights, baseY, bottom, color, shadeColor = null, shadeDepth = 14) {
+export function ridge(p, heights, baseY, bottom, color, shadeColor = null, shadeDepth = 14) {
   heights.forEach((h, x) => {
     const top = Math.round(baseY - h);
     p.rect(x, top, 1, bottom - top, color);
@@ -42,7 +43,7 @@ function ridge(p, heights, baseY, bottom, color, shadeColor = null, shadeDepth =
 }
 
 // Disegna qualcosa in x e, se sborda, anche dall'altra parte (per i livelli che si ripetono).
-function wrap(TW, x, w, draw) {
+export function wrap(TW, x, w, draw) {
   draw(x);
   if (x + w > TW) draw(x - TW);
   if (x < 0) draw(x + TW);
@@ -52,11 +53,11 @@ function stars(p, w, h, rng, count, colors) {
   for (let i = 0; i < count; i++) p.px(rng.int(0, w - 1), rng.int(0, h - 1), rng.pick(colors));
 }
 
-function halo(p, x, y, r, rgb) {
+export function halo(p, x, y, r, rgb) {
   for (const [k, a] of [[2.2, 0.06], [1.7, 0.08], [1.3, 0.12]]) p.circle(x, y, Math.round(r * k), `rgba(${rgb},${a})`);
 }
 
-function cloud(p, x, y, s, color = '#ffffff', shadow = '#dceefc') {
+export function cloud(p, x, y, s, color = '#ffffff', shadow = '#dceefc') {
   p.circle(x, y, 6 * s, color).circle(x + 9 * s, y - 3 * s, 8 * s, color).circle(x + 19 * s, y, 6 * s, color);
   p.rect(x - 4 * s, y, 28 * s, 5 * s, color).rect(x - 4 * s, y + 4 * s, 28 * s, 2 * s, shadow);
 }
@@ -93,13 +94,13 @@ function palm(p, x, bottom, h, rng) {
 }
 
 // Scritta con l'alfabeto delle monete (coinWords.js), un quadretto s × s per pixel. Restituisce la larghezza.
-function pixelText(p, x, y, text, color, s = 1) {
+export function pixelText(p, x, y, text, color, s = 1) {
   const { cells, width } = wordCells(text);
   for (const [cx, cy] of cells) p.rect(x + cx * s, y + cy * s, s, s, color);
   return width * s;
 }
 
-const textWidth = (text, s = 1) => wordCells(text).width * s;
+export const textWidth = (text, s = 1) => wordCells(text).width * s;
 
 // Stalattiti che scendono dal soffitto.
 function stalactites(p, w, rng, color, light) {
@@ -129,7 +130,7 @@ function ceilingLight(p, x, y, len, rgb = '234,246,255') {
 
 // --------------------------------------------------------------- zone
 
-const PAINTERS = {
+export const PAINTERS = {
   pescarola: {
     sky(p, w, h, rng) {
       skyGradient(p, w, h, [[0, '#0d0a1f'], [0.55, '#231a40'], [0.85, '#46305e'], [1, '#6a3f66']]);
@@ -344,6 +345,10 @@ const PAINTERS = {
     },
     loop: ['#ffd23f', '#c4622d', '#7a3d1a'],
   },
+
+  // Bologna: Centro storico e Colli bolognesi (disegni in bologna.js)
+  bologna,
+  colli,
 
   medina: {
     sky(p, w, h) {
@@ -1171,6 +1176,17 @@ export function createScenery(scene, zone, W, H, groundY) {
     return { key, factor: layer.factor, height: h };
   });
 
+  // cose che passano una volta sola in tutto lo scenario (es. il tram di Bologna)
+  const once = (painter.once ?? []).map((o) => {
+    const key = `saw:once:${zone}:${o.name}`;
+    if (!scene.textures.exists(key)) {
+      const p = new PixelCanvas(o.w, o.h);
+      o.draw(p, o.w, o.h);
+      scene.textures.addCanvas(key, p.canvas);
+    }
+    return { ...o, key };
+  });
+
   const depth = H - groundY + 64;
   const groundKey = `saw:ground:${zone}:${depth}`;
   if (!scene.textures.exists(groundKey)) {
@@ -1187,5 +1203,5 @@ export function createScenery(scene, zone, W, H, groundY) {
   }
 
   // colori del binario dei giri della morte (disegnati in loops.js): [rotaia, binario, bulloni]
-  return { skyKey, layers, groundKey, groundDepth: depth, platformKey, loopColors: painter.loop };
+  return { skyKey, layers, once, groundKey, groundDepth: depth, platformKey, loopColors: painter.loop };
 }

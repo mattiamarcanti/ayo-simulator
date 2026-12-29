@@ -1,8 +1,9 @@
 // Costruisce il percorso a pezzi davanti alla telecamera e distrugge quello che resta indietro.
 // Si occupa anche del movimento di nemici, proiettili, monete ed effetti.
 import { playSfx } from '../../audio/sfx.js';
-import { POWERUPS, hasRole, shaftTexture, zoneKey } from './art.js';
+import { POWERUPS, hasRole, shaftTexture, variantKey, zoneKey } from './art.js';
 import { COIN_WORDS, WORD_ROWS, wordCells } from './coinWords.js';
+import { placeSpaceGate } from './spaceTravel.js';
 import { LOOP_IDS } from './loops.js';
 
 // Il terreno è a y = 0: tutto quello che sta sopra ha y negativa.
@@ -165,7 +166,10 @@ export class LevelGenerator {
     this.endPlaced = true;
     this.cursor = x + 1800;
 
-    if (next.passage === 'down') {
+    this.gate = null; // razzo o capsula che aspetta Ayo (spaceTravel.js)
+    if (next.passage === 'launch' || next.passage === 'land') {
+      this.gate = placeSpaceGate(this, px, next);
+    } else if (next.passage === 'down') {
       // si scende sotto terra: un buco nel terreno con la freccia
       this.passageHole(px);
       this.passageArrow(px, GROUND - 96, false);
@@ -347,7 +351,7 @@ export class LevelGenerator {
 
   obstacle(x, kind = 'obstacle') {
     const frame = kind === 'obstacle' ? randInt(0, 1) : 0;
-    const o = this.scene.obstacles.create(x, GROUND, zoneKey(this.zone.id, kind), frame)
+    const o = this.scene.obstacles.create(x, GROUND, variantKey(this.zone.id, kind), frame)
       .setOrigin(0.5, 1)
       .setDepth(DEPTH.enemies);
     o.refreshBody();
@@ -399,8 +403,7 @@ export class LevelGenerator {
     make(gapBottom, GROUND, gapBottom + 6);
   }
 
-  enemy(role, x, y, setup) {
-    const key = zoneKey(this.zone.id, role);
+  enemy(role, x, y, setup, key = variantKey(this.zone.id, role)) {
     const e = this.scene.enemies.create(x, y, key, 0).setDepth(DEPTH.enemies);
     e.role = role;
     e.t = Math.random() * 10;
@@ -431,7 +434,8 @@ export class LevelGenerator {
   }
 
   shooter(x) {
-    const type = this.zone.shooter;
+    const key = variantKey(this.zone.id, 'shooter');
+    const type = this.zone.shooterTypes?.[key] ?? this.zone.shooter;
     const flying = type === 'drone';
     const y = flying ? GROUND - rand(160, 200) : GROUND;
     return this.enemy('shooter', x, y, (e) => {
@@ -441,7 +445,8 @@ export class LevelGenerator {
       e.baseY = y;
       e.cool = 0.6;
       e.flash = 0;
-    });
+      e.bulletKey = key.replace('shooter', 'bullet'); // il colpo è quello del suo disegno
+    }, key);
   }
 
   // ------------------------------------------------------------------ aggiornamento
@@ -565,7 +570,7 @@ export class LevelGenerator {
       case 'roller':
         e.x += e.vx * dt;
         e.rotation += (e.vx * dt) / 15;
-        if (Math.random() < 0.3) this.scene.burst('snow', e.x + 10, GROUND - 2, 1);
+        if (Math.random() < 0.3) this.scene.burst(this.zone.weather === 'snow' ? 'snow' : 'dust', e.x + 10, GROUND - 2, 1);
         if (!this.groundAt(e.x)) { e.kind = 'fall'; e.vy = 0; }
         break;
       case 'fall':
@@ -593,7 +598,7 @@ export class LevelGenerator {
     e.flash = 0.15;
     playSfx('shoot');
 
-    const key = zoneKey(this.zone.id, 'bullet');
+    const key = e.bulletKey;
     const b = this.scene.enemies.create(e.x - e.width * 0.4, e.y - (e.type === 'drone' ? 0 : e.height * 0.55), key, 0)
       .setDepth(DEPTH.bullets);
     b.stompable = false;

@@ -18,7 +18,9 @@ import { BLOCK_POWERS, DEPTH, GROUND, LevelGenerator } from './LevelGenerator.js
 import { LOOP_IDS, LOOP_SHAPES, buildLoopPath, loopSpan, makeLoopTexture } from './loops.js';
 import { BODY_H, Rider } from './Rider.js';
 import { createScenery } from './scenery.js';
-import { ZONES, buildRoute } from './zones.js';
+import { createSpaceTextures, spacePassage } from './spaceTravel.js';
+import { clearAyoverse, rollAyoverse } from './ayoverse.js';
+import { ZONES, buildRoute, markSeen } from './zones.js';
 
 export const MINIGAME_ID = 'super_ayo_world';
 
@@ -77,6 +79,8 @@ const PIT_COLORS = {
   production: '#1c2430',
   testing: '#1c2430',
   lasermelt: '#0c0a0a',
+  bologna: '#2a1610',
+  colli: '#2a1a0e',
 };
 // giro della morte
 const LOOP_APPROACH = 190; // pixel prima dell'entrata in cui il tocco non fa saltare
@@ -124,7 +128,9 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.cameras.main.setRotation(0).setZoom(1);
 
     createCommonTextures(this);
+    createSpaceTextures(this);
     for (const zone of ZONES) {
+      if (zone.random) continue; // si disegna quando ci si entra (randomZone)
       createZoneTextures(this, zone.id);
       createZoneExtras(this, zone);
     }
@@ -169,7 +175,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.powersInfo = null;
     this.layout = this.computeLayout();
 
-    // ordine casuale delle location
+    // ordine casuale delle location, prima quelle non ancora viste nelle partite di prima
     this.route = buildRoute();
     this.routeNewLap = false;
     this.lapStart = false;
@@ -183,7 +189,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.createBursts();
     this.generator = new LevelGenerator(this);
     const first = this.route.shift();
-    this.rider = new Rider(this, 0, ZONES[first].vehicle);
+    this.rider = new Rider(this, 0, ZONES[first].vehicle ?? 'skate');
     this.rider.onLand = () => this.onLand();
     this.rider.onJump = (index) => this.onJump(index);
     this.rider.ayo.startIdle();
@@ -247,10 +253,13 @@ export class SuperAyoWorldScene extends Phaser.Scene {
 
   loadZone(index) {
     this.zoneIndex = index;
-    this.zone = ZONES[index];
+    markSeen(index);
+    this.zone = ZONES[index].random ? this.randomZone(ZONES[index]) : ZONES[index];
     this.setFlipped(false, true);
+    this.passing = {}; // cose che passano una volta sola nello scenario (updatePassers)
     this.buildBackground();
     this.generator.start(this.zone, this.scenery);
+    clearAyoverse(this, this.zone.id); // quello che c'era prima non è più sullo schermo
     for (const id of LOOP_IDS) this.loopDef(id);
 
     const r = this.rider;
@@ -276,17 +285,28 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     this.updateBackground();
   }
 
+  // Scenario tutto a caso (Beyond the AyoVerse): nasce adesso, coi suoi disegni.
+  randomZone(base) {
+    const zone = rollAyoverse(base);
+    createZoneTextures(this, zone.id);
+    createZoneExtras(this, zone);
+    return zone;
+  }
+
   // La prossima zona del percorso (senza consumarla). Finito un giro se ne mescola un altro.
   nextZone() {
     if (!this.route.length) {
-      this.route = buildRoute(this.zoneIndex);
+      this.route = buildRoute();
       this.routeNewLap = true;
     }
     const index = this.route[0];
     const zone = ZONES[index];
     const newLap = this.routeNewLap;
-    // entrando o uscendo da sotto terra niente portale: si scende in un buco o si risale (undergroundPassage)
-    const passage = !!zone.underground === !!this.zone.underground ? null : (zone.underground ? 'down' : 'up');
+    // niente portale per lo Spazio (si parte col razzo e si torna con la capsula: spaceTravel.js)
+    // e per sotto terra (si scende in un buco o si risale: undergroundPassage)
+    let passage = null;
+    if (!!zone.orbit !== !!this.zone.orbit) passage = zone.orbit ? 'launch' : 'land';
+    else if (!!zone.underground !== !!this.zone.underground) passage = zone.underground ? 'down' : 'up';
     return { index, zone, newLap, passage, portal: !passage && (newLap || zone.location !== this.zone.location) };
   }
 
@@ -311,7 +331,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
 
     const sky = this.add.image(0, 0, sc.skyKey).setOrigin(0);
     // sotto il cielo: il fondo scuro dei buchi (e lo spazio scoperto quando la telecamera sale)
-    const filler = this.add.rectangle(0, L.groundY + 8, L.W, L.H, hex(PIT_COLORS[this.zone.id] ?? COLORS.ink)).setOrigin(0);
+    const filler = this.add.rectangle(0, L.groundY + 8, L.W, L.H, hex(this.zone.pit ?? PIT_COLORS[this.zone.id] ?? COLORS.ink)).setOrigin(0);
     this.layers = sc.layers.map((layer) => {
       const sprite = this.add.tileSprite(0, L.groundY - layer.height, L.W, layer.height, layer.key).setOrigin(0);
       sprite.factor = layer.factor;
@@ -320,8 +340,16 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     });
     for (const o of [sky, filler]) o.setScrollFactor(0).setDepth(DEPTH.sky);
     for (const o of this.layers) o.setScrollFactor(0).setDepth(DEPTH.layers);
+    // cose che si vedono una volta sola, tra uno strato e l'altro (over = lo strato che hanno dietro)
+    this.passers = sc.once.map((o) => {
+      const image = this.add.image(-o.w, 0, o.key).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.layers + 0.5);
+      for (const front of this.layers.slice(o.over + 1)) front.setDepth(DEPTH.layers + 1);
+      // se cambia lo schermo riparte da dov'era: non passa due volte
+      this.passing[o.name] ??= { moving: false, x: -o.w };
+      return Object.assign(image, { at: o.at, factor: o.factor, speed: o.speed, run: this.passing[o.name] });
+    });
     this.weather = this.createWeather(this.zone.weather);
-    this.bgObjects = [sky, filler, ...this.layers, this.weather].filter(Boolean);
+    this.bgObjects = [sky, filler, ...this.layers, ...this.passers, this.weather].filter(Boolean);
   }
 
   createWeather(kind) {
@@ -386,6 +414,19 @@ export class SuperAyoWorldScene extends Phaser.Scene {
         tint: [0xffd23f, 0xff7a1c, 0xfff3b0],
         alpha: { start: 1, end: 0 },
       },
+      // coriandoli (Beyond the AyoVerse)
+      confetti: {
+        texture: 'saw:dot3',
+        x: { min: 0, max: L.W + 260 },
+        y: -10,
+        speedX: { min: -130, max: -50 },
+        speedY: { min: 70, max: 150 },
+        rotate: { min: 0, max: 360 },
+        lifespan: 8000,
+        frequency: 110,
+        tint: [0xff4f6a, 0xffd23f, 0x5ee87a, 0x4ec8ff, 0xc34dff, 0xffffff],
+        alpha: 0.9,
+      },
     };
     const config = configs[kind];
     if (!config) return null;
@@ -396,12 +437,29 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     return emitter;
   }
 
-  updateBackground() {
+  updateBackground(dt = 0) {
     const cam = this.cameras.main;
     const dy = cam.scrollY - this.baseScrollY();
     for (const layer of this.layers) {
       layer.tilePositionX = Math.round(cam.scrollX * layer.factor);
       layer.y = Math.round(this.layout.groundY - layer.layerHeight - dy);
+    }
+    this.updatePassers(dt);
+  }
+
+  // Cose che compaiono una volta sola: ferme nel paesaggio (factor: scorrono come uno strato, partendo da x = at),
+  // oppure in movimento come il tram di Bologna, che parte arrivando al suo punto, con la telecamera a terra,
+  // e attraversa lo schermo.
+  updatePassers(dt) {
+    const cam = this.cameras.main;
+    const dy = cam.scrollY - this.baseScrollY();
+    for (const o of this.passers) {
+      const { run } = o;
+      if (o.factor) run.x = o.at - cam.scrollX * o.factor;
+      else if (!run.moving && cam.scrollX >= o.at && Math.abs(dy) < 60 && !this.loop) run.moving = true;
+      if (run.moving && run.x < this.layout.W) run.x += o.speed * dt;
+      o.x = Math.round(run.x);
+      o.y = Math.round(this.layout.groundY - o.height - dy);
     }
   }
 
@@ -1275,7 +1333,9 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     r.release();
     r.invulnerable = 0;
 
-    if (next.passage) {
+    if (next.passage === 'launch' || next.passage === 'land') {
+      spacePassage(this, next);
+    } else if (next.passage) {
       this.undergroundPassage(next);
     } else if (next.portal) {
       const px = this.generator.endX;
@@ -1323,6 +1383,30 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     playSfx('zone');
   }
 
+  // Durante i passaggi speciali (sotto terra, Spazio) Ayo è mosso dalle animazioni: niente fisica.
+  holdRider() {
+    const r = this.rider;
+    r.body.enable = false;
+    r.solid = false;
+    r.flip = null;
+    r.trail.emitting = false;
+    r.shadow.setVisible(false);
+    r.view.setRotation(0).setAlpha(1);
+  }
+
+  // Fine del passaggio: Ayo tocca terra in x e riprende a correre.
+  resumeRider(x) {
+    const r = this.rider;
+    r.view.setDepth(DEPTH.rider);
+    r.place(x, GROUND);
+    r.body.setVelocity(0, 0);
+    r.body.enable = true;
+    r.solid = true;
+    this.lastX = r.centerX;
+    if (this.state === 'transition') this.state = 'run';
+    this.burst('dust', x, GROUND - 2, 10);
+  }
+
   // ------------------------------------------------------------------ sotto terra
 
   // Al posto del portale. Giù: Ayo salta nel buco e sparisce nel terreno. Su: sale lungo la scala
@@ -1331,12 +1415,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     const r = this.rider;
     const px = this.generator.endX;
     const view = this.viewRect;
-    r.body.enable = false;
-    r.solid = false;
-    r.flip = null;
-    r.trail.emitting = false;
-    r.shadow.setVisible(false);
-    r.view.setRotation(0).setAlpha(1);
+    this.holdRider();
     if (next.passage === 'down') {
       r.view.setDepth(DEPTH.ground + 1); // davanti al buco
       playSfx('fall');
@@ -1448,16 +1527,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
         { y: GROUND - BODY_H / 2 - 140, duration: 420, ease: 'Quad.easeOut' },
         { y: GROUND - (BODY_H / 2) * r.scale, duration: 340, ease: 'Quad.easeIn' },
       ],
-      onComplete: () => {
-        r.view.setDepth(DEPTH.rider);
-        r.place(x, GROUND);
-        r.body.setVelocity(0, 0);
-        r.body.enable = true;
-        r.solid = true;
-        this.lastX = r.centerX;
-        if (this.state === 'transition') this.state = 'run';
-        this.burst('dust', x, GROUND - 2, 10);
-      },
+      onComplete: () => this.resumeRider(x),
     });
   }
 
@@ -1588,7 +1658,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
 
     this.generator.update(dt, this.viewRect);
     this.updateCamera(dt);
-    this.updateBackground();
+    this.updateBackground(dt);
     this.updateHud();
   }
 
