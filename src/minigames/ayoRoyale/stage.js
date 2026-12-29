@@ -14,6 +14,7 @@ import { getSafeArea } from '../../ui/safeArea.js';
 
 const STYLE_ID = 'ayo-royale-style';
 const DEAD = 13; // pixel: sotto non si sta mirando (rilasciando qui dopo aver mirato si annulla)
+const SUPER_DEAD = 22; // sul pulsante della Super di più: un tocco un po' mosso resta un tocco
 export const STICK_R = 50; // raggio dei joystick
 export const SUPER_R = 31;
 export const SWAP_R = 27; // CAMBIO (Doppia Sopravvivenza)
@@ -61,6 +62,10 @@ body.ayo-royale-on #rotate-msg { display: none !important; }
 .royale-ui .standings canvas { position: static; flex: none; width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; }
 .royale-ui .standings .name { flex: 1; min-width: 0; line-height: 1.5; text-align: left; }
 .royale-ui .standings .kills { flex: none; color: ${COLORS.mist}; }
+.royale-ui .standings .num { flex: none; text-align: center; }
+.royale-ui .standings.teams li { gap: 3px; padding: 0 6px; }
+.royale-ui .standings li.head { background: none; color: ${COLORS.mist}; }
+.royale-ui .standings li.head .num { white-space: nowrap; }
 .royale-ui .standings button { min-width: 200px; }
 .royale-ui .cards { display: flex; gap: 12px; justify-content: center; }
 .royale-ui .cards button { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 164px; padding: 14px 10px; background: ${COLORS.slate}; border-color: ${COLORS.gold}; }
@@ -200,7 +205,7 @@ export class Stage {
     }
     if (e.pointerType === 'mouse') {
       this.mouse = { ...p, down: true, isSuper: e.button === 2 };
-      if (Math.hypot(p.x - this.superHome.x, p.y - this.superHome.y) < SUPER_R) this.mouse.isSuper = true;
+      if (this.onSuperButton(p)) Object.assign(this.mouse, { isSuper: true, auto: true });
       return;
     }
     try {
@@ -217,8 +222,9 @@ export class Stage {
       this.move = { id: e.pointerId, x0, y0, x: p.x, y: p.y };
     } else if (!this.aim) {
       if (onSuper && !this.superReady()) return;
-      const c = onSuper ? this.superHome : p;
-      this.aim = { id: e.pointerId, x0: c.x, y0: c.y, x: c.x, y: c.y, aiming: false, isSuper: onSuper };
+      // si conta da dove si è appoggiato il dito, non dal centro del pulsante: se no un tocco un po' di lato
+      // sembrava una mira da quella parte
+      this.aim = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, dead: onSuper ? SUPER_DEAD : DEAD, aiming: false, isSuper: onSuper };
     }
   }
 
@@ -244,14 +250,14 @@ export class Stage {
     if (a && a.id === e.pointerId) {
       a.x = p.x;
       a.y = p.y;
-      if (Math.hypot(a.x - a.x0, a.y - a.y0) > DEAD) a.aiming = true;
+      if (Math.hypot(a.x - a.x0, a.y - a.y0) > a.dead) a.aiming = true;
     }
   }
 
   up(e) {
     if (e.pointerType === 'mouse') {
       const m = this.mouse;
-      if (m?.down && this.enabled) this.on[m.isSuper ? 'super' : 'attack']({ point: this.local(e) });
+      if (m?.down && this.enabled) this.on[m.isSuper ? 'super' : 'attack'](m.auto && this.onSuperButton(m) ? { auto: true } : { point: this.local(e) });
       if (m) m.down = false;
       return;
     }
@@ -277,7 +283,11 @@ export class Stage {
     const dx = a.x - a.x0;
     const dy = a.y - a.y0;
     const d = Math.hypot(dx, dy);
-    return d <= DEAD ? null : { dir: Math.atan2(dy, dx), power: Math.min(1, (d - DEAD) / (STICK_R - DEAD)) };
+    return d <= a.dead ? null : { dir: Math.atan2(dy, dx), power: Math.min(1, (d - a.dead) / (STICK_R - a.dead)) };
+  }
+
+  onSuperButton(p) {
+    return Math.hypot(p.x - this.superHome.x, p.y - this.superHome.y) < SUPER_R;
   }
 
   // Movimento voluto { x, z }, lungo al massimo 1.
@@ -298,12 +308,14 @@ export class Stage {
     return { x: x / d, z: z / d };
   }
 
-  // La mira in corso: { dir, power, isSuper } o { point, isSuper } (mouse), o null.
+  // La mira in corso: { dir, power, isSuper } o { point, isSuper } (mouse), { auto, isSuper } tenendo premuta la Super
+  // senza trascinare, o null.
   readAim() {
     if (this.aim?.aiming) {
       const v = this.vector(this.aim);
       return v && { ...v, isSuper: this.aim.isSuper };
     }
+    if (this.aim?.isSuper || (this.mouse?.down && this.mouse.auto && this.onSuperButton(this.mouse))) return { auto: true, isSuper: true };
     if (this.mouse?.down) return { point: this.mouse, isSuper: this.mouse.isSuper };
     return null;
   }

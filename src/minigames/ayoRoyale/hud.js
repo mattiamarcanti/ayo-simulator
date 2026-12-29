@@ -25,6 +25,11 @@ export class Hud {
     return f.isPlayer;
   }
 
+  // Il numero nel rombo viola accanto alla vita: i Cubi Potenza (nella Battaglia a Squadre il livello).
+  badge(f) {
+    return f.cubes;
+  }
+
   feedColor(k) {
     return k.killer?.isPlayer ? 'rgba(47, 111, 214, 0.85)' : k.victim.isPlayer ? 'rgba(177, 62, 83, 0.9)' : 'rgba(26, 28, 44, 0.75)';
   }
@@ -150,8 +155,9 @@ export class Hud {
         this.bar(x + i * (seg + 2), y, seg, 4, v, v >= 1 ? '#ff9a3a' : '#9a6a4a');
       }
     }
-    if (f.cubes > 0) {
-      const label = String(f.cubes);
+    const badge = this.badge(f);
+    if (badge > 0) {
+      const label = String(badge);
       const bx = x - 13;
       const by = Math.round(p.y) + 3;
       c.fillStyle = INK;
@@ -306,7 +312,7 @@ export class Hud {
 
   drawFeed(dt, { faces, me }) {
     const { c, stage } = this;
-    let y = Math.max(stage.safe.top, 6) + 14;
+    let y = Math.max(stage.safe.top, 6) + 14 + (this.feedY ?? 0);
     const right = stage.W - Math.max(stage.safe.right, 12);
     for (const k of this.feed) {
       k.t += dt;

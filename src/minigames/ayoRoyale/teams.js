@@ -4,34 +4,45 @@
 // - Torri e cannoni (structures) sono bersagli come i personaggi (Match.targets), ma si possono colpire solo quando sono
 //   "aperti" (isOpen): le prime due torri subito, le altre quando ne cade una della coppia davanti, il castello quando
 //   sono cadute tutte e sei. Sparano a chi entra nel loro raggio: un colpo che cade dall'alto, con il cerchio a terra.
+// - Il cerchio di una struttura (`range`) vale nei due sensi: da fuori non ti colpisce e non la colpisci (`far` in
+//   shielded). Prima si abbattevano quasi sempre da lontano, senza rischiare niente. Chi ha ancora il lucchetto non spara.
+// - Castello attaccato (`raid` di teams): cannoni o Palazzo colpiti da poco, o avversari nella piazza.
 // - Le barriere fermano solo gli avversari: ogni metà si apre quando cade la torre che ha davanti.
 // - Qui la vita non torna da sola, ma tutti i colpi fanno meno male (HIT). Chi è eliminato aspetta nella piazza del suo
 //   castello (`waiting`) e poi rientra. I Cubi Potenza restano anche dopo l'eliminazione.
 // - Ogni VEHICLE_KILLS eliminazioni si ha diritto a un veicolo (`ticket`), uno di quelli dei boss: si prende sulla
 //   piattaforma del proprio castello e dura VEHICLE_TIME. Il veicolo ha la sua vita: se si rompe, chi guida resta in piedi
 //   con la vita che aveva.
+// - Assist: chi ha colpito un avversario negli ultimi ASSIST secondi prima che lo eliminasse un altro della squadra.
+// - Livello (levelOf): 1 più i Cubi Potenza presi, fino a MAX_CUBES + 1. Si vede in alto e accanto alla vita.
 // - Da ASSAULT in poi torri e castelli si rompono sempre più in fretta, così la partita finisce.
 //
-// Eventi in più rispetto a Match: shielded, structHit, structDown, open, respawn, ticket, mount, unmount, assault.
+// Eventi in più rispetto a Match: shielded, structHit, structDown, open, respawn, ticket, mount, unmount, assault, raid.
 import { BOSSES } from './bosses.js';
 import { SIZE, T } from './map.js';
-import { Match } from './match.js';
+import { Match, blastR } from './match.js';
 import { TeamBrain } from './teamBots.js';
 
 export const HIT = 0.22; // danni tra personaggi, rispetto alla Sopravvivenza
 const HIT_STRUCT = 0.55; // danni dei personaggi a torri e castello
 export const MAX_CUBES = 8;
+const ASSIST = 8;
+export const levelOf = (f) => f.cubes + 1;
 export const VEHICLE_KILLS = 5;
 export const VEHICLE_TIME = 30;
 const VEHICLE_HP = 0.35; // vita del veicolo rispetto al boss della Doppia Sopravvivenza
 const PAD_R = 1.1;
+const CASTLE_Z = 9; // righe della piazza, mura comprese
 const SHIELD = 2.5; // secondi senza danni appena rientrati
 const CRATE_BACK = 40; // secondi prima che una cassa rotta torni
 export const ASSAULT = 300;
 export const TIME_LIMIT = 540;
 
-const TOWER_SHOT = { type: 'lob', kind: 'orb', dmg: 430, range: 5.4, time: 0.6, area: 1.05 };
-const CANNON_SHOT = { type: 'lob', kind: 'cannonball', dmg: 560, range: 7, time: 0.95, area: 1.6, push: 4 };
+const TOWER_SHOT = { type: 'lob', kind: 'orb', dmg: 370, range: 6.5, time: 0.6, area: 1.05 };
+const CANNON_SHOT = { type: 'lob', kind: 'cannonball', dmg: 480, range: 8, time: 0.95, area: 1.6, push: 4 };
+const CORE_RANGE = 7.5; // da quanto vicino si colpisce il Palazzo: sempre a tiro dei cannoni
+const RAID = 2.5; // secondi di allarme dopo l'ultimo colpo al castello
+const RAID_AGAIN = 12; // e prima di ripetere la scritta
 // Più indietro è la torre, più è robusta (line 0, 1, 2).
 const STRUCTS = {
   tower: { name: 'Torre', hp: [15000, 15000, 16000], big: 0.75, shot: TOWER_SHOT, every: 1.15, muzzle: 3.3 },
@@ -46,12 +57,12 @@ export class TeamMatch extends Match {
   constructor(options) {
     super(options);
     const half = this.fighters.length / 2;
-    this.botVsBot = 1;
+    this.botVsBot = this.botVsPlayer = 1;
     this.structures = this.map.buildings.map((b, i) => {
       const s = STRUCTS[b.kind];
       const hp = Array.isArray(s.hp) ? s.hp[b.line] : s.hp;
       return {
-        ...b, ...s, structure: true, index: i, hp, maxHp: hp, alive: true, isOpen: false, wait: 0, target: null, lastHit: -99,
+        ...b, ...s, structure: true, range: s.shot?.range ?? CORE_RANGE, inside: new Map(), index: i, hp, maxHp: hp, alive: true, isOpen: false, wait: 0, target: null, lastHit: -99,
         // come i personaggi, per i colpi
         vx: 0, vz: 0, stun: 0, slow: 0, charge: 0, reveal: 0, calm: 0, cooldown: 0, attackTime: 9, inBush: false, kills: 0, damage: 0, dir: b.team ? Math.PI / 2 : -Math.PI / 2,
       };
@@ -62,11 +73,12 @@ export class TeamMatch extends Match {
     this.barriers = this.map.barriers.map((b, index) => ({ ...b, index, open: false }));
     this.barrierGrid = new Map();
     for (const b of this.barriers) for (let x = b.x0; x < b.x1; x++) this.barrierGrid.set(b.z * SIZE + x, b);
-    this.teams = [0, 1].map((id) => ({ id, kills: 0, towers: 0, structures: 0 }));
+    this.teams = [0, 1].map((id) => ({ id, kills: 0, towers: 0, structures: 0, raid: false, raidTime: -99 }));
     this.assault = false;
+    this.plans = [null, null]; // la torre che ogni squadra sta puntando (teamBots.js)
     this.fighters.forEach((f, i) => {
       const team = i < half ? 0 : 1;
-      Object.assign(f, { team, slot: i % half, lane: i % 2, deaths: 0, towers: 0, streak: 0, ticket: false, waiting: 0, shield: 0, boss: null, vehicle: 0, saved: null });
+      Object.assign(f, { team, slot: i % half, lane: i % 2, deaths: 0, assists: 0, hitters: new Map(), towers: 0, streak: 0, ticket: false, waiting: 0, shield: 0, boss: null, vehicle: 0, saved: null });
       this.toPiazza(f);
       f.brain = f.isPlayer && !f.auto ? null : new TeamBrain(this, f);
     });
@@ -113,7 +125,11 @@ export class TeamMatch extends Match {
   }
 
   canSee(a, b) {
-    return b.structure ? b.alive && b.isOpen : super.canSee(a, b);
+    return b.structure ? b.alive && b.isOpen && this.inRing(a, b) : super.canSee(a, b);
+  }
+
+  inRing(f, s) {
+    return Math.hypot(f.x - s.x, f.z - s.z) <= s.range;
   }
 
   power(f) {
@@ -137,6 +153,10 @@ export class TeamMatch extends Match {
     f.saved.hp += f.hp - hp;
     f.saved.maxHp += f.maxHp - maxHp;
     Object.assign(f, { hp, maxHp });
+  }
+
+  harm(by, f) {
+    return f.structure ? HIT_STRUCT : by.structure ? 1 : HIT;
   }
 
   push(f, dir, force = 0) {
@@ -198,8 +218,12 @@ export class TeamMatch extends Match {
   // ------------------------------------------------------------------ ciclo
 
   step(dt) {
+    for (const s of this.structures) {
+      if (s.alive && s.isOpen) for (const f of this.fighters) if (f.team !== s.team && f.alive && this.inRing(f, s)) s.inside.set(f, this.time);
+    }
     super.step(dt);
     if (this.over) return;
+    for (const t of this.teams) this.updateRaid(t);
     for (const f of this.fighters) {
       f.shield = Math.max(0, f.shield - dt);
       if (f.waiting > 0) {
@@ -207,7 +231,7 @@ export class TeamMatch extends Match {
         if (f.waiting <= 0) this.respawn(f);
       } else if (f.alive) this.updateVehicle(f, dt);
     }
-    for (const s of this.structures) if (s.alive && s.shot) this.updateStructure(s, dt);
+    for (const s of this.structures) if (s.alive && s.isOpen && s.shot) this.updateStructure(s, dt);
     for (const c of this.crates) {
       if (c.alive || (c.back -= dt) > 0) continue;
       if (this.fighters.some((f) => f.alive && Math.hypot(f.x - c.x, f.z - c.z) < 1.5)) continue;
@@ -220,6 +244,17 @@ export class TeamMatch extends Match {
       this.on('assault', {});
     }
     if (this.time > TIME_LIMIT) this.end(this.leader(), 'time');
+  }
+
+  // Il castello di una squadra è attaccato?
+  updateRaid(t) {
+    const mine = this.structures.filter((s) => s.team === t.id && s.kind !== 'tower');
+    const core = this.core(t.id);
+    const inPiazza = (f) => f.alive && f.team !== t.id && (t.id ? f.z < CASTLE_Z : f.z > SIZE - CASTLE_Z);
+    const was = t.raid;
+    t.raid = core.isOpen && (mine.some((s) => this.time - s.lastHit < RAID) || this.fighters.some(inPiazza));
+    if (t.raid && !was && this.time - t.raidTime > RAID_AGAIN) this.on('raid', { team: t.id });
+    if (t.raid) t.raidTime = this.time;
   }
 
   // Chi è avanti: più torri distrutte, poi il Palazzo messo meglio, poi più eliminazioni.
@@ -238,7 +273,7 @@ export class TeamMatch extends Match {
   updateStructure(s, dt) {
     s.attackTime += dt;
     s.wait -= dt;
-    const inside = (e) => e && e.alive && e.shield <= 0 && Math.hypot(e.x - s.x, e.z - s.z) <= s.shot.range;
+    const inside = (e) => e && e.alive && e.shield <= 0 && this.inRing(e, s);
     if (!inside(s.target)) {
       s.target = null;
       let low = Infinity;
@@ -252,7 +287,8 @@ export class TeamMatch extends Match {
     if (!s.target || s.wait > 0) return;
     s.wait = s.every;
     const a = this.lead(s, s.target, s.shot, 0.7);
-    this.use(s, s.shot, a.dir, a.dist, true);
+    // cade sempre abbastanza vicino da non colpire nessuno fuori dal cerchio
+    this.use(s, s.shot, a.dir, Math.min(a.dist, s.range - blastR(s.shot.area)), true);
   }
 
   // ------------------------------------------------------------------ veicoli
@@ -304,6 +340,7 @@ export class TeamMatch extends Match {
     }
     if (f.shield > 0) return;
     const { stun, slow } = f;
+    if (by && !by.structure) f.hitters.set(by, this.time);
     super.hurt(f, amount * (by?.structure ? 1 : HIT), by, options);
     if (f.boss) {
       f.stun = Math.max(stun, Math.min(f.stun, (options.spec?.stun ?? 0) * 0.3));
@@ -313,10 +350,12 @@ export class TeamMatch extends Match {
 
   hurtStructure(s, amount, by) {
     if (!s.alive || this.over) return;
-    if (!s.isOpen) {
+    // un colpo partito da dentro vale anche se nel frattempo chi l'ha tirato è uscito
+    const far = s.isOpen && this.time - (s.inside.get(by) ?? -9) > 1;
+    if (!s.isOpen || far) {
       if (this.time - (s.told ?? -9) > 0.6) {
         s.told = this.time;
-        this.on('shielded', { s, by });
+        this.on('shielded', { s, by, far });
       }
       return;
     }
@@ -349,7 +388,12 @@ export class TeamMatch extends Match {
       this.unmount(f, true);
       return;
     }
-    const killer = by && !by.structure ? by : this.time - (f.lastHitTime ?? -9) < 5 && !f.lastHitBy?.structure ? f.lastHitBy : null;
+    // finito da una torre: l'eliminazione è dell'ultimo che l'ha colpito, se è stato poco prima
+    const recent = [...f.hitters].filter(([, t]) => this.time - t < ASSIST).sort((a, b) => b[1] - a[1]);
+    const killer = by && !by.structure ? by : recent[0] && this.time - recent[0][1] < 5 ? recent[0][0] : null;
+    const helpers = recent.map(([e]) => e).filter((e) => e !== killer);
+    for (const e of helpers) e.assists += 1;
+    f.hitters.clear();
     f.alive = false;
     f.hp = 0;
     f.deaths += 1;
@@ -366,7 +410,7 @@ export class TeamMatch extends Match {
       }
     }
     this.dropCube(f.x, f.z);
-    this.on('death', { f, by: killer ?? by });
+    this.on('death', { f, by: killer ?? by, helpers });
     this.toPiazza(f);
   }
 

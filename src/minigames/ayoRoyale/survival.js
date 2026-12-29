@@ -46,7 +46,7 @@ export class SurvivalMatch extends Match {
   // roster: i due personaggi del giocatore (isPlayer) e poi gli otto nemici.
   constructor({ friends = false, ...options }) {
     super(options);
-    this.botVsBot = 1;
+    this.botVsBot = this.botVsPlayer = 1;
     this.heroes = this.fighters.slice(0, HEROES);
     this.enemies = this.fighters.slice(HEROES);
     this.friends = friends;

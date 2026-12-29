@@ -1,7 +1,15 @@
 // Ayo Battle: i personaggi guidati dal computer. Vedono solo quello che vedrebbe un giocatore (chi è nei
 // cespugli no: Match.canSee) e ogni frazione di secondo scelgono cosa fare, in quest'ordine:
-// uscire dalla nube, scappare se hanno poca vita, combattere, prendere i cubi, rompere una cassa, girare
-// (volentieri tra i cespugli). `skill` (0-1) decide mira, riflessi e prudenza.
+// uscire dalla nube, scappare da uno scontro perso, prendere i cubi, nascondersi a recuperare vita, combattere,
+// inseguire chi è appena sparito, rompere una cassa, girare (volentieri tra i cespugli).
+// `skill` (0-1) decide mira, riflessi e quante volte si accorgono di un colpo in arrivo.
+//
+// In più, in tutte le modalità:
+// - schivano (danger): si spostano di lato dai colpi, escono dal cerchio di un lancio e dalle pozze. Non sempre
+//   (notices) e mai subito: un colpo da vicino arriva prima di loro.
+// - tengono la distanza giusta (spacing): chi tira più lontano dell'avversario resta fuori dal suo raggio, chi ha i
+//   colpi scarichi si allontana, chi ha un attacco largo si avvicina.
+// - fanno i conti (odds): chi dei due cadrebbe prima? E non sprecano la Super su chi sta già per cadere.
 import { SIZE, T } from './map.js';
 
 const SIGHT = 10.5; // più lontano di così non si accorgono di nessuno
@@ -10,6 +18,16 @@ const MAX_ON_PLAYER = 2; // quanti insieme possono puntare Ayo da lontano
 
 const from = new Int32Array(SIZE * SIZE);
 const queue = new Int32Array(SIZE * SIZE);
+// Direzioni provate quando quella giusta è chiusa, dalla più vicina.
+const TURNS = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5];
+const LOB_NOTICE = 0.5; // dei lanci si accorgono meno: se no chi lancia a parabola (Lello, Tota) non prenderebbe mai nessuno
+const WIDE = ['spread', 'cone', 'wave', 'pulse']; // attacchi che da vicino rendono di più
+const isOver = (type) => type === 'lob' || type === 'rain'; // passano sopra i muri
+
+// Danni di un attacco che va quasi tutto a segno.
+const damageOf = (spec) => (spec.dmg ?? 0) * (WIDE.includes(spec.type) || spec.n > 4 ? Math.min(spec.n ?? 1, 3) : spec.n ?? 1) * (spec.returns ? 1.4 : 1);
+const reachOf = (spec) => (spec.range ?? 0) + (isOver(spec.type) ? spec.area * 0.5 : 0);
+
 const NEXT = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 export class BotBrain {
@@ -31,6 +49,10 @@ export class BotBrain {
     this.stuck = 0;
     this.lastX = f.x;
     this.lastZ = f.z;
+    this.path = []; // tutta la strada (goTo)
+    this.noticed = new Map(); // chi ha tirato -> se ne è accorto?
+    this.seen = null; // dove ha visto l'ultima volta chi puntava: { e, x, z, time }
+    this.resting = false;
   }
 
   // Colpito da qualcuno: se non sta già combattendo si gira contro di lui.
@@ -42,7 +64,39 @@ export class BotBrain {
   setTarget(e) {
     if (this.target === e) return;
     this.target = e;
-    this.react = 0.55 - this.skill * 0.35 + this.m.rng() * 0.15;
+    this.react = 0.5 - this.skill * 0.36 + this.m.rng() * 0.12;
+  }
+
+  // ------------------------------------------------------------------ conti
+
+  // Danni veri di un attacco a t.
+  bite(t, spec = this.f.kit.attack, by = this.f) {
+    return damageOf(spec) * this.m.power(by) * this.m.harm(by, t);
+  }
+
+  // Chi vince lo scontro con t? Sopra 1 lui, sotto 1 l'altro: rapporto tra quanto resisterebbero i due.
+  odds(t) {
+    const { f } = this;
+    const time = (a, b) => {
+      const burst = a.charge >= 1 && a.kit.super.dmg ? this.bite(b, a.kit.super, a) * 0.7 : 0;
+      return Math.max(0.05, b.hp - burst - this.bite(b, a.kit.attack, a) * Math.max(0, a.ammo - 1) * 0.5) / (this.bite(b, a.kit.attack, a) / a.kit.reload);
+    };
+    return time(t, f) / time(f, t);
+  }
+
+  // Nemici che si vedono entro r da un punto.
+  foesNear(x, z, r) {
+    const { m, f } = this;
+    let n = 0;
+    for (const e of m.fighters) if (m.foe(f, e) && m.canSee(f, e) && Math.hypot(e.x - x, e.z - z) < r) n += 1;
+    return n;
+  }
+
+  // Ricorda dov'era chi stava puntando, per inseguirlo se sparisce in un cespuglio.
+  remember() {
+    const { m, f, target: t } = this;
+    if (t && !t.structure && m.canSee(f, t)) this.seen = { e: t, x: t.x + t.vx * 0.3, z: t.z + t.vz * 0.3, time: m.time };
+    else if (this.seen && (!this.seen.e.alive || m.time - this.seen.time > 3)) this.seen = null;
   }
 
   update(dt) {
@@ -58,6 +112,7 @@ export class BotBrain {
     if (this.thinkIn <= 0) {
       this.thinkIn = 0.16 + this.m.rng() * 0.14;
       this.think();
+      this.remember();
       this.checkStuck();
     }
     this.steer();
@@ -80,8 +135,12 @@ export class BotBrain {
       this.goTo(...this.safePoint());
       return;
     }
-    const scared = hp < 0.5 - (t ? Math.max(0, 0.25 - t.hp / t.maxHp) : 0) && f.charge < 1;
-    if (t && scared && d < 9 && this.skill > 0.25 && m.aliveCount > 2) {
+    // si scappa quando lo scontro è perso, o se arrivano in due: non quando all'altro basta un colpo
+    const odds = t ? this.odds(t) : 1;
+    const finish = t && t.hp <= this.bite(t) && f.ammo >= 1 && d < range;
+    const crowd = t ? this.foesNear(f.x, f.z, 7) : 0;
+    const scared = t && !finish && ((odds < 0.7 && hp < 0.75) || (hp < 0.3 && odds < 1.6) || (crowd > 1 && hp < 0.55));
+    if (scared && d < 9 && m.aliveCount > 2) {
       this.mode = 'flee';
       if (this.roamIn <= 0 || !this.goal) {
         this.roamIn = 0.7;
@@ -95,14 +154,27 @@ export class BotBrain {
       this.goTo(cube.x, cube.z);
       return;
     }
+    // ferito e nessuno vicino: fermo in un cespuglio finché la vita torna
+    this.resting = (hp < 0.55 || (this.resting && hp < 0.9)) && d > 7.5 && m.aliveCount > 2;
+    if (this.resting) {
+      this.mode = 'rest';
+      const bush = this.hideout();
+      if (bush && Math.hypot(bush[0] - f.x, bush[1] - f.z) > 0.6) this.goTo(...bush);
+      else this.goal = null;
+      return;
+    }
     // si combatte se conviene: a tiro, arrabbiati, più forti, o in pochi
-    const strong = t && f.hp * m.power(f) > t.hp * m.power(t) * 0.8;
+    const strong = t && odds > 1.1;
     const early = m.time < PEACE && m.aliveCount > 5;
     if (t && (d < Math.min(range, early ? 5.5 : 99) || this.angry > 0 || (strong && !early) || m.aliveCount <= 4)) {
       this.mode = 'fight';
-      const lob = f.kit.attack.type === 'lob' || f.kit.attack.type === 'rain';
-      if (d > range * 0.85 || (!lob && !m.clearShot(f.x, f.z, t.x, t.z))) this.goTo(t.x, t.z);
-      else this.goal = null;
+      this.approach(t, d);
+      return;
+    }
+    // sparito da poco: si va a vedere dov'era
+    if (!t && this.seen && !early && hp > 0.5 && m.inZone(this.seen.x, this.seen.z, 1)) {
+      this.mode = 'hunt';
+      this.goTo(this.seen.x, this.seen.z);
       return;
     }
     if (hp > 0.5 && m.time < 110) {
@@ -124,6 +196,36 @@ export class BotBrain {
     }
   }
 
+  // Verso t finché non è a tiro; poi ci si muove attorno (steer).
+  approach(t, d) {
+    const { m, f } = this;
+    const { attack } = f.kit;
+    if (d - t.big > attack.range * 0.88 || (!isOver(attack.type) && !m.clearShot(f.x, f.z, t.x, t.z))) this.goTo(t.x, t.z, Boolean(t.structure));
+    else this.goal = null;
+  }
+
+  // Il cespuglio più vicino entro 6 caselle, lontano dai nemici che si vedono. null = si resta qui.
+  hideout() {
+    const { m, f } = this;
+    if (f.inBush) return null;
+    let best = null;
+    let low = Infinity;
+    for (let z = Math.floor(f.z) - 6; z <= f.z + 6; z++) {
+      for (let x = Math.floor(f.x) - 6; x <= f.x + 6; x++) {
+        if (m.tile(x, z) !== T.BUSH || !m.inZone(x, z, 2)) continue;
+        const d = Math.hypot(x + 0.5 - f.x, z + 0.5 - f.z);
+        if (d < low && !this.foesNear(x, z, 6)) [best, low] = [[x + 0.5, z + 0.5], d];
+      }
+    }
+    return best;
+  }
+
+  // Quanto conviene puntare e, oltre alla distanza: meno è meglio. Chi cade con i colpi che si hanno, chi è stordito.
+  appeal(e) {
+    const { f } = this;
+    return (e.hp / e.maxHp) * 3 - (e === this.target ? 1.5 : 0) - (e.hp <= this.bite(e) * Math.floor(f.ammo) ? 2.5 : 0) - (e.stun > 0.2 ? 1.5 : 0);
+  }
+
   chooseTarget() {
     const { m, f } = this;
     let best = null;
@@ -132,7 +234,7 @@ export class BotBrain {
       if (!m.foe(f, e) || !m.canSee(f, e)) continue;
       const d = Math.hypot(e.x - f.x, e.z - f.z);
       if (d > SIGHT) continue;
-      let score = d + (e.hp / e.maxHp) * 3 - (e === this.target ? 1.5 : 0);
+      let score = d + this.appeal(e);
       // non tutti addosso ad Ayo
       if (e.isPlayer && d > 4) {
         const others = m.fighters.filter((o) => o.alive && o !== f && o.brain?.target === e).length;
@@ -232,6 +334,7 @@ export class BotBrain {
   goTo(x, z, near = false) {
     const { m, f } = this;
     this.goal = { x, z };
+    this.path = [];
     if (m.flies(f)) {
       this.way = { x, z }; // dritto, sopra a tutto
       return;
@@ -281,6 +384,7 @@ export class BotBrain {
     const path = [];
     for (let k = found; k !== start; k = from[k]) path.push(k);
     path.reverse();
+    this.path = path.map((k) => ({ x: (k % SIZE) + 0.5, z: Math.floor(k / SIZE) + 0.5 }));
     let way = null;
     for (const k of path.slice(0, 14)) {
       const px = (k % SIZE) + 0.5;
@@ -343,14 +447,113 @@ export class BotBrain {
       const dx = t.x - f.x;
       const dz = t.z - f.z;
       const d = Math.hypot(dx, dz) || 1;
-      const want = f.kit.attack.range * (f.ammo < 1 ? 0.95 : 0.68);
-      const k = Math.max(-1, Math.min(1, (d - want) / 1.5));
+      const k = Math.max(-1, Math.min(1, (d - t.big - this.spacing(t)) / 1.2));
       x = (dx / d) * k + (-dz / d) * this.strafe * 0.8;
       z = (dz / d) * k + (dx / d) * this.strafe * 0.8;
-      if (m.blocked(f.x + x * 0.8, f.z + z * 0.8, f) || !m.inZone(f.x + x, f.z + z, 0.5)) this.strafe *= -1;
+      if (!this.free(x, z)) {
+        this.strafe *= -1;
+        [x, z] = this.turn(x, z);
+      }
     }
+    // un colpo in arrivo viene prima di tutto
+    const away = this.danger();
+    if (away) [x, z] = this.turn(away.x + x * 0.35, away.z + z * 0.35);
     f.moveX = x;
     f.moveZ = z;
+  }
+
+  // A che distanza stare da t.
+  spacing(t) {
+    const { f } = this;
+    const { attack } = f.kit;
+    const mine = attack.range;
+    if (t.structure) return Math.min(mine * 0.82, t.range - t.big - 0.9); // dentro il suo cerchio: da fuori non la si colpisce
+    let want = mine * (WIDE.includes(attack.type) ? 0.5 : 0.68);
+    if (t.stun > 0 || t.ammo < 1) return want * 0.85; // non può rispondere: sotto
+    const other = reachOf(t.kit.attack);
+    if (mine > other + 0.7) want = Math.max(want, Math.min(mine * 0.92, other + 0.8));
+    if (f.ammo < 1) want = Math.max(want, Math.min(mine, other) * 0.98);
+    if (f.hp < f.maxHp * 0.35) want = Math.max(want, mine * 0.9);
+    return want;
+  }
+
+  // Si può fare un passo da quella parte? `avoid`: posti da cui il computer sta alla larga (le torri, teamBots.js).
+  free(x, z) {
+    const { m, f } = this;
+    const d = Math.hypot(x, z) || 1;
+    const px = f.x + (x / d) * 0.75;
+    const pz = f.z + (z / d) * 0.75;
+    if (m.blocked(px, pz, f) || (m.cloudHurts(f) && !m.inZone(px, pz, 0.4))) return false;
+    return !this.avoid(px, pz);
+  }
+
+  avoid() {
+    return false;
+  }
+
+  // La direzione libera più vicina a quella voluta, lunga 1.
+  turn(x, z) {
+    const a = Math.atan2(z, x);
+    for (const t of TURNS) {
+      const b = a + t * this.strafe;
+      if (this.free(Math.cos(b), Math.sin(b))) return [Math.cos(b), Math.sin(b)];
+    }
+    return [Math.cos(a), Math.sin(a)];
+  }
+
+  // ------------------------------------------------------------------ schivare
+
+  // Si è accorto del colpo di `owner`? Si decide una volta per attacco, e ci vuole un attimo per reagire.
+  notices(owner, chance = 1) {
+    const { m } = this;
+    let n = this.noticed.get(owner);
+    if (!n || m.time - n.time > 0.9) {
+      n = { time: m.time, ok: m.rng() < (0.12 + this.skill * 0.72) * chance, at: m.time + 0.3 - this.skill * 0.2 + m.rng() * 0.1 };
+      this.noticed.set(owner, n);
+    }
+    return n.ok && m.time >= n.at;
+  }
+
+  // Da che parte spostarsi per non farsi colpire: { x, z }, o null se non c'è pericolo.
+  danger() {
+    const { m, f } = this;
+    let x = 0;
+    let z = 0;
+    for (const s of m.shots) {
+      if (s.dead || !m.foe(s.owner, f) || s.hit.has(f)) continue;
+      const v = Math.hypot(s.vx, s.vz) || 1;
+      const rx = f.x - s.x;
+      const rz = f.z - s.z;
+      const along = (rx * s.vx + rz * s.vz) / v;
+      if (along < 0 || along > 8 || (!s.back && along > s.spec.range - s.far + 0.6)) continue;
+      const side = (rz * s.vx - rx * s.vz) / v; // da che parte della traiettoria si trova, e quanto lontano
+      if (Math.abs(side) > s.r + 0.75 + f.big) continue;
+      if (!this.notices(s.owner) || (!s.spec.breaks && !s.back && !m.clearShot(s.x, s.z, f.x, f.z))) continue;
+      const k = (Math.abs(side) < 0.12 ? this.strafe : Math.sign(side)) * (1.2 - along / 9);
+      x -= (s.vz / v) * k;
+      z += (s.vx / v) * k;
+    }
+    const leave = (cx, cz, r, k) => {
+      const dx = f.x - cx;
+      const dz = f.z - cz;
+      const d = Math.hypot(dx, dz);
+      if (d > r) return;
+      if (d < 0.2) {
+        const a = Math.atan2(f.vz, f.vx);
+        x += Math.cos(a) * k;
+        z += Math.sin(a) * k;
+        return;
+      }
+      x += (dx / d) * k;
+      z += (dz / d) * k;
+    };
+    for (const l of m.lobs) {
+      if (!m.foe(l.owner, f) || l.time - l.t > 1.2) continue;
+      const r = l.spec.area + 0.65 + f.big;
+      if (Math.hypot(f.x - l.x1, f.z - l.z1) < r && this.notices(l.owner, LOB_NOTICE)) leave(l.x1, l.z1, r, 1);
+    }
+    for (const p of m.puddles) if (m.foe(p.owner, f)) leave(p.x, p.z, p.r + 0.3, 0.8);
+    return Math.hypot(x, z) > 0.15 ? { x, z } : null;
   }
 
   // ------------------------------------------------------------------ mira e fuoco
@@ -359,7 +562,7 @@ export class BotBrain {
     const { m, f } = this;
     if (f.cooldown > 0) return;
     const t = this.target;
-    if (t && this.react <= 0 && m.canSee(f, t)) {
+    if (t && this.react <= 0 && m.canSee(f, t) && !(t.shield > 0)) {
       const d = Math.hypot(t.x - f.x, t.z - f.z) - t.big;
       if (m.canSuper(f) && this.wantsSuper(d, t)) {
         const a = this.aim(t, f.kit.super);
@@ -368,14 +571,25 @@ export class BotBrain {
       }
       const spec = f.kit.attack;
       if (!m.canAttack(f) || d > spec.range * 0.98) return;
-      const over = spec.type === 'lob' || spec.type === 'rain';
-      if (!over && !m.clearShot(f.x, f.z, t.x, t.z)) return;
-      // da lontano non spreca l'ultimo colpo
-      if (d > spec.range * 0.75 && f.ammo < 2 && this.skill > 0.4) return;
+      if (!isOver(spec.type) && !m.clearShot(f.x, f.z, t.x, t.z)) return;
+      // l'ultimo colpo non si spreca da lontano, a meno che basti
+      const finish = t.hp <= this.bite(t) * 1.1;
+      if (!finish && d > spec.range * 0.75 && f.ammo < 2 && this.skill > 0.4) return;
       const a = this.aim(t, spec);
       m.attack(f, a.dir, a.dist);
-      f.cooldown = Math.max(f.cooldown, 0.5 + (1 - this.skill) * 0.7 + m.rng() * 0.3);
+      // chi sta per cadere o è stordito si finisce in fretta
+      f.cooldown = Math.max(f.cooldown, finish || t.stun > 0.3 ? 0.42 : 0.42 + (1 - this.skill) * 0.7 + m.rng() * 0.25);
       return;
+    }
+    // sparito in un cespuglio un attimo fa: un colpo lì dentro
+    const { seen } = this;
+    if (!t && seen && this.skill > 0.45 && m.time - seen.time < 1.3 && f.ammo >= 2 && m.canAttack(f) && m.tile(seen.x, seen.z) === T.BUSH) {
+      const d = Math.hypot(seen.x - f.x, seen.z - f.z);
+      if (d < f.kit.attack.range && (isOver(f.kit.attack.type) || m.clearShot(f.x, f.z, seen.x, seen.z))) {
+        m.attack(f, Math.atan2(seen.z - f.z, seen.x - f.x), d);
+        f.cooldown = Math.max(f.cooldown, 0.8);
+        return;
+      }
     }
     const c = this.crate;
     if (this.mode === 'crate' && c?.alive && !this.goal && f.ammo > 1.2) {
@@ -388,8 +602,8 @@ export class BotBrain {
 
   aim(t, spec) {
     const { m, f } = this;
-    const a = m.lead(f, t, spec, 0.3 + this.skill * 0.6);
-    const error = (m.rng() + m.rng() - 1) * (0.34 - this.skill * 0.24);
+    const a = m.lead(f, t, spec, Math.min(1, 0.4 + this.skill * 0.6));
+    const error = t.stun > 0 ? 0 : (m.rng() + m.rng() - 1) * (0.32 - this.skill * 0.25);
     return { dir: a.dir + error, dist: a.dist + error * 2 };
   }
 
@@ -397,8 +611,13 @@ export class BotBrain {
     const { m, f } = this;
     const s = f.kit.super;
     if (s.type === 'heal') return f.hp < f.maxHp * 0.5;
+    // non su chi cade già con un attacco, né su una torre se attorno ci sono avversari da prendere
+    const crowd = this.foesNear(t.x, t.z, (s.area ?? 1) + 1);
+    if (crowd < 2 && !t.structure && f.ammo >= 1 && t.hp <= this.bite(t) && d < f.kit.attack.range * 0.8) return false;
+    if (t.structure && this.foesNear(f.x, f.z, 9)) return false;
     if (s.type === 'pulse') return d < s.area * 0.85;
     if (d > (s.reach ?? s.range) * 0.85) return false;
+    if (s.type === 'slash') return !this.avoid(t.x, t.z) && (t.structure || t.hp <= this.bite(t, s) * 1.3 || this.odds(t) > 1) && m.clearShot(f.x, f.z, t.x, t.z);
     if (s.type === 'dash') return t.hp < f.hp && m.clearShot(f.x, f.z, t.x, t.z);
     return s.breaks || s.type === 'lob' || s.type === 'rain' || m.clearShot(f.x, f.z, t.x, t.z);
   }

@@ -1,10 +1,15 @@
-// Battaglia a Squadre: i personaggi del computer, compagni e avversari. Strada, mira e movimenti sono quelli di BotBrain;
-// qui si decide cosa fare: ritirare il veicolo, difendere una torre attaccata, combattere, raccogliere cubi, oppure
-// attaccare la prossima torre. Sotto una torre si va solo in gruppo: chi arriva prima aspetta fuori dal suo raggio.
+// Battaglia a Squadre: i personaggi del computer, compagni e avversari. Strada, mira, schivate e movimenti sono quelli di
+// BotBrain; qui si decide cosa fare: ritirare il veicolo, difendere una torre attaccata, combattere, raccogliere cubi,
+// oppure attaccare la prossima torre. Gioco di squadra:
+// - tutti puntano la stessa torre (plan), quella messa peggio e meno difesa, e lo stesso avversario se è a portata;
+// - sotto una torre si va solo in gruppo, o quando gli altri sono rimasti in pochi: chi arriva prima aspetta fuori;
+// - chi è preso di mira dalla torre e ha poca vita fa un passo fuori, così la torre passa a un compagno.
+// (Provata anche la ritirata quando si è in meno: si perdeva più spesso, perché lasciava campo libero.)
 import { BotBrain } from './bots.js';
 
 const SIGHT = 9;
-const MAX_ON_PLAYER = 2;
+const MAX_ON_PLAYER = 3;
+const PLAN_TIME = 1.5; // ogni quanto la squadra riguarda quale torre attaccare
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -20,16 +25,22 @@ export class TeamBrain extends BotBrain {
     this.side = (this.m.rng() - 0.5) * 3; // ognuno aspetta in un punto un po' diverso
   }
 
-  // La struttura avversaria da attaccare: la più vicina tra quelle aperte, meglio se dalla parte che gli spetta.
+  // La struttura avversaria che la squadra sta attaccando: vicina a tutti, messa male e poco difesa.
   objective() {
     const { m, f } = this;
+    const old = m.plans[f.team];
+    if (old && old.s.alive && m.time - old.time < PLAN_TIME) return old.s;
+    const mates = m.fighters.filter((e) => e.alive && e.team === f.team);
     let best = null;
     let low = Infinity;
     for (const s of m.structures) {
       if (s.team === f.team || !s.alive || !s.isOpen) continue;
-      const score = dist(s, f) + (s.kind === 'tower' && s.side !== f.lane ? 9 : 0) + s.line * 2 + (s.hp / s.maxHp) * 4 - (s.kind === 'core' ? 5 : 0);
+      const far = mates.reduce((n, e) => n + dist(e, s), 0) / Math.max(1, mates.length);
+      const guards = m.fighters.filter((e) => e.team !== f.team && m.canSee(f, e) && dist(e, s) < 8).length;
+      const score = far * 0.6 + (s.hp / s.maxHp) * 9 + guards * 1.2 + s.line * 1.5 - (s.kind === 'core' ? 9 : 0) - (s === old?.s ? 4 : 0);
       if (score < low) [best, low] = [s, score];
     }
+    m.plans[f.team] = best && { s: best, time: m.time };
     return best;
   }
 
@@ -54,11 +65,11 @@ export class TeamBrain extends BotBrain {
       if (!m.foe(f, e) || !m.canSee(f, e) || e.shield > 0) continue;
       const d = dist(e, f);
       if (d > SIGHT) continue;
-      let score = d + (e.hp / e.maxHp) * 4 - (e === this.target ? 1.5 : 0);
-      if (e.isPlayer && d > 3) {
-        const others = m.fighters.filter((o) => o.alive && o !== f && o.brain?.target === e).length;
-        if (others >= MAX_ON_PLAYER) score += 6;
-      }
+      let score = d + this.appeal(e) + (this.under(e.x, e.z) ? 2.5 : 0);
+      // tutti sullo stesso avversario, ma non tutti addosso ad Ayo
+      const others = m.fighters.filter((o) => o.alive && o !== f && o.team === f.team && o.brain?.target === e).length;
+      if (e.isPlayer && others >= MAX_ON_PLAYER) score += d > 3 ? 6 : 0;
+      else score -= Math.min(3, others) * 0.9;
       if (score < low) [best, low] = [e, score];
     }
     return best;
@@ -66,14 +77,20 @@ export class TeamBrain extends BotBrain {
 
   // Torre avversaria che lo tiene sotto tiro qui.
   under(x, z, extra = 0) {
-    return this.m.structures.find((s) => s.team !== this.f.team && s.alive && s.shot && Math.hypot(s.x - x, s.z - z) < s.shot.range + extra) ?? null;
+    return this.m.structures.find((s) => s.team !== this.f.team && s.alive && s.isOpen && s.shot && Math.hypot(s.x - x, s.z - z) < s.range + extra) ?? null;
+  }
+
+  // Alla larga dalle torri, se non si sta attaccando.
+  avoid(x, z) {
+    return !this.pushing && !this.under(this.f.x, this.f.z) && Boolean(this.under(x, z, 0.2));
   }
 
   reach(t) {
     const { m, f } = this;
     const { range, type } = f.kit.attack;
     const over = type === 'lob' || type === 'rain';
-    return dist(t, f) - t.big <= range * 0.85 && (over || m.clearShot(f.x, f.z, t.x, t.z));
+    const far = t.structure ? Math.min(range * 0.88, t.range - t.big - 0.6) : range * 0.88;
+    return dist(t, f) - t.big <= far && (over || m.clearShot(f.x, f.z, t.x, t.z));
   }
 
   engage(t) {
@@ -90,7 +107,7 @@ export class TeamBrain extends BotBrain {
 
     if (f.ticket) {
       const pad = m.map.garages[f.team];
-      if ((dist(f, pad) < 12 || f.hp < f.maxHp * 0.5) && m.freeVehicles().length && !(dFoe < 4)) {
+      if ((dist(f, pad) < 16 || f.hp < f.maxHp * 0.6 || !this.pushing) && m.freeVehicles().length && !(dFoe < 4)) {
         this.setTarget(foe);
         this.mode = 'garage';
         this.goTo(pad.x, pad.z);
@@ -104,14 +121,18 @@ export class TeamBrain extends BotBrain {
     const friends = goal ? near(m.fighters.filter((e) => e.team === f.team), 9) : 0;
     const foes = goal ? near(m.fighters.filter((e) => e.team !== f.team), 8) : 0;
     // si va all'attacco in gruppo, o su un veicolo, o se la torre è quasi caduta; ci si ferma se si resta in pochi
-    const weak = f.hp < f.maxHp * 0.22 && !(goal && goal.hp < goal.maxHp * 0.15);
+    const count = (team) => m.fighters.filter((e) => e.alive && e.team === team).length;
+    const edge = count(f.team) - count(1 - f.team); // quanti in più siamo in questo momento
+    const weak = f.hp < f.maxHp * 0.25 && !f.boss && !(goal && goal.hp < goal.maxHp * 0.15);
     const bold = Boolean(f.boss) || m.assault || (goal && goal.hp < goal.maxHp * 0.25);
     if (!goal || weak) this.pushing = false;
     else if (this.pushing) this.pushing = bold || (friends >= 2 && friends + 1 >= foes);
-    else this.pushing = bold || (friends >= 3 && friends >= foes);
+    else this.pushing = bold || (friends >= 3 && friends >= foes) || (friends >= 2 && edge >= 1) || edge >= 3;
 
     const tower = this.under(f.x, f.z, 0.3);
-    if (tower && !this.pushing && (tower !== goal || weak || friends < 2)) {
+    // la torre ce l'ha con lui e un altro colpo farebbe male: fuori un attimo, tocca a un compagno
+    const swap = tower?.target === f && !f.boss && f.hp < f.maxHp * 0.4 && friends > 1 && tower.hp > tower.maxHp * 0.12;
+    if (tower && (swap || (!this.pushing && (tower !== goal || weak || friends < 2)))) {
       // sotto tiro senza un motivo: via da lì, sparando a chi c'è
       this.setTarget(foe);
       this.mode = 'back';

@@ -222,9 +222,10 @@ export class TeamWorld {
       const wide = s.kind === 'core' ? 2.6 : 1.3;
       v.bubble.scale.set(wide, s.kind === 'core' ? 3.4 : s.kind === 'tower' ? 3.3 : 1.7, wide);
       v.bubble.renderOrder = 4;
-      if (s.shot) {
-        const ring = new THREE.RingGeometry(s.shot.range - 0.1, s.shot.range, 64).rotateX(-Math.PI / 2);
-        const disc = new THREE.CircleGeometry(s.shot.range, 48).rotateX(-Math.PI / 2);
+      {
+        // il cerchio vero (range in teams.js): dentro colpisce e la si può colpire, fuori no
+        const ring = new THREE.RingGeometry(s.range - 0.12, s.range, 72).rotateX(-Math.PI / 2);
+        const disc = new THREE.CircleGeometry(s.range, 72).rotateX(-Math.PI / 2);
         const flat = (opacity) => new THREE.MeshBasicMaterial({ color: TEAM_COLORS[s.team], transparent: true, opacity, depthWrite: false });
         v.ring = this.mesh(ring, flat(0.8), group, false);
         v.disc = this.mesh(disc, flat(0.1), group, false);
@@ -360,7 +361,7 @@ export class TeamWorld {
       }
       if (v.ring) {
         const d = Math.hypot(viewer.x - s.x, viewer.z - s.z);
-        const near = viewer.team !== s.team && s.isOpen && d < s.shot.range + 3.5;
+        const near = viewer.team !== s.team && s.isOpen && d < s.range + 4;
         v.ring.visible = v.disc.visible = near;
         const aimed = s.target === viewer;
         v.disc.material.opacity = aimed ? 0.2 + Math.sin(this.time * 12) * 0.05 : 0.08;

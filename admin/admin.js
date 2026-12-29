@@ -557,7 +557,8 @@ function describe(row) {
       } else if (d.minigame_id === 'ayo_royale_teams') {
         extra.push(s.won ? 'Vinta' : 'Persa');
         if (s.map) extra.push(s.map);
-        if (s.kills !== undefined) extra.push(`${s.kills} eliminati, eliminato ${s.deaths ?? 0} volte`);
+        if (s.kills !== undefined) extra.push(`${s.kills} eliminati, ${s.deaths ?? 0} morti, ${s.assists ?? 0} assist`);
+        if (s.level !== undefined) extra.push(`livello ${s.level}`);
         if (s.towers !== undefined) extra.push(`torri: ${s.towers} distrutte, ${s.lostTowers ?? 0} perse`);
         if (s.vehicles) extra.push(`${s.vehicles} veicoli`);
         if (s.damage !== undefined) extra.push(`${fmt(s.damage)} danni`);

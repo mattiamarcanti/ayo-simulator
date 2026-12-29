@@ -3,6 +3,7 @@
 import { getThree } from '../ayoVolley/three.js';
 import { C } from '../ayoKart/particles.js';
 import { mergeAll } from '../ayoKart/world.js';
+import { blastR, coneR } from './match.js';
 import { css } from './themes.js';
 
 const COLORS = {
@@ -105,6 +106,9 @@ function roundTexture(kind) {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+
+// Ampiezza vera di un attacco a ventaglio, al bordo: chi viene colpito ha il corpo largo coneR(0).
+const coneAngle = (spec) => spec.angle + (coneR(0) * 2) / coneR(spec.range);
 
 export class Effects {
   constructor(arena) {
@@ -384,7 +388,7 @@ export class Effects {
     const disc = this.flat(this.circle, this.friendly(lob.owner) ? '#ffffff' : '#ff4a55', 0.2);
     for (const m of [ring, disc]) {
       m.position.set(lob.x1, 0.07, lob.z1);
-      m.scale.setScalar(lob.spec.area);
+      m.scale.setScalar(blastR(lob.spec.area));
     }
     mesh.userData.extra = [ring, disc];
     mesh.userData.side = (this.lobSide = -(this.lobSide ?? -1)); // una volta da una parte, una dall'altra
@@ -459,6 +463,7 @@ export class Effects {
     return m;
   }
 
+  // area: fin dove arriva davvero (blastR).
   explode(x, z, kind, area) {
     const color = COLORS[kind] ?? '#ffffff';
     const P = this.arena.particles;
@@ -474,7 +479,7 @@ export class Effects {
     if (kind === 'petard' || kind === 'crypto') {
       // le esplosioni più grosse: lampo, un secondo anello e una pioggia di scintille
       this.mark(this.circle, '#ffffff', x, z, area * 0.3, area * 0.9, 0.16, 0.9);
-      this.mark(this.ringGeo, '#ffffff', x, z, 0.4, area * 1.35, 0.5);
+      this.mark(this.ringGeo, '#ffffff', x, z, 0.4, area, 0.5);
       P.burst(x, 0.8, z, kind === 'petard' ? [C.fire, C.gold, C.white] : [C.gold, C.purple, C.white], 46, 11, 0.8, 0.45);
     }
   }
@@ -484,7 +489,7 @@ export class Effects {
   }
 
   cone(f, spec, dir) {
-    const g = this.sector(dir, spec.angle, spec.range);
+    const g = this.sector(dir, coneAngle(spec), coneR(spec.range));
     const m = this.mark(g, COLORS[spec.kind], f.x, f.z, 1, 1, 0.3, 0.75, true);
     m.position.y = 0.4;
     const P = this.arena.particles;
@@ -552,7 +557,7 @@ export class Effects {
   }
 
   pulse(f, spec) {
-    for (let i = 0; i < 3; i++) this.mark(this.ringGeo, COLORS.pulse, f.x, f.z, 0.3, spec.area * (1 - i * 0.18), 0.4 + i * 0.1, 0.9);
+    for (let i = 0; i < 3; i++) this.mark(this.ringGeo, COLORS.pulse, f.x, f.z, 0.3, blastR(spec.area) * (1 - i * 0.18), 0.4 + i * 0.1, 0.9);
     this.arena.particles.burst(f.x, 0.4, f.z, [linear(COLORS.pulse), C.white], 30, 9, 0.5, 0.35);
   }
 
@@ -645,13 +650,14 @@ export class Effects {
         break;
       case 'spread':
       case 'cone': {
-        const angle = (spec.spread ?? spec.angle) + (spec.type === 'spread' ? 0.12 : 0);
+        const cone = spec.type === 'cone';
+        const angle = cone ? coneAngle(spec) : spec.spread + 0.12;
         const N = 24;
         for (let i = 0; i < N; i++) {
           const a = dir - angle / 2 + (angle * i) / N;
           const b = a + angle / N;
-          const da = free(a);
-          const db = free(b);
+          const da = free(a) + (cone ? coneR(0) : 0);
+          const db = free(b) + (cone ? coneR(0) : 0);
           tri([f.x, f.z], [f.x + Math.cos(a) * da, f.z + Math.sin(a) * da], [f.x + Math.cos(b) * db, f.z + Math.sin(b) * db]);
         }
         break;
@@ -675,7 +681,7 @@ export class Effects {
         const d = Math.min(dist, spec.range);
         const x = f.x + Math.cos(dir) * d;
         const z = f.z + Math.sin(dir) * d;
-        const R = spec.area + (spec.scatter ?? 0);
+        const R = blastR(spec.area) + (spec.scatter ?? 0);
         for (let i = 0; i < 28; i++) {
           const a = (i / 28) * Math.PI * 2;
           const b = ((i + 1) / 28) * Math.PI * 2;
@@ -686,7 +692,7 @@ export class Effects {
       default: {
         this.aimRing.visible = true;
         this.aimRing.position.set(f.x, 0.1, f.z);
-        this.aimRing.scale.setScalar(spec.area ?? 1.2);
+        this.aimRing.scale.setScalar(spec.area ? blastR(spec.area) : 1.2);
       }
     }
     pos.fill(0, n);

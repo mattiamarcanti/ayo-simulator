@@ -113,7 +113,7 @@ export const MINIGAMES = [
     ] : stats.mode === 'teams' ? [
       ['PARTITA', stats.won ? 'VINTA!' : 'PERSA', stats.won ? COLORS.gold : COLORS.white],
       ['ELIMINATI', String(stats.kills ?? 0)],
-      ['ELIMINATO', `${stats.deaths ?? 0} ${stats.deaths === 1 ? 'volta' : 'volte'}`],
+      ['MORTI / ASSIST', `${stats.deaths ?? 0} / ${stats.assists ?? 0}`],
       ['TORRI DISTRUTTE', `${stats.towers ?? 0} su 6`],
     ] : [
       ['POSIZIONE', `${stats.position ?? '-'}° su ${stats.players ?? 10}`, stats.won ? COLORS.gold : COLORS.white],

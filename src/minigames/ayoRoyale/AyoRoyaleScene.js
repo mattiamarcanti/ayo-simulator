@@ -24,7 +24,7 @@ import { FighterView } from './fighterView.js';
 import { Hud } from './hud.js';
 import { boostKit, kitFor } from './kits.js';
 import { PLAYERS, T, generateMap, makeRng } from './map.js';
-import { Match, ZONE } from './match.js';
+import { Match, ZONE, blastR } from './match.js';
 import { SURVIVAL } from './modes.js';
 import { Stage } from './stage.js';
 import { css, pickTheme } from './themes.js';
@@ -254,7 +254,6 @@ export class AyoRoyaleScene extends Phaser.Scene {
     }
     if (code === 'Space') {
       if (this.state === 'intro') this.startCountdown();
-      else if (this.stage.enabled && this.stage.mouse) this.act({ point: this.stage.mouse }, true);
       else if (this.stage.enabled) this.act({ auto: true }, true);
     }
   }
@@ -272,16 +271,18 @@ export class AyoRoyaleScene extends Phaser.Scene {
     const { match, me } = this;
     if (this.state !== 'play' || this.paused || !me.alive) return;
     const spec = isSuper ? me.kit.super : me.kit.attack;
-    // tocco veloce: il nemico più vicino, o dritto davanti se non c'è nessuno
-    const at = aim.auto ? match.autoAim(me, spec) ?? { dir: me.dir, dist: spec.range } : this.resolve(aim, spec);
     if (isSuper) {
-      // la katana senza nessuno a tiro: la Super resta carica
-      if (!match.useSuper(me, at.dir, at.dist) && spec.type === 'slash' && match.canSuper(me)) {
-        this.hud.message('NESSUNO A TIRO', COLORS.white, 0.8);
+      // tocco veloce: il nemico più vicino; senza nessuno a tiro la Super resta carica (anche la katana mirata a vuoto)
+      const at = aim.auto ? match.superAim(me) : this.resolve(aim, spec);
+      if (!(at && match.useSuper(me, at.dir, at.dist)) && match.canSuper(me)) {
+        this.hud.message('NESSUNO A TIRO', COLORS.white, 0.8, 'La Super resta carica');
         playSfx('tick');
       }
+      return;
     }
-    else if (!match.attack(me, at.dir, at.dist) && me.ammo < 1) playSfx('tick');
+    // l'attacco: il più vicino, o dritto davanti se non c'è nessuno
+    const at = aim.auto ? match.autoAim(me, spec) ?? { dir: me.dir, dist: spec.range } : this.resolve(aim, spec);
+    if (!match.attack(me, at.dir, at.dist) && me.ammo < 1) playSfx('tick');
   }
 
   // ------------------------------------------------------------------ cosa succede nella partita
@@ -314,7 +315,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
         this.sfx('ball', e.shot);
         break;
       case 'explode':
-        effects.explode(e.x, e.z, e.kind, e.spec.area);
+        effects.explode(e.x, e.z, e.kind, blastR(e.spec.area));
         this.sfx('explosion', e);
         if (this.near(e, 8)) this.arena.shake = 0.5;
         break;
@@ -648,7 +649,13 @@ export class AyoRoyaleScene extends Phaser.Scene {
       return;
     }
     const spec = aim.isSuper ? me.kit.super : me.kit.attack;
-    const { dir, dist } = this.resolve(aim, spec);
+    // tenendo premuta la Super si vede già verso chi partirà
+    const at = aim.auto ? match.superAim(me) : this.resolve(aim, spec);
+    if (!at) {
+      effects.hideAim();
+      return;
+    }
+    const { dir, dist } = at;
     effects.showAim(match, me, spec, dir, dist, aim.isSuper, aim.isSuper ? me.charge >= 1 : me.ammo >= 1);
   }
 

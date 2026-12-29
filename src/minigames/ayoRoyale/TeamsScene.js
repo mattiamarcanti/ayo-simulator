@@ -13,9 +13,10 @@ import { TEAMS, teamTotal } from './modes.js';
 import { TeamHud } from './teamHud.js';
 import { TEAM_SIZE, generateTeamMap } from './teamMap.js';
 import { TEAM_COLORS, TeamWorld } from './teamView.js';
-import { TeamMatch } from './teams.js';
+import { TeamMatch, levelOf } from './teams.js';
 
 const RED = '#ff6a75';
+const COLUMNS = [['LIV.', 32], ['ELIM.', 40], ['MORTI', 44], ['ASSIST', 52]]; // tabella finale: titolo e larghezza
 const SEE_DEATH = 1.3; // secondi in cui, eliminati, si guarda ancora dove è successo
 // colpi di torri e cannoni, da preparare prima della partita
 const STRUCT_KIT = { attack: { kind: 'orb' }, super: { kind: 'cannonball' } };
@@ -121,7 +122,8 @@ export class TeamsScene extends AyoRoyaleScene {
       case 'shielded':
         if (e.by !== me || this.match.time - this.toldShield < 2.5) return;
         this.toldShield = this.match.time;
-        hud.message('ANCORA PROTETTA', COLORS.white, 1.1, 'Prima le torri davanti');
+        if (e.far) hud.message('TROPPO LONTANO', COLORS.white, 1.1, 'Entra nel cerchio per colpire');
+        else hud.message('ANCORA PROTETTA', COLORS.white, 1.1, 'Prima le torri davanti');
         playSfx('bump');
         return;
       case 'structHit':
@@ -138,7 +140,8 @@ export class TeamsScene extends AyoRoyaleScene {
         return;
       case 'ticket':
         if (e.f !== me) return;
-        hud.message('VEICOLO PRONTO!', COLORS.grassLight, 3, 'Torna al castello e sali sulla piattaforma');
+        hud.message('VEICOLO PRONTO!', COLORS.grassLight, 3.5, 'Segui le frecce verdi fino alla piattaforma');
+        hud.vehiclePop = 1;
         playSfx('superReady');
         return;
       case 'mount':
@@ -169,6 +172,11 @@ export class TeamsScene extends AyoRoyaleScene {
         return;
       case 'crateBack':
         effects.spark(e.crate.x, e.crate.z, 'star', 6);
+        return;
+      case 'raid':
+        if (e.team !== me.team) return;
+        hud.message('CASTELLO ATTACCATO!', RED, 2, 'Torna a difendere il Palazzo');
+        playSfx('alarm');
         return;
       case 'assault':
         hud.message('ASSALTO FINALE!', '#ff9a3a', 3, 'Torri e castelli si rompono più in fretta');
@@ -207,7 +215,7 @@ export class TeamsScene extends AyoRoyaleScene {
     }
   }
 
-  onDeath({ f, by }) {
+  onDeath({ f, by, helpers }) {
     const { hud, me } = this;
     this.effects.poof(f.x, f.z);
     this.sfx('explosion', f);
@@ -216,6 +224,9 @@ export class TeamsScene extends AyoRoyaleScene {
     if (by === me) {
       hud.message('ELIMINATO!', COLORS.gold, 1.4, f.name);
       playSfx('elimination');
+    } else if (helpers?.includes(me)) {
+      hud.message('ASSIST!', '#8fbcff', 1.2, f.name);
+      playSfx('hitEnemy');
     }
     if (f !== me) return;
     this.deathSpot = { x: f.x, z: f.z };
@@ -251,7 +262,7 @@ export class TeamsScene extends AyoRoyaleScene {
 
   // ------------------------------------------------------------------ fine partita
 
-  // Le due squadre una accanto all'altra: eliminazioni fatte e subite.
+  // Le due squadre una accanto all'altra: livello, eliminazioni, morti e assist di ognuno.
   showEnd() {
     const { match, me } = this;
     if (this.panel || this.finishing) return;
@@ -268,23 +279,28 @@ export class TeamsScene extends AyoRoyaleScene {
           { tag: 'span', text: `${match.teams[team].kills} elim. ${match.teams[team].towers} torri` },
         ],
       },
-      ...match.fighters.filter((f) => f.team === team).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((f) => ({
+      {
+        tag: 'li',
+        className: 'head',
+        children: [{ tag: 'span', className: 'name' }, ...COLUMNS.map(([text, w]) => ({ tag: 'span', className: 'num', style: { width: `${w}px` }, text }))],
+      },
+      ...match.fighters.filter((f) => f.team === team).sort((a, b) => b.kills - a.kills || b.assists - a.assists || a.deaths - b.deaths).map((f) => ({
         tag: 'li',
         className: f === me ? 'me' : '',
         children: [
           { tag: 'canvas', image: this.faces.get(f), style: { height: '26px' } },
-          { tag: 'span', className: 'name', text: f.name },
-          { tag: 'span', className: 'kills', text: `${f.kills} / ${f.deaths}` },
+          { tag: 'span', className: 'name', style: { lineHeight: '1.2' }, text: f.name },
+          ...[levelOf(f), f.kills, f.deaths, f.assists].map((n, i) => ({ tag: 'span', className: 'num', style: { width: `${COLUMNS[i][1]}px` }, text: String(n) })),
         ],
       })),
     ];
     this.panel = this.stage.add({
       className: 'veil dark',
       children: [{
-        className: 'standings',
+        className: 'standings teams',
         children: [
           { tag: 'h2', className: won ? 'gold' : '', text: won ? 'VITTORIA!' : 'SCONFITTA' },
-          { tag: 'ol', style: { gridTemplate: `repeat(${TEAM_SIZE + 1}, 30px) / 1fr 1fr` }, children: [...column(me.team), ...column(1 - me.team)] },
+          { tag: 'ol', style: { gridTemplate: `30px 16px repeat(${TEAM_SIZE}, 30px) / 1fr 1fr` }, children: [...column(me.team), ...column(1 - me.team)] },
           { tag: 'button', className: 'green', text: 'Continua', onClick: () => this.finish() },
         ],
       }],
@@ -301,6 +317,8 @@ export class TeamsScene extends AyoRoyaleScene {
       won: match.winner === me.team,
       kills: me.kills,
       deaths: me.deaths,
+      assists: me.assists,
+      level: levelOf(me),
       towers: mine.towers,
       structures: mine.structures,
       lostTowers: theirs.towers,

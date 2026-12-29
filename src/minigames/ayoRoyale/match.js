@@ -12,6 +12,10 @@ import { BotBrain } from './bots.js';
 
 export const BODY_R = 0.38;
 const HIT_R = 0.5; // raggio con cui si viene colpiti
+// Fin dove arriva davvero un'esplosione o un attacco a ventaglio. I cerchi a terra si disegnano con queste misure
+// (effects.js): chi ha i piedi fuori dal cerchio non viene colpito, chi li ha dentro sì.
+export const blastR = (area) => area + 0.3;
+export const coneR = (range) => range + 0.4;
 export const BUSH_SIGHT = 2.6; // da più vicino di così si vede anche chi è in un cespuglio
 const REVEAL = 0.8; // chi attacca o viene colpito si vede per un attimo anche nel cespuglio
 const REGEN_DELAY = 3; // secondi senza combattere prima di recuperare vita
@@ -24,6 +28,9 @@ const FIRE_GAP = 0.38; // tempo minimo tra un attacco e l'altro
 // Tra di loro i personaggi del computer si fanno meno male: così non si eliminano tutti nei primi secondi e
 // chi gioca trova ancora qualcuno.
 const BOT_VS_BOT = 0.45;
+// Da quando ragionano meglio (bots.js) colpiscono più spesso: contro chi gioca fanno un po' meno male, così vincere
+// resta possibile. A simulazione un giocatore medio vince una partita su cinque (senza, una su venti).
+const BOT_VS_PLAYER = 0.75;
 
 // Nube di lacca: la zona sicura passa da tutta la mappa al punto finale tra start e end (secondi).
 export const ZONE = { start: 15, end: 150, damage: 0.07, grow: 0.035 };
@@ -36,6 +43,7 @@ export class Match {
     this.map = map;
     this.tiles = map.tiles.slice(); // i muri si possono rompere
     this.botVsBot = BOT_VS_BOT;
+    this.botVsPlayer = BOT_VS_PLAYER;
     this.on = on;
     this.rng = makeRng(seed);
     this.time = 0;
@@ -101,6 +109,19 @@ export class Match {
   // Passa sopra a tutto?
   flies(f) {
     return f.flying;
+  }
+
+  // Quanto fa male un colpo di `by` a `f`, rispetto ai numeri di kits.js (serve al computer per fare i conti).
+  harm(by, f) {
+    if (!by?.brain) return 1;
+    return f.brain ? this.botVsBot : this.botVsPlayer;
+  }
+
+  // Strada da f fino a `to`, attorno ai muri: punti { x, z } (per le frecce a terra).
+  route(f, to) {
+    const guide = new BotBrain(this, f);
+    guide.goTo(to.x, to.z);
+    return [...guide.path.filter((p, i) => i % 3 === 2), to];
   }
 
   // Chi può raccogliere i cubi.
@@ -522,7 +543,7 @@ export class Match {
     const dz = e.z - f.z;
     const d = Math.hypot(dx, dz);
     const wide = 0.4 + (e.big ?? 0);
-    if (d > spec.range + wide) return false;
+    if (d > coneR(spec.range) + (e.big ?? 0)) return false;
     let a = Math.atan2(dz, dx) - dir;
     a = Math.atan2(Math.sin(a), Math.cos(a));
     return Math.abs(a) < spec.angle / 2 + wide / Math.max(0.6, d);
@@ -663,7 +684,7 @@ export class Match {
       if (p.tick > 0) continue;
       p.tick += 0.5;
       for (const e of this.targets) {
-        if (!this.foe(p.owner, e) || !e.alive || Math.hypot(e.x - p.x, e.z - p.z) > p.r) continue;
+        if (!this.foe(p.owner, e) || !e.alive || Math.hypot(e.x - p.x, e.z - p.z) > p.r + e.big) continue;
         this.hurt(e, p.dps * 0.5 * this.power(p.owner), p.owner, {});
       }
     }
@@ -674,12 +695,12 @@ export class Match {
   blast(x, z, spec, owner, isSuper, skip = null) {
     for (const e of this.targets) {
       if (!this.foe(owner, e) || !e.alive || skip?.has(e)) continue;
-      if (Math.hypot(e.x - x, e.z - z) > spec.area + 0.3 + e.big) continue;
+      if (Math.hypot(e.x - x, e.z - z) > blastR(spec.area) + e.big) continue;
       this.hurt(e, spec.dmg * this.power(owner), owner, { spec, isSuper });
       if (spec.push) this.push(e, Math.atan2(e.z - z, e.x - x), spec.push);
     }
     for (const c of this.crates) {
-      if (c.alive && !skip?.has(c) && Math.hypot(c.x - x, c.z - z) < spec.area + 0.3) this.hurtCrate(c, spec.dmg * this.power(owner), owner);
+      if (c.alive && !skip?.has(c) && Math.hypot(c.x - x, c.z - z) < blastR(spec.area)) this.hurtCrate(c, spec.dmg * this.power(owner), owner);
     }
     if (spec.breaks) this.breakAround(x, z, spec.area - 0.4);
   }
@@ -702,7 +723,7 @@ export class Match {
 
   hurt(f, amount, by, { spec = null, isSuper = false, cloud = false } = {}) {
     if (!f.alive || this.over) return;
-    const dmg = Math.round(amount * (by?.brain && f.brain ? this.botVsBot : 1));
+    const dmg = Math.round(amount * Match.prototype.harm.call(this, by, f));
     f.hp -= dmg;
     f.calm = 0;
     if (!cloud) f.reveal = REVEAL;
@@ -809,6 +830,25 @@ export class Match {
       if (c.alive && d <= range && (!best || d < best.d)) best = { e: c, d };
     }
     return best ? { dir: Math.atan2(best.e.z - f.z, best.e.x - f.x), dist: best.d, target: best.e } : null;
+  }
+
+  // La Super col tocco veloce: il nemico più vicino tra quelli a tiro, mai le casse. Prima i personaggi, poi torri e
+  // castello. Chi è dietro un muro conta solo se la Super ci arriva lo stesso. null = nessuno: la Super resta carica.
+  superAim(f) {
+    const spec = f.kit.super;
+    if (spec.type === 'heal') return { dir: f.dir, dist: 0 };
+    const over = spec.breaks || spec.bounces || ['lob', 'rain', 'pulse'].includes(spec.type);
+    const reach = Math.max(spec.range ?? 0, spec.reach ?? 0, spec.type === 'pulse' ? spec.area : 0) + (spec.area && spec.range ? spec.area * 0.6 : 0.2);
+    let best = null;
+    let low = Infinity;
+    for (const e of this.targets) {
+      if (!this.foe(f, e) || !this.canSee(f, e) || e.shield > 0) continue;
+      const d = Math.hypot(e.x - f.x, e.z - f.z) - e.big;
+      if (d > reach || (!over && !this.clearShot(f.x, f.z, e.x, e.z))) continue;
+      const score = d + (e.structure ? 100 : 0);
+      if (score < low) [best, low] = [e, score];
+    }
+    return best && this.lead(f, best, spec);
   }
 
   // Mira dove il bersaglio sarà quando arriva il colpo.

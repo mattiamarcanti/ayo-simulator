@@ -64,7 +64,7 @@ export class SurvivalHud extends Hud {
     const { W, H, safe } = this.stage;
     const x0 = Math.max(safe.left, 0) + EDGE;
     const x1 = W - Math.max(safe.right, 0) - EDGE;
-    const y0 = Math.max(safe.top, 6) + (this.messageY > 60 ? 68 : 44); // sotto alla barra dell'ondata (e del boss)
+    const y0 = Math.max(safe.top, 6) + (this.edgeY ?? (this.messageY > 60 ? 68 : 44)); // sotto alla barra dell'ondata (e del boss)
     const y1 = H - EDGE;
     if (p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1) return null;
     const [cx, cy] = [W / 2, (y0 + y1) / 2];
