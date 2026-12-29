@@ -17,7 +17,7 @@ import { PointsPill } from '../ui/PointsPill.js';
 import { announceUnlocks } from '../ui/unlockPopup.js';
 import { iconKey } from '../ui/icons.js';
 import { getSafeArea } from '../ui/safeArea.js';
-import { pixelText } from '../ui/text.js';
+import { pixelText, textWidth } from '../ui/text.js';
 import { even, evenDown, hex } from '../utils.js';
 import { enterScene, goTo, restartOnResize } from './nav.js';
 
@@ -140,7 +140,7 @@ export class ResultsScene extends Phaser.Scene {
     const cx = Math.round(L.W / 2);
     const titleY = L.headerBottom + TITLE_Y;
     const room = L.right - L.left;
-    const size = game.name.length * TEXT_SIZE.normal <= room ? TEXT_SIZE.normal : TEXT_SIZE.small;
+    const size = textWidth(game.name, TEXT_SIZE.normal) <= room ? TEXT_SIZE.normal : TEXT_SIZE.small;
     pixelText(this, cx, titleY, game.name.toUpperCase(), { size, color: COLORS.mist }).setOrigin(0.5);
 
     const s = L.ayoScale;
@@ -193,7 +193,7 @@ export class ResultsScene extends Phaser.Scene {
       // sotto "PUNTEGGIO", il moltiplicatore della felicità (es. "Felicità ×1.6") col colore dell'umore
       const labelY = scoreRow ? y - 5 : y;
       pixelText(this, left, labelY, label, { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0, 0.5);
-      const valueSize = left + (scoreRow ? 112 : 96) + value.length * TEXT_SIZE.normal <= right ? TEXT_SIZE.normal : TEXT_SIZE.small;
+      const valueSize = left + (scoreRow ? 112 : 96) + textWidth(value, TEXT_SIZE.normal) <= right ? TEXT_SIZE.normal : TEXT_SIZE.small;
       const text = pixelText(this, right, y + 1, value, { size: valueSize, color }).setOrigin(1, 0.5);
       if (scoreRow) this.drawMultiplier(left, y + 7, result, text, firstTime);
       y += ROW_H;

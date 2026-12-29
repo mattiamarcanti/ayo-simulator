@@ -636,6 +636,7 @@ function describe(row) {
     }
     case 'setting':
       if (d.drivingStyle) return { ico: '🏎️', text: `Stile di guida di Ayo: ${d.drivingStyle}` };
+      if (d.language) return { ico: '🌍', text: `Lingua del gioco: ${{ it: 'italiano', en: 'inglese', es: 'spagnolo', fr: 'francese', ar: 'arabo', zh: 'cinese' }[d.language] ?? d.language}` };
       if ('notifications' in d) return { ico: '🔔', text: `Notifiche ${d.notifications ? 'accese' : 'spente'}`, meta: [d.reward ? `premio: +${fmt(d.reward)} Ayocoins` : null] };
       return { ico: '⚙️', text: `Impostazioni: suono ${d.sound ? 'acceso' : 'spento'}` };
     default:

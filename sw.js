@@ -99,13 +99,33 @@ self.addEventListener('push', (event) => {
   } catch {
     // contenuto illeggibile: si mostra il messaggio generico
   }
-  event.waitUntil(self.registration.showNotification(data.title || 'Ayo Simulator', {
-    body: data.body || 'Ayo ti aspetta!',
-    icon: './icons/icon-192.png',
-    tag: data.tag,
-    lang: 'it',
-  }));
+  event.waitUntil((async () => {
+    const { lang, translate } = await notificationLanguage();
+    await self.registration.showNotification(translate(data.title || 'Ayo Simulator'), {
+      body: translate(data.body || 'Ayo ti aspetta!'),
+      icon: './icons/icon-192.png',
+      tag: data.tag,
+      lang,
+    });
+  })());
 });
+
+// La lingua scelta nel gioco (la lascia src/i18n.js nella cache "language") e il suo dizionario. Si traducono solo le
+// frasi che ci sono nel dizionario (il promemoria dell'handshake): quelle scritte dall'admin restano com'è scritto.
+async function notificationLanguage() {
+  const italian = { lang: 'it', translate: (text) => text };
+  try {
+    const saved = await (await caches.open('language')).match('./language');
+    const lang = saved ? await saved.text() : 'it';
+    if (lang === 'it') return italian;
+    const path = `./data/i18n/${lang}.json`;
+    const response = await caches.match(path) ?? await fetch(path);
+    const dictionary = await response.json();
+    return { lang, translate: (text) => dictionary[text] ?? text };
+  } catch {
+    return italian;
+  }
+}
 
 // Toccandola si torna al gioco, se è già aperto, altrimenti si apre.
 self.addEventListener('notificationclick', (event) => {

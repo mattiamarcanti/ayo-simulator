@@ -1,6 +1,8 @@
 // Ayo Battle: comandi e scritte sopra al 3D, disegnati su una tela 2D: barre della vita, colpi pronti, danni,
 // joystick, Super, quanti sono vivi, chi ha eliminato chi, avvisi. Le misure sono in pixel della vista.
-import { COLORS, FONT } from '../../config.js';
+import { COLORS } from '../../config.js';
+import { isRtl, tr } from '../../i18n.js';
+import { fontFor, textWidth } from '../../ui/text.js';
 import { MAX_AMMO } from './kits.js';
 import { STICK_R, SUPER_R } from './stage.js';
 
@@ -19,10 +21,13 @@ export class Hud {
     this.hurt = 0;
   }
 
-  text(str, x, y, { size = 8, color = COLORS.white, align = 'center', outline = 3, alpha = 1 } = {}) {
+  text(source, x, y, { size = 8, color = COLORS.white, align = 'center', outline = 3, alpha = 1 } = {}) {
     const { c } = this;
     c.globalAlpha = alpha;
-    c.font = `${size}px ${FONT}`;
+    const str = tr(source);
+    const font = fontFor(str, size);
+    c.font = `${font.size}px ${font.family}`;
+    c.direction = font.script && isRtl() ? 'rtl' : 'ltr';
     c.textAlign = align;
     c.textBaseline = 'middle';
     if (outline) {
@@ -323,7 +328,7 @@ export class Hud {
       c.save();
       c.translate(stage.W / 2, Math.max(stage.safe.top, 6) + 56);
       c.scale(pop, pop);
-      const size = m.text.length * 24 > stage.W * 0.45 ? 16 : 24;
+      const size = textWidth(m.text, 24) > stage.W * 0.45 ? 16 : 24;
       this.text(m.text, 0, 0, { size, color: m.color, outline: 6, alpha: a });
       if (m.sub) this.text(m.sub, 0, 22, { alpha: a });
       c.restore();

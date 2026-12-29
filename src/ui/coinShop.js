@@ -42,7 +42,8 @@ export function openCoinShop() {
     para('Ayoub pensa solo ai soldi e accetta solo pagamenti con Paypal.'),
     para('Nella descrizione del pagamento inserisci il tuo nome utente con cui giochi ad Ayo Simulator.'),
     para('I soldi verranno caricati nel giro di 24 ore!'),
-    ...COIN_SHOP.packs.map((pack) => linkButton(
+    // dir ltr: anche in arabo "2,000 Ayocoins - 1 €" si legge da sinistra
+    ...COIN_SHOP.packs.map((pack) => Object.assign(linkButton(
       `${thousands(pack.coins)} Ayocoins - ${money(pack.price)}`,
       payLink(pack),
       // il link si apre da solo; la schermata cambia subito dopo, quando il tocco è già passato
@@ -51,7 +52,7 @@ export function openCoinShop() {
         setTimeout(() => thanks(pack), 300);
       },
       'gold',
-    )),
+    ), { dir: 'ltr' })),
     button('Chiudi', () => panel.close(), 'secondary'),
   );
 

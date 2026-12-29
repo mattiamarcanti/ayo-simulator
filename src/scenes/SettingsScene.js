@@ -3,17 +3,18 @@
 // cambia qualcosa la scena si ricostruisce.
 import { ADMIN_URL, COLORS, GUIDE_URL, PUSH_REWARD_TEXT, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
-import { flush, getPlayer, isCloudEnabled, syncStatus } from '../cloud/cloud.js';
+import { flush, getPlayer, isCloudEnabled, syncStatus, track } from '../cloud/cloud.js';
 import { disablePush, enablePush, pushMessage, pushStatus } from '../cloud/push.js';
 import { fetchGameInfo, formatInfoDate } from '../gameInfo.js';
+import { LANGUAGES, getLanguage, setLanguage } from '../i18n.js';
 import { canClaimPushReward, isSoundOn, setSound } from '../save.js';
 import { nameStep, recoverStep, renameStep } from '../ui/accountForms.js';
 import { PixelButton } from '../ui/Button.js';
-import { openPanel } from '../ui/htmlPanel.js';
+import { button, openPanel, title } from '../ui/htmlPanel.js';
 import { iconKey } from '../ui/icons.js';
 import { createGtaBanner } from '../ui/gtaBanner.js';
 import { getSafeArea } from '../ui/safeArea.js';
-import { pixelText } from '../ui/text.js';
+import { pixelText, textWidth } from '../ui/text.js';
 import { ScrollArea } from '../ui/ScrollArea.js';
 import { showToast } from '../ui/toast.js';
 import { even, hex } from '../utils.js';
@@ -95,10 +96,10 @@ export class SettingsScene extends Phaser.Scene {
     if (label) pixelText(this, x, y, label, { size: TEXT_SIZE.small, color: COLORS.mist });
     const lineY = label ? y + 14 : y;
     const room = xr - SIDE_BUTTON_W - 8 - x;
-    const size = valueSize === TEXT_SIZE.normal && value.length * TEXT_SIZE.normal > room ? TEXT_SIZE.small : valueSize;
+    const size = valueSize === TEXT_SIZE.normal && textWidth(value, TEXT_SIZE.normal) > room ? TEXT_SIZE.small : valueSize;
     const text = pixelText(this, x, 0, value, { size, color: valueColor, wrapWidth: room });
     const h = Math.max(44, Math.ceil(text.height));
-    text.setY(Math.round(lineY + (h - text.height) / 2));
+    text.setY(Math.round(lineY + (h - text.height) / 2) + (text.lift ?? 0));
     new PixelButton(this, xr - SIDE_BUTTON_W / 2, lineY + h / 2, { width: SIDE_BUTTON_W, height: 44, label: buttonLabel, onClick: this.visibleOnly(onClick) });
     return lineY + h;
   }
@@ -196,18 +197,19 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   // `changed` = qualcosa è cambiato: la scena si ricostruisce coi valori nuovi.
-  closeForm(changed) {
+  closeForm(changed, notice = null) {
     this.panel?.close();
     this.panel = null;
-    if (changed) this.scene.restart({ scroll: this.scroll.scrollY });
+    if (changed) this.scene.restart({ scroll: this.scroll.scrollY, notice });
   }
 
   drawGame(y) {
     return this.section('GIOCO', y, (top) => {
       const guideBottom = this.row(top, null, 'Guida e info', 'Vai al sito', () => this.openGuide());
       this.guideBottom = guideBottom;
+      const languageBottom = this.row(guideBottom + 14, 'LINGUA', LANGUAGES.find((l) => l.id === getLanguage()).name, 'Cambia', () => this.openLanguages());
       const on = isSoundOn();
-      const soundBottom = this.row(guideBottom + 14, 'SUONO', on ? 'Acceso' : 'Spento', on ? 'Spegni' : 'Accendi', () => {
+      const soundBottom = this.row(languageBottom + 14, 'SUONO', on ? 'Acceso' : 'Spento', on ? 'Spegni' : 'Accendi', () => {
         setSound(!isSoundOn());
         this.scene.restart({ scroll: this.scroll.scrollY });
       }, { valueColor: on ? COLORS.grassLight : COLORS.mist });
@@ -224,6 +226,28 @@ export class SettingsScene extends Phaser.Scene {
         this.pushBottom = this.note(this.pushBottom + 8, text, COLORS.gold).bottom;
       }
       return this.row(this.pushBottom + 14, "PER L'ADMIN", 'Area riservata', 'Entra', () => window.open(ADMIN_URL, '_blank', 'noopener'));
+    });
+  }
+
+  // Scelta della lingua: un pulsante per lingua, ognuna scritta nella sua. Vale subito, in tutto il gioco.
+  openLanguages() {
+    this.openForm((panel) => {
+      const choices = LANGUAGES.map(({ id, name }) => {
+        const node = button(name, async () => {
+          if (id === getLanguage()) {
+            this.closeForm(false);
+            return;
+          }
+          node.disabled = true;
+          const ok = await setLanguage(id);
+          if (ok) track('setting', { language: id });
+          this.closeForm(true, ok ? null : 'Serve internet. Riprova quando sei online.');
+        }, id === getLanguage() ? 'gold' : 'secondary');
+        node.lang = id;
+        node.classList.add('language');
+        return node;
+      });
+      panel.set(title('Lingua'), ...choices, button('Annulla', () => this.closeForm(false), 'link'));
     });
   }
 
@@ -257,7 +281,7 @@ export class SettingsScene extends Phaser.Scene {
       this.toastBelow('Guida in arrivo!', this.guideBottom);
       return;
     }
-    window.open(GUIDE_URL, '_blank', 'noopener');
+    window.open(`${GUIDE_URL}?lang=${getLanguage()}`, '_blank', 'noopener');
   }
 
   // Versione (l'ultima release su GitHub), commit (la minor, v + numero di commit, col codice del commit:

@@ -17,7 +17,7 @@ import { confirmDialog } from '../../ui/dialog.js';
 import { iconKey } from '../../ui/icons.js';
 import { getTextureBounds } from '../../textures.js';
 import { getSafeArea } from '../../ui/safeArea.js';
-import { pixelText } from '../../ui/text.js';
+import { pixelText, textWidth } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { REGION_COLORS, createAyodokuMarks } from './art.js';
 import { currentDuel } from './duel.js';
@@ -245,7 +245,7 @@ export class AyodokuScene extends Phaser.Scene {
     this.add.graphics().fillStyle(hex(COLORS.slate)).fillRect(0, L.safe.top + HEADER_H, L.W, 2);
     new PixelButton(this, L.left + 22, y, { width: 44, height: 44, icon: iconKey('back'), onClick: () => this.leave() });
     const { title } = this.mode;
-    const fits = title.length * TEXT_SIZE.normal <= (L.cx - L.left - 52) * 2;
+    const fits = textWidth(title, TEXT_SIZE.normal) <= (L.cx - L.left - 52) * 2;
     pixelText(this, L.cx, y, title, { size: fits ? TEXT_SIZE.normal : TEXT_SIZE.small }).setOrigin(0.5);
   }
 

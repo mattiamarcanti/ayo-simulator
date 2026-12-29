@@ -10,7 +10,7 @@ import { formatMultiplier, getEquipped, getHappinessLevel, getRecord, getScoreMu
 import { enterScene, goTo } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { getSafeArea } from '../../ui/safeArea.js';
-import { pixelText } from '../../ui/text.js';
+import { pixelText, textWidth } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { POWERUPS, createCommonTextures, createZoneExtras, createZoneTextures } from './art.js';
 import { LaneRun } from './LaneRun.js';
@@ -1818,8 +1818,8 @@ export class SuperAyoWorldScene extends Phaser.Scene {
   // Testo grande o normale, a seconda di quanto è lungo.
   fitSize(text, size = TEXT_SIZE.big) {
     const room = this.layout.W - 32;
-    if (text.length * size <= room) return size;
-    if (text.length * TEXT_SIZE.normal <= room) return TEXT_SIZE.normal;
+    if (textWidth(text, size) <= room) return size;
+    if (textWidth(text, TEXT_SIZE.normal) <= room) return TEXT_SIZE.normal;
     return TEXT_SIZE.small;
   }
 
@@ -1884,8 +1884,8 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     });
   }
 
-  shadowText(x, y, text, size, color) {
-    const options = { size, align: 'center' };
+  shadowText(x, y, text, size, color, raw = false) {
+    const options = { size, align: 'center', raw };
     const shadow = pixelText(this, Math.round(x) + 2, Math.round(y) + 2, text, { ...options, color: COLORS.ink }).setOrigin(0.5);
     const main = pixelText(this, Math.round(x), Math.round(y), text, { ...options, color }).setOrigin(0.5);
     return [shadow, main];
@@ -1931,7 +1931,7 @@ export class SuperAyoWorldScene extends Phaser.Scene {
     const add = (o) => this.addOverlayObject(o);
     add(this.add.rectangle(0, 0, L.W, L.H, hex(COLORS.ink), 0.4).setOrigin(0));
     let y = L.hudBottom + 44;
-    this.shadowText(cx, y, 'SUPER', TEXT_SIZE.big, COLORS.gold).forEach(add);
+    this.shadowText(cx, y, 'SUPER', TEXT_SIZE.big, COLORS.gold, true).forEach(add);
     y += 34;
     this.shadowText(cx, y, 'AYO WORLD', TEXT_SIZE.big, COLORS.gold).forEach(add);
     y += 64;

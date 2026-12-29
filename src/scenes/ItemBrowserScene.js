@@ -391,11 +391,12 @@ export class ItemBrowserScene extends Phaser.Scene {
         size: TEXT_SIZE.small,
         color: parts.color ?? COLORS.mist,
         wrapWidth: parts.wrap ? maxW - (lineX - x) : null,
+        maxWidth: maxW - (lineX - x),
         lineSpacing: compact ? 4 : TEXT_SIZE.small / 2,
         add: false,
       });
       this.detail.add(text);
-      y += compact ? text.height + 4 : 14;
+      y += compact ? text.height + 4 : Math.max(14, text.height + 4);
     }
   }
 

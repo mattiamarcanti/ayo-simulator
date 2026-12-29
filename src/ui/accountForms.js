@@ -6,6 +6,7 @@ import {
 } from '../cloud/cloud.js';
 import { hasProgress } from '../save.js';
 import { busy, button, errorLine, field, para, submitOnEnter, title } from './htmlPanel.js';
+import { tr } from '../i18n.js';
 
 const NAME_MAX = 16;
 
@@ -23,9 +24,9 @@ export function nameStep(panel, { heading = 'Ciao!', onCreated, onRecover, onSki
       onCreated(result.name);
       return;
     }
-    error.textContent = cloudMessage(result.error);
+    error.textContent = tr(cloudMessage(result.error));
     if (skip && result.error === 'offline') {
-      error.textContent += ' Puoi giocare lo stesso: il nome te lo chiedo la prossima volta.';
+      error.textContent += tr(' Puoi giocare lo stesso: il nome te lo chiedo la prossima volta.');
       skip.hidden = false;
     }
   });
@@ -52,7 +53,7 @@ export function recoverStep(panel, { onRecovered, onCancel }) {
     error.textContent = '';
     const result = await busy(panel, go, () => recoverPlayer(name.input.value, code.input.value));
     if (!result.ok) {
-      error.textContent = cloudMessage(result.error);
+      error.textContent = tr(cloudMessage(result.error));
       return;
     }
     // su questo telefono ci sono già dei progressi: si sostituiscono solo dopo una conferma
@@ -97,7 +98,7 @@ export function renameStep(panel, { onDone, onCancel }) {
     error.textContent = '';
     const result = await busy(panel, go, () => renamePlayer(name.input.value));
     if (result.ok) onDone(result.name);
-    else error.textContent = cloudMessage(result.error);
+    else error.textContent = tr(cloudMessage(result.error));
   });
   submitOnEnter([name.input], go);
   panel.set(title('Cambia nome'), name.node, error, go, button('Annulla', onCancel, 'secondary'));

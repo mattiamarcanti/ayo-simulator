@@ -5,7 +5,7 @@ import { openCoinShop } from '../ui/coinShop.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { iconKey } from '../ui/icons.js';
-import { pixelText } from '../ui/text.js';
+import { pixelText, textWidth } from '../ui/text.js';
 import { itemHasArt } from '../textures.js';
 import { itemThumbnail } from '../ui/thumbnail.js';
 import { DETAIL_BUTTON_W, ItemBrowserScene } from './ItemBrowserScene.js';
@@ -36,7 +36,7 @@ export class ShopScene extends ItemBrowserScene {
   createHeader() {
     super.createHeader();
     // il saldo non deve coprire il titolo (accanto alla freccia, come in ItemBrowserScene)
-    const maxWidth = this.L.right - (this.L.left + 56 + this.title.length * TEXT_SIZE.normal + 8);
+    const maxWidth = this.L.right - (this.L.left + 56 + textWidth(this.title, TEXT_SIZE.normal) + 8);
     this.pill = new PointsPill(this, this.L.right, this.headerMidY, getPoints(), { maxWidth, onTap: openCoinShop });
   }
 

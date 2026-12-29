@@ -1,3 +1,5 @@
+import { dateText } from './i18n.js';
+
 // Informazioni sul gioco (Impostazioni): versione, minor, data dell'ultimo aggiornamento e commit.
 // Le scrive la GitHub Action che pubblica il gioco (.github/workflows/pages.yml) in data/version.json:
 // { version, minor, date (ISO), sha }. Versione = l'ultima release pubblicata su GitHub (es. "v1.0"; "—" se
@@ -26,5 +28,5 @@ export function formatInfoDate(iso) {
   if (Number.isNaN(d.getTime())) return '—';
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${hh}:${mm}`;
+  return `${dateText(d.getDate(), MONTHS[d.getMonth()], d.getFullYear())}, ${hh}:${mm}`;
 }

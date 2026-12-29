@@ -12,6 +12,7 @@ import { SettingsScene } from './scenes/SettingsScene.js';
 import { WelcomeScene } from './scenes/WelcomeScene.js';
 import { MINIGAMES } from './minigames/registry.js';
 import { unlockAudio } from './audio/sfx.js';
+import { loadLanguage, rememberForNotifications, savedLanguage, tr } from './i18n.js';
 import { setupServiceWorker } from './pwa.js';
 
 // iOS ignora user-scalable=no: blocchiamo a mano pinch e zoom col doppio tap.
@@ -35,6 +36,20 @@ async function loadFonts() {
   }
 }
 
+// Lingua scelta nelle Impostazioni, prima di qualunque scritta. Traduce anche i messaggi di index.html.
+async function setupLanguage() {
+  await loadLanguage(savedLanguage());
+  rememberForNotifications();
+  document.addEventListener('ayo-language', translatePage);
+  translatePage();
+}
+
+function translatePage() {
+  const boot = document.getElementById('boot-msg');
+  if (boot) boot.textContent = tr('Caricamento…');
+  document.getElementById('rotate-msg').innerText = tr('Gira il telefono\nin verticale');
+}
+
 // iOS fa partire l'audio solo dentro un tocco dell'utente.
 function setupAudioUnlock() {
   for (const type of ['pointerdown', 'touchend', 'keydown']) {
@@ -46,7 +61,7 @@ async function start() {
   blockBrowserGestures();
   setupAudioUnlock();
   setupServiceWorker();
-  await loadFonts();
+  await Promise.all([loadFonts(), setupLanguage()]);
 
   const game = new Phaser.Game({
     ...PHASER_CONFIG,

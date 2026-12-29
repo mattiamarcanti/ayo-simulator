@@ -10,7 +10,7 @@ import { enterScene, goTo, restartOnResize } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { iconKey } from '../../ui/icons.js';
 import { getSafeArea } from '../../ui/safeArea.js';
-import { pixelText } from '../../ui/text.js';
+import { pixelText, textWidth } from '../../ui/text.js';
 import { showToast } from '../../ui/toast.js';
 import { evenDown, hex } from '../../utils.js';
 import { createAyodokuTextures } from './art.js';
@@ -54,7 +54,7 @@ export class AyodokuSetupScene extends Phaser.Scene {
 
   // Titolo e pulsante delle sfide online con chi è in sala in quel momento (servono internet e il nome online).
   createOnline(left, right, midY, headerBottom) {
-    const roomy = right - 112 >= left + 56 + 'Ayodoku'.length * TEXT_SIZE.normal + 8;
+    const roomy = right - 112 >= left + 56 + textWidth('Ayodoku', TEXT_SIZE.normal) + 8;
     const w = roomy ? 112 : 72;
     pixelText(this, left + 56, midY, 'Ayodoku').setOrigin(0, 0.5);
     const goOnline = () => {

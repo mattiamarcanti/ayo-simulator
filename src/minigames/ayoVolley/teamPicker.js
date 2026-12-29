@@ -5,6 +5,7 @@
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
 import { AYO_ID, STAT_GROUPS, characterName, faceTexture, getCharacters, modelPath, statValues } from '../../characters.js';
+import { tr } from '../../i18n.js';
 import { canPlayCharacter, equip, getAyoVersions, getEquipped, getVolleySetup, setVolleySetup } from '../../save.js';
 import { PixelButton } from '../../ui/Button.js';
 import { ScrollArea } from '../../ui/ScrollArea.js';
@@ -114,7 +115,7 @@ export const TEAM_METHODS = {
   // "BAT 81 RIC 75" e "PAL 76 SCH 82"
   statLines(id, special) {
     const v = statValues(id, 'volley', special);
-    const parts = STAT_GROUPS.volley.stats.map(([key]) => `${SHORT[key]} ${v[key]}`);
+    const parts = STAT_GROUPS.volley.stats.map(([key]) => `${tr(SHORT[key])} ${v[key]}`);
     return [parts.slice(0, 2).join(' '), parts.slice(2).join(' ')];
   },
 

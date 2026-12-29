@@ -31,7 +31,7 @@ import { getEquipped, getRecord, getVolleySetup } from '../../save.js';
 import { enterScene, goTo } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { getSafeArea } from '../../ui/safeArea.js';
-import { pixelText } from '../../ui/text.js';
+import { pixelText, textWidth } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { KITS, createVolleyTextures, kitFor } from './art.js';
 import { Player3D } from './Player3D.js';
@@ -1936,7 +1936,7 @@ export class AyoVolleyScene extends Phaser.Scene {
     const text = subtitle ? 48 : 26; // dove finiscono le scritte, sotto la riga del titolo
     const netTop = this.view.toScreen(this.L.cx, this.L.netY, NET_H * this.L.S).y;
     const y = Math.round(Phaser.Math.Clamp(netTop - 40 - row / 2, L.hudBottom + 40, L.panelTop - 60 - row));
-    const size = title.length * TEXT_SIZE.big <= L.W - 24 ? TEXT_SIZE.big : TEXT_SIZE.normal;
+    const size = textWidth(title, TEXT_SIZE.big) <= L.W - 24 ? TEXT_SIZE.big : TEXT_SIZE.normal;
     const back = this.add.rectangle(0, y - 26, L.W, 26 + text + row, hex(COLORS.ink), 0.7).setOrigin(0).setDepth(3600);
     const main = pixelText(this, L.cx, y, title, { size, color }).setOrigin(0.5).setDepth(3601);
     main.setShadow(2, 2, COLORS.ink, 0, false, true);
@@ -1955,7 +1955,7 @@ export class AyoVolleyScene extends Phaser.Scene {
       const face = this.add.image(0, cy, who.faceKey).setScale(zoom).setOrigin(0, 0.5).setDepth(3601);
       const gap = 10;
       // i nomi lunghi (es. ELISA TRUE CRIME) col font piccolo, se non ci stanno
-      const fits = face.displayWidth + gap + who.displayName.length * TEXT_SIZE.normal <= L.W - 24;
+      const fits = face.displayWidth + gap + textWidth(who.displayName, TEXT_SIZE.normal) <= L.W - 24;
       const name = pixelText(this, 0, cy, who.displayName, { size: fits ? TEXT_SIZE.normal : TEXT_SIZE.small, color: who.ringColor })
         .setOrigin(0, 0.5)
         .setDepth(3601);
