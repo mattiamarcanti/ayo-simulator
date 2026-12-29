@@ -25,7 +25,7 @@ import { iconKey } from '../ui/icons.js';
 import { PhotoLayer, holePanel } from '../ui/photoLayer.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { drawStatBar } from '../ui/statBar.js';
-import { pixelText } from '../ui/text.js';
+import { pixelText, textWidth } from '../ui/text.js';
 import { showToast } from '../ui/toast.js';
 import { evenDown, hex } from '../utils.js';
 import { enterScene, goTo, restartOnResize } from './nav.js';
@@ -321,7 +321,7 @@ export class CharactersScene extends Phaser.Scene {
     let y = 0;
     return chemistryWith(id).map((friend) => {
       const name = characterName(friend);
-      const w = HEAD_CROP.w + 4 + name.length * TEXT_SIZE.small;
+      const w = HEAD_CROP.w + 4 + textWidth(name, TEXT_SIZE.small);
       if (x > 0 && x + w > maxW) {
         x = 0;
         y += FRIEND_H;
@@ -367,7 +367,7 @@ export class CharactersScene extends Phaser.Scene {
     } else {
       const value = characterDriving(id);
       // sugli schermi stretti l'etichetta si accorcia
-      const label = 'Stile di guida'.length * TEXT_SIZE.small + 8 + value.length * TEXT_SIZE.small <= maxW ? 'Stile di guida' : 'Guida';
+      const label = textWidth('Stile di guida', TEXT_SIZE.small) + 8 + textWidth(value, TEXT_SIZE.small) <= maxW ? 'Stile di guida' : 'Guida';
       const labelText = pixelText(this, x, y, label, { size: TEXT_SIZE.small, add: false });
       this.show.add([
         labelText,
@@ -396,12 +396,12 @@ export class CharactersScene extends Phaser.Scene {
   // Le tre schede del riquadro: INFO, SPORT e BATTLE, larghe secondo la scritta (sugli schermi stretti ci
   // stanno appena). La scheda scelta resta passando da un personaggio all'altro.
   tabRow(x, y, maxW) {
-    const letters = TABS.reduce((n, [, label]) => n + label.length, 0) * TEXT_SIZE.small;
+    const letters = TABS.reduce((n, [, label]) => n + textWidth(label, TEXT_SIZE.small), 0);
     const pad = Math.floor((maxW - TAB_GAP * (TABS.length - 1) - letters) / TABS.length);
     let next = x;
     TABS.forEach(([key, label]) => {
       const on = this.tab === key;
-      const w = label.length * TEXT_SIZE.small + pad;
+      const w = textWidth(label, TEXT_SIZE.small) + pad;
       const tx = next;
       next += w + TAB_GAP;
       const g = new Phaser.GameObjects.Graphics(this);
@@ -449,8 +449,8 @@ export class CharactersScene extends Phaser.Scene {
     for (const [key, label] of MOVES) {
       const move = kitFor(id)[key];
       const side = x + w + 8;
-      write(label, x, y, maxW, COLORS.gold);
-      y += 12;
+      const titleH = write(label, x, y, maxW, COLORS.gold) - y;
+      y += Math.max(12, titleH);
       if (!narrow) y = write(move.name, x, y, maxW) + 4;
       photos.push({ src: movePhoto(id, key), x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
       const beside = write(narrow ? move.name : move.text, side, y, x + maxW - side, narrow ? COLORS.white : COLORS.mist);

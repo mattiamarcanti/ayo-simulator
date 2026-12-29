@@ -21,7 +21,7 @@ import { ScrollArea } from '../ui/ScrollArea.js';
 import { iconKey } from '../ui/icons.js';
 import { createProgressBar } from '../ui/progressBar.js';
 import { getSafeArea } from '../ui/safeArea.js';
-import { pixelText } from '../ui/text.js';
+import { pixelText, textWidth } from '../ui/text.js';
 import { showToast } from '../ui/toast.js';
 import { evenDown, hex } from '../utils.js';
 import { enterLobby, leaveLobby, releaseLobby } from './lobby.js';
@@ -156,7 +156,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     g.fillStyle(hex('#2f5fae'), 0.35).fillRoundedRect(L.left - 6, L.meY - 30, L.right - L.left + 12, 60, 8);
     this.add.image(L.left + 22, L.meY, faceTexture(this, AYO_ID, getEquipped())).setScale(2);
     const label = `Tu: ${this.lobby.me.name}`;
-    const fits = L.left + 50 + label.length * TEXT_SIZE.normal <= L.right;
+    const fits = L.left + 50 + textWidth(label, TEXT_SIZE.normal) <= L.right;
     pixelText(this, L.left + 50, L.meY - 12, label, { size: fits ? TEXT_SIZE.normal : TEXT_SIZE.small }).setOrigin(0, 0.5);
     pixelText(this, L.left + 50, L.meY + 10, 'Sfida chi è in sala!', { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0, 0.5);
   }

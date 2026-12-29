@@ -17,7 +17,7 @@ import { PixelButton } from '../ui/Button.js';
 import { iconKey } from '../ui/icons.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { STAT_BAR_H, drawStatBar } from '../ui/statBar.js';
-import { pixelText } from '../ui/text.js';
+import { pixelText, textWidth } from '../ui/text.js';
 import { even, hex, pickRandom } from '../utils.js';
 import { enterScene, goTo, restartOnResize } from './nav.js';
 
@@ -134,7 +134,7 @@ export class HandshakeScene extends Phaser.Scene {
 
   // Scritta dell'esito sopra le mani ("CIOCC!", "MANCATO!"): compare con un rimbalzo, poi sale e sparisce.
   outcomeLabel(text, color, x, y) {
-    const size = text.length * TEXT_SIZE.big <= this.scale.width - 32 ? TEXT_SIZE.big : TEXT_SIZE.normal;
+    const size = textWidth(text, TEXT_SIZE.big) <= this.scale.width - 32 ? TEXT_SIZE.big : TEXT_SIZE.normal;
     const t = pixelText(this, x, Math.max(y, this.stageTop + 28), text, { size, color }).setOrigin(0.5).setDepth(50);
     t.setShadow(3, 3, COLORS.ink, 0, false, true);
     const pop = Math.max(1, Math.min(1.8, (this.scale.width - 16) / t.width)); // senza uscire dallo schermo
@@ -224,7 +224,7 @@ export class HandshakeScene extends Phaser.Scene {
   bonusRow(stat, before, w, y) {
     const [group, key] = stat.split('.');
     const label = `+${statGain(stat)} ${statLabel(stat)}`;
-    const size = label.length * TEXT_SIZE.normal <= w - 24 ? TEXT_SIZE.normal : TEXT_SIZE.small;
+    const size = textWidth(label, TEXT_SIZE.normal) <= w - 24 ? TEXT_SIZE.normal : TEXT_SIZE.small;
     const title = pixelText(this, 0, y, label, { size, color: COLORS.purple, add: false }).setOrigin(0.5);
 
     // barra: da (valore, bonus) di prima a quelli di adesso

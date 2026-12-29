@@ -7,6 +7,7 @@ import { drawBackgroundDate } from '../src/backgroundDate.js';
 import { chemistryWith } from '../src/chemistry.js';
 import { SKY_H, SKY_W, drawSkyArt } from '../src/skyArt.js';
 import { BOSSES } from '../src/minigames/ayoRoyale/bosses.js';
+import { LANGUAGES, addTranslations, dateText, getLanguage, isRtl, loadLanguage, savedLanguage, tr } from '../src/i18n.js';
 import { kitFor, moveNumbers, movePhoto } from '../src/minigames/ayoRoyale/kits.js';
 import { UPGRADES } from '../src/minigames/ayoRoyale/upgrades.js';
 
@@ -79,11 +80,11 @@ function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
     if (key === 'html') node.innerHTML = value;
-    else if (key === 'text') node.textContent = value;
+    else if (key === 'text') node.textContent = tr(value);
     else if (key === 'style') node.style.cssText = value;
-    else node.setAttribute(key, value);
+    else node.setAttribute(key, key === 'alt' || key === 'data-label' ? tr(value) : value);
   }
-  for (const child of [].concat(children)) if (child != null) node.append(child);
+  for (const child of [].concat(children)) if (child != null) node.append(typeof child === 'string' ? tr(child) : child);
   return node;
 }
 
@@ -159,6 +160,39 @@ function faceBox(src, scale = 2, title = '') {
   });
 }
 
+// ---------- lingua ----------
+
+// La guida è scritta in italiano in index.html. Nelle altre lingue ogni pezzo di testo (paragrafo, voce, cella...) si
+// cerca, col suo HTML dentro, in i18n/<lingua>.json; quello che manca resta in italiano. Nomi di oggetti, personaggi e
+// mosse arrivano dal dizionario del gioco (../data/i18n). La lingua è quella passata dal gioco (?lang=) o scelta qui.
+const TEXT_BLOCKS = 'h1,h2,h3,h4,p,li,dt,dd,td,th,figcaption,caption,summary,.note-box,.hatnote,.catlinks,.toc-label,.wordmark small,.tabs a,.tabs span,button';
+
+async function setupLanguage() {
+  const asked = new URLSearchParams(location.search).get('lang');
+  const id = LANGUAGES.some((l) => l.id === asked) ? asked : savedLanguage();
+  const select = $('language');
+  for (const { id: value, name } of LANGUAGES) select.append(new Option(name, value));
+  select.addEventListener('change', () => {
+    const url = new URL(location.href);
+    url.searchParams.set('lang', select.value);
+    location.replace(url);
+  });
+  if (await loadLanguage(id, ROOT) && id !== 'it') {
+    addTranslations(await getJSON(`guida/i18n/${id}.json`) ?? {});
+    document.documentElement.dir = isRtl() ? 'rtl' : 'ltr';
+    for (const node of document.querySelectorAll(TEXT_BLOCKS)) {
+      if (node.querySelector(TEXT_BLOCKS) || !node.textContent.trim()) continue;
+      const source = node.innerHTML.replace(/\s+/g, ' ').trim();
+      const text = tr(source);
+      if (text !== source) node.innerHTML = text;
+    }
+    for (const name of ['aria-label', 'placeholder', 'alt']) {
+      for (const node of document.querySelectorAll(`[${name}]`)) node.setAttribute(name, tr(node.getAttribute(name)));
+    }
+  }
+  select.value = getLanguage();
+}
+
 // ---------- indice, sezioni, ricerca ----------
 
 const MOBILE = window.matchMedia('(max-width: 720px)');
@@ -184,7 +218,7 @@ function buildToc() {
   }
   $('toc-toggle').addEventListener('click', () => {
     const hidden = $('toc').classList.toggle('hidden');
-    $('toc-toggle').textContent = hidden ? '[mostra]' : '[nascondi]';
+    $('toc-toggle').textContent = tr(hidden ? '[mostra]' : '[nascondi]');
   });
 }
 
@@ -216,7 +250,7 @@ function setupSearch() {
     const blocks = document.querySelectorAll('main p, main li, main dt, main dd, main td, main h2, main h3, main h4');
     const hit = [...blocks].find((node) => node.textContent.toLowerCase().includes(query) && !node.closest('#toc'));
     if (!hit) {
-      $('search-input').setCustomValidity('Nessun risultato');
+      $('search-input').setCustomValidity(tr('Nessun risultato'));
       $('search-input').reportValidity();
       setTimeout(() => $('search-input').setCustomValidity(''), 1500);
       return;
@@ -358,7 +392,7 @@ function fillCatalog(items) {
         el('td', { class: 'img' }, ayoBox(worn, 1)),
         el('td', { text: item.name }),
         el('td', { class: 'num', text: item.price == null ? '--' : item.price === 0 ? 'Gratis' : num(item.price) }),
-        el('td', { text: notes.join('. ') }),
+        el('td', { text: notes.map(tr).join('. ') }),
       ]));
     }
     catalog.append(el('div', { class: 'table-wrap' }, table));
@@ -386,7 +420,7 @@ function fillCatalog(items) {
   }
 
   const clothes = items.filter((item) => item.slot !== 'background').length;
-  $('info-items').textContent = `${clothes} oggetti, ${backgrounds.length} sfondi`;
+  $('info-items').textContent = tr(`${clothes} oggetti, ${backgrounds.length} sfondi`);
 }
 
 function unlockText(c) {
@@ -412,7 +446,7 @@ function fillCharacters(characters, ayoHead) {
       el('td', { text: unlockText(c) }),
       ...STATS.map(([group, key]) => el('td', { class: 'num', text: String(c.stats?.[group]?.[key] ?? DEFAULT_STAT) })),
       el('td', { text: c.driving ?? '-' }),
-      el('td', { text: chemistryWith(c.id).map((id) => all.find((other) => other.id === id)?.name).filter(Boolean).join(', ') || '-' }),
+      el('td', { text: chemistryWith(c.id).map((id) => tr(all.find((other) => other.id === id)?.name)).filter(Boolean).join(', ') || '-' }),
     ]));
     dl.append(el('dt', { text: c.name }), el('dd', { text: c.description ?? '' }));
   }
@@ -421,7 +455,7 @@ function fillCharacters(characters, ayoHead) {
 
 function fillQuotes(quotes) {
   const box = $('quotes');
-  box.replaceChildren(...quotes.map((q) => el('blockquote', { text: `«${q.replace(/\s*\{nome\}/g, '')}»` })));
+  box.replaceChildren(...quotes.map((q) => el('blockquote', { text: `«${tr(q.replace(/\s*\{nome\}/g, ''))}»` })));
 }
 
 function formatDate(iso) {
@@ -429,21 +463,22 @@ function formatDate(iso) {
   if (Number.isNaN(d.getTime())) return null;
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
-  return { day: `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`, time: `${hh}:${mm}` };
+  return { day: dateText(d.getDate(), MONTHS[d.getMonth()], d.getFullYear()), time: `${hh}:${mm}` };
 }
 
 function fillVersion(info) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-  $('info-version').textContent = info?.version ?? (local ? 'sviluppo' : '—');
+  $('info-version').textContent = info?.version ?? (local ? tr('sviluppo') : '—');
   $('info-commit').textContent = [info?.minor, info?.sha?.slice(0, 7)].filter(Boolean).join('-') || '—';
   const date = info ? formatDate(info.date) : null;
   $('info-date').textContent = date ? date.day : '—';
-  if (date) $('footer-updated').textContent = `Questa pagina è stata modificata per l'ultima volta il ${date.day} alle ${date.time}.`;
+  if (date) $('footer-updated').textContent = tr(`Questa pagina è stata modificata per l'ultima volta il ${date.day} alle ${date.time}.`);
 }
 
 // ---------- avvio ----------
 
 async function start() {
+  await setupLanguage();
   buildToc();
   setupSections();
   setupSearch();

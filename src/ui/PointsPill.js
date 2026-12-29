@@ -1,7 +1,7 @@
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { even, hex } from '../utils.js';
 import { iconKey } from './icons.js';
-import { pixelText } from './text.js';
+import { pixelText, textWidth } from './text.js';
 
 const HEIGHT = 32;
 const PAD = 10; // margine a sinistra e a destra
@@ -44,7 +44,7 @@ export class PointsPill extends Phaser.GameObjects.Container {
 
   setPoints(points) {
     const label = String(points);
-    const size = PAD + this.coin.displayWidth + GAP + label.length * TEXT_SIZE.normal + PAD <= this.maxWidth
+    const size = PAD + this.coin.displayWidth + GAP + textWidth(label, TEXT_SIZE.normal) + PAD <= this.maxWidth
       ? TEXT_SIZE.normal : TEXT_SIZE.small;
     this.text.setFontSize(`${size}px`).setText(label);
     const w = even(PAD + this.coin.displayWidth + GAP + this.text.width + PAD);

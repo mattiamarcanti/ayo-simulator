@@ -1,4 +1,5 @@
 import { COLORS, TEXT_SIZE } from '../config.js';
+import { tr } from '../i18n.js';
 import { hex } from '../utils.js';
 import { pixelText } from './text.js';
 
@@ -29,7 +30,7 @@ export function createProgressBar(scene, cx, y, width, label = 'Caricamento', de
       g.fillStyle(hex(COLORS.grassLight));
       g.fillRect(x + 2, y + 2, fill, 2);
     }
-    if (!failed) text.setText(`${label} ${Math.round(shown * 100)}%`);
+    if (!failed) text.setText(`${tr(label)} ${Math.round(shown * 100)}%`);
   };
   const tick = (_, delta) => {
     if (shown >= target) return;

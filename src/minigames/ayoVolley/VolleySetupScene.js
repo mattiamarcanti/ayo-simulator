@@ -10,7 +10,7 @@ import { PixelButton } from '../../ui/Button.js';
 import { iconKey } from '../../ui/icons.js';
 import { getSafeArea } from '../../ui/safeArea.js';
 import { createProgressBar } from '../../ui/progressBar.js';
-import { pixelText } from '../../ui/text.js';
+import { pixelText, textWidth } from '../../ui/text.js';
 import { showToast } from '../../ui/toast.js';
 import { evenDown, hex } from '../../utils.js';
 import { MINIGAME_ID, loadVolleyModels } from './AyoVolleyScene.js';
@@ -84,7 +84,7 @@ export class VolleySetupScene extends Phaser.Scene {
     // sfide online con chi è nella sala d'attesa in quel momento (serve internet e il nome online)
     const online = onlineAvailability();
     // sugli schermi stretti, perché non tocchi il titolo, col font piccolo
-    const roomy = L.right - 112 >= L.left + 56 + 'Ayo Volley'.length * TEXT_SIZE.normal + 8;
+    const roomy = L.right - 112 >= L.left + 56 + textWidth('Ayo Volley', TEXT_SIZE.normal) + 8;
     const w = roomy ? 112 : 72;
     new PixelButton(this, L.right - w / 2, midY, {
       width: w,

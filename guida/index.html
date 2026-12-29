@@ -29,7 +29,7 @@
   <main class="page">
     <nav class="tabs" aria-label="Schede">
       <div><span class="selected">Voce</span><a href="../">Gioca</a></div>
-      <div><span class="selected">Leggi</span></div>
+      <div><span class="selected">Leggi</span><select id="language" aria-label="Lingua"></select></div>
     </nav>
 
     <h1>Ayo Simulator</h1>
@@ -46,7 +46,7 @@
       <tr><th>Genere</th><td>Simulatore di vita, minigiochi</td></tr>
       <tr><th>Protagonista</th><td>Ayo</td></tr>
       <tr><th>Piattaforma</th><td>iOS e Android, come app sulla schermata Home; anche nel browser</td></tr>
-      <tr><th>Lingua</th><td>Italiano</td></tr>
+      <tr><th>Lingua</th><td>Italiano, inglese, spagnolo, francese, arabo e cinese</td></tr>
       <tr><th>Modalità</th><td>Giocatore singolo, sfide online (<a href="#ayo-volley-online">Ayo Volley</a> e <a href="#ayodoku-online">Ayodoku</a>), salvataggio online</td></tr>
       <tr><th>Grafica</th><td>Pixel art; 3D in Ayo Volley, Ayo Kart e Ayo Battle</td></tr>
       <tr><th>Valuta</th><td>Ayocoins</td></tr>
@@ -64,7 +64,7 @@
     <p>Al centro della schermata principale c'è Ayo, che respira, saltella e parla se lo tocchi. Sotto di lui il pulsante <b>Gioca!</b> apre l'elenco dei <a href="#minigiochi">minigiochi</a>, ognuno ispirato a una situazione tipica della sua vita: correre sulla tavola tra Pescarola e la Tunisia, giocare a pallavolo, sfidare gli amici sui kart, restare l'ultimo in piedi in una battle royale, scovare tutti gli Ayo nascosti in un rompicapo. Le partite danno <a href="#ayocoins">Ayocoins</a>, con cui si comprano <a href="#negozio-e-guardaroba">vestiti, accessori e sfondi</a> e si sbloccano i <a href="#personaggi">personaggi</a>, e <a href="#livello-e-punti-aura">punti aura</a>, che fanno salire Ayo di livello. Una volta al giorno si può fare l'<a href="#felicita-e-handshake">handshake</a> con Ayo: più sei costante, più Ayo è felice e più punti fai.</p>
 
     <nav class="toc" id="toc" aria-label="Indice">
-      <div class="toc-title">Indice <button type="button" id="toc-toggle">[nascondi]</button></div>
+      <div class="toc-title"><span class="toc-label">Indice</span> <button type="button" id="toc-toggle">[nascondi]</button></div>
       <ol id="toc-list"></ol>
     </nav>
 
@@ -558,6 +558,8 @@
           <dd>La pubblicità del prossimo gioco di Ayo, <a href="#grand-theft-ayo"><i>Grand Theft Ayo: la storia</i></a>, con la scritta «Presto disponibile» e il manifesto del gioco.</dd>
           <dt>Gioco</dt>
           <dd><b>Guida e info</b> apre questa pagina; <b>Suono</b> accende o spegne effetti e musiche; <b>Notifiche</b> accende o spegne le <a href="#notifiche">notifiche</a> sul telefono; <b>Area riservata</b> apre il pannello dell'admin, dove può entrare solo lui con la sua password.</dd>
+          <dt>Lingua</dt>
+          <dd>Tocca <b>Cambia</b> e scegli la lingua del gioco: italiano, inglese, spagnolo, francese, arabo o cinese. Cambiano anche questa guida (che ha la sua scelta della lingua in alto) e le notifiche automatiche. La scelta vale solo per il telefono che stai usando.</dd>
           <dt>Informazioni sul gioco</dt>
           <dd>
             <b>Versione</b>: la versione ufficiale del gioco, cioè l'ultima release pubblicata (es. «v1.0»).<br>

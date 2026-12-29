@@ -18,7 +18,8 @@ import { SpeechBubble } from '../ui/SpeechBubble.js';
 import { announceUnlocks } from '../ui/unlockPopup.js';
 import { iconKey } from '../ui/icons.js';
 import { getSafeArea } from '../ui/safeArea.js';
-import { pixelText } from '../ui/text.js';
+import { pixelText, textWidth } from '../ui/text.js';
+import { tr } from '../i18n.js';
 import { showToast } from '../ui/toast.js';
 import { even, evenDown, hex, pickRandom } from '../utils.js';
 import { enterScene, goTo, restartOnResize } from './nav.js';
@@ -200,7 +201,7 @@ export class HomeScene extends Phaser.Scene {
     const meter = new LevelMeter(this, L.left, midY, width, getAura(), { barDy: 10 });
     const titleX = L.left + BADGE_W + 8;
     const room = L.left + width - titleX;
-    const size = room >= GAME_TITLE.length * TEXT_SIZE.normal ? TEXT_SIZE.normal : TEXT_SIZE.small;
+    const size = room >= textWidth(GAME_TITLE, TEXT_SIZE.normal) ? TEXT_SIZE.normal : TEXT_SIZE.small;
     pixelText(this, titleX, midY - 9, GAME_TITLE, { size }).setOrigin(0, 0.5);
 
     // il livello è un pulsante (riquadro, titolo e barra): toccandolo il riquadro fa un saltello e dice
@@ -295,11 +296,10 @@ export class HomeScene extends Phaser.Scene {
 
   // Avviso dei +1 persi, es. "Ayo è meno felice:" e sotto "-1 Schiacciata, -69 Vita".
   announceExpired(expired) {
-    const lost = expired.flatMap((h) => [h.stat, h.battle]).filter(Boolean).map((id) => `-${statGain(id)} ${statLabel(id)}`);
-    const room = Math.floor((this.L.right - this.L.left - 24) / TEXT_SIZE.small);
-    const list = lost.join(', ');
-    let message = 'Ayo è meno felice';
-    if (lost.length) message += list.length <= room ? `:\n${list}` : `:\n${lost.length} statistiche scese`;
+    const lost = expired.flatMap((h) => [h.stat, h.battle]).filter(Boolean).map((id) => `-${statGain(id)} ${tr(statLabel(id))}`);
+        const list = lost.join(', ');
+    let message = tr('Ayo è meno felice');
+    if (lost.length) message += textWidth(list, TEXT_SIZE.small) <= this.L.right - this.L.left - 24 ? `:\n${list}` : `:\n${tr(`${lost.length} statistiche scese`)}`;
     showToast(this, message, this.L.W / 2, this.L.happyTop - 20);
   }
 

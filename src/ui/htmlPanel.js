@@ -3,6 +3,8 @@
 // Stile come il resto del gioco: font pixel, colori della palette, pulsanti col bordo "3D".
 // Un pannello copre tutto lo schermo (i tocchi non arrivano al gioco) e il contenuto si cambia con set().
 import { COLORS, FONT } from '../config.js';
+import { tr } from '../i18n.js';
+import { scriptCss } from './text.js';
 
 const STYLE_ID = 'ayo-panel-style';
 
@@ -64,6 +66,8 @@ const CSS = `
 .ayo-panel button:disabled { opacity: 0.5; transform: none; box-shadow: 0 4px 0 ${COLORS.ink}; }
 .ayo-panel > :last-child { margin-bottom: 0; }
 .ayo-panel [hidden] { display: none !important; }
+${scriptCss('.ayo-panel')}
+.ayo-panel button.language { font-size: 16px !important; line-height: 1.4; }
 `;
 
 function ensureStyle() {
@@ -78,7 +82,7 @@ function ensureStyle() {
 function el(tag, { className, text, ...attrs } = {}) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
+  if (text !== undefined) node.textContent = tr(text);
   for (const [key, value] of Object.entries(attrs)) {
     if (value !== undefined && value !== null) node.setAttribute(key, value);
   }
@@ -135,7 +139,7 @@ export function field({ label, value = '', placeholder = '', maxLength = 32, cap
   const input = el('input', {
     id,
     type: 'text',
-    placeholder,
+    placeholder: tr(placeholder),
     maxlength: maxLength,
     autocomplete: 'off',
     autocorrect: 'off',
@@ -157,7 +161,7 @@ export async function busy(panel, pressed, task) {
   const buttons = [...panel.box.querySelectorAll('button')];
   const label = pressed.textContent;
   buttons.forEach((b) => { b.disabled = true; });
-  pressed.textContent = 'Un attimo…';
+  pressed.textContent = tr('Un attimo…');
   try {
     return await task();
   } finally {

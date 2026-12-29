@@ -6,6 +6,7 @@
 //   in verticale di `barDy` (così sopra la barra c'è posto per il titolo del gioco)
 // - badge: false (Risultati) — "LV3" piccolo, barra e numeri tutti su una riga
 // (x, y) = bordo sinistro, centro in verticale. `width` = larghezza totale.
+import { tr } from '../i18n.js';
 import { COLORS, TEXT_SIZE, levelColors } from '../config.js';
 import { levelInfo } from '../save.js';
 import { hex } from '../utils.js';
@@ -86,7 +87,7 @@ export class LevelMeter extends Phaser.GameObjects.Container {
   setAura(aura) {
     const info = levelInfo(aura);
     this.info = info;
-    this.levelText.setText(this.withBadge ? String(info.level) : `LV${info.level}`);
+    this.levelText.setText(this.withBadge ? String(info.level) : `${tr('LV')}${info.level}`);
     // col badge, dal livello 100 in su il numero non ci sta a 16 px
     if (this.withBadge) {
       const small = info.level >= 100;

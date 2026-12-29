@@ -65,7 +65,7 @@ export class PixelButton extends Phaser.GameObjects.Container {
       parts.push(new Phaser.GameObjects.Image(this.scene, 0, 0, icon).setOrigin(0.5, 0).setScale(iconScale));
     }
     if (label) {
-      this.labelText = pixelText(this.scene, 0, 0, label, { size: fontSize, color: textColor, add: false })
+      this.labelText = pixelText(this.scene, 0, 0, label, { size: fontSize, color: textColor, align: 'center', add: false, maxWidth: this.w })
         .setOrigin(0.5, 0);
       parts.push(this.labelText);
     }
@@ -75,7 +75,7 @@ export class PixelButton extends Phaser.GameObjects.Container {
     const total = parts.reduce((sum, p) => sum + p.displayHeight, 0) + gap * (parts.length - 1);
     let y = -Math.round(total / 2);
     for (const part of parts) {
-      part.y = y;
+      part.y = y + (part.lift ?? 0);
       y += Math.round(part.displayHeight) + gap;
     }
     this.content.add(parts);

@@ -29,7 +29,7 @@ import { enterScene, goTo } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { createProgressBar } from '../../ui/progressBar.js';
 import { getSafeArea } from '../../ui/safeArea.js';
-import { pixelText } from '../../ui/text.js';
+import { pixelText, textWidth } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
 import { createVRM, getThree, isThreeLoaded, loadThree, modelProgress, preloadModel } from '../ayoVolley/three.js';
 import { createKartTextures } from './art.js';
@@ -914,7 +914,7 @@ export class AyoKartScene extends Phaser.Scene {
         g,
         pixelText(this, W / 2, y - 18, 'AYO KART', { size: TEXT_SIZE.big, color: COLORS.gold }).setOrigin(0.5).setStroke(COLORS.ink, 8),
         // (un nome lungo, es. Ayolandia Beach, col font piccolo se non ci sta)
-        pixelText(this, W / 2, y + 16, this.def.name, { size: this.def.name.length * TEXT_SIZE.normal > W - 24 ? TEXT_SIZE.small : TEXT_SIZE.normal }).setOrigin(0.5).setStroke(COLORS.ink, 6),
+        pixelText(this, W / 2, y + 16, this.def.name, { size: textWidth(this.def.name, TEXT_SIZE.normal) > W - 24 ? TEXT_SIZE.small : TEXT_SIZE.normal }).setOrigin(0.5).setStroke(COLORS.ink, 6),
         pixelText(this, W / 2, y + 38, `${this.def.laps} giri · ${this.karts.length} piloti · ${VEHICLE_NAMES[this.def.vehicle].toLowerCase()}`, { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0.5),
       ]);
       this.skipButton = add(pixelText(this, W / 2, bottom - 170, 'Tocca per iniziare', { size: TEXT_SIZE.small, color: COLORS.white }).setOrigin(0.5).setStroke(COLORS.ink, 4));
@@ -1151,7 +1151,7 @@ export class AyoKartScene extends Phaser.Scene {
         v.set(k.pos.x, k.pos.y + 2.3, k.pos.z).project(cam);
         if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) continue;
         const text = `${k.place}° ${k.name}`;
-        const w = text.length * TEXT_SIZE.small + 8;
+        const w = textWidth(text, TEXT_SIZE.small) + 8;
         const x = Math.round(((v.x + 1) / 2) * this.L.W);
         const y = Math.round(((1 - v.y) / 2) * this.L.H);
         const box = { x0: x - w / 2, x1: x + w / 2, y0: y - 14, y1: y };

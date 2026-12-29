@@ -7,7 +7,7 @@ import { AYO_ID, characterName, getCharacter } from '../../characters.js';
 import { OnlineLobbyScene } from '../../online/OnlineLobbyScene.js';
 import { goTo } from '../../scenes/nav.js';
 import { getEquipped, getVolleySetup } from '../../save.js';
-import { pixelText } from '../../ui/text.js';
+import { pixelText, textWidth } from '../../ui/text.js';
 import { hex } from '../../utils.js';
 import { loadVolleyModels } from './AyoVolleyScene.js';
 import { VOLLEY_LOBBY, modelFor, openVolleyMatch } from './onlineMatch.js';
@@ -44,7 +44,7 @@ export class VolleyLobbyScene extends OnlineLobbyScene {
     const g = this.add.graphics();
     g.fillStyle(hex(HOME.color), 0.35).fillRoundedRect(L.left - 6, L.boxTop, L.right - L.left + 12, L.boxBottom - L.boxTop, 8);
     const { name } = this.lobby.me;
-    const size = name.length * TEXT_SIZE.normal <= L.modesLeft - L.left - 8 ? TEXT_SIZE.normal : TEXT_SIZE.small;
+    const size = textWidth(name, TEXT_SIZE.normal) <= L.modesLeft - L.left - 8 ? TEXT_SIZE.normal : TEXT_SIZE.small;
     pixelText(this, L.left, L.modesY - 34, 'TU', { size: TEXT_SIZE.small, color: COLORS.gold });
     pixelText(this, L.left, L.modesY - 8, name, { size }).setOrigin(0, 0.5);
     this.teamAverage = { [HOME.id]: pixelText(this, L.left, L.modesY + 12, '', { size: TEXT_SIZE.small, color: COLORS.mist }).setOrigin(0, 0.5) };

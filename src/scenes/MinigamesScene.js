@@ -9,7 +9,7 @@ import { PixelButton } from '../ui/Button.js';
 import { iconKey } from '../ui/icons.js';
 import { ScrollArea } from '../ui/ScrollArea.js';
 import { getSafeArea } from '../ui/safeArea.js';
-import { pixelText } from '../ui/text.js';
+import { pixelText, textWidth } from '../ui/text.js';
 import { evenDown, hex } from '../utils.js';
 import { enterScene, goTo, restartOnResize } from './nav.js';
 
@@ -71,7 +71,7 @@ export class MinigamesScene extends Phaser.Scene {
     const icon = new Phaser.GameObjects.Image(this, iconX + ICON / 2, 0, game.icon).setScale(2);
     const textX = iconX + ICON + 14;
     const room = cardW / 2 - textX - 8;
-    const size = game.name.length * TEXT_SIZE.normal <= room ? TEXT_SIZE.normal : TEXT_SIZE.small;
+    const size = textWidth(game.name, TEXT_SIZE.normal) <= room ? TEXT_SIZE.normal : TEXT_SIZE.small;
     const title = pixelText(this, textX, -12, game.name, { size, add: false }).setOrigin(0, 0.5);
     // con più modalità, il record più alto
     const record = Math.max(...(game.modes ?? [game]).map(({ id }) => getRecord(id)));

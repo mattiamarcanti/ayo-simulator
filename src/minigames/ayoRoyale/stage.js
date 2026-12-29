@@ -10,6 +10,8 @@
 // frecce per muoversi, clic per sparare verso il puntatore, tasto destro o Spazio per la Super.
 import { unlockAudio } from '../../audio/sfx.js';
 import { COLORS, FONT } from '../../config.js';
+import { tr } from '../../i18n.js';
+import { scriptCss } from '../../ui/text.js';
 import { getSafeArea } from '../../ui/safeArea.js';
 
 const STYLE_ID = 'ayo-royale-style';
@@ -79,6 +81,7 @@ body.ayo-royale-on #rotate-msg { display: none !important; }
 .royale-ui .phone { display: inline-block; width: 22px; height: 40px; margin: 0 0 14px; border: 3px solid ${COLORS.white}; border-radius: 6px; animation: royale-turn 2.2s ease-in-out infinite; }
 @keyframes royale-blink { 50% { opacity: 0.25; } }
 @keyframes royale-turn { 0%, 25% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
+${scriptCss('.royale-ui')}
 `;
 
 const STOPPED = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mousemove', 'mouseup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'contextmenu'];
@@ -328,7 +331,7 @@ export class Stage {
     const build = ({ tag = 'div', className = '', text, onClick, children = [], style, image }) => {
       const el = document.createElement(tag);
       if (className) el.className = className;
-      if (text !== undefined) el.textContent = text;
+      if (text !== undefined) el.textContent = tr(text);
       if (style) Object.assign(el.style, style);
       if (image) {
         el.width = image.width;

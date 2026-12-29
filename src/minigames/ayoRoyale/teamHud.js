@@ -2,6 +2,7 @@
 // torri e castello, mappa piccola, freccia verso l'obiettivo, attesa nella piazza, veicolo. Sotto al punteggio le facce
 // delle due squadre: chi è vivo, chi è eliminato (e tra quanto torna) e il livello. In alto a destra i propri numeri.
 import { COLORS } from '../../config.js';
+import { textWidth } from '../../ui/text.js';
 import { Hud } from './hud.js';
 import { SurvivalHud } from './survivalHud.js';
 import { FIELD, N } from './teamMap.js';
@@ -297,7 +298,7 @@ export class TeamHud extends Hud {
     c.strokeStyle = free ? `rgba(255, 255, 255, ${0.35 + beat * 0.6})` : 'rgba(255, 255, 255, 0.25)';
     c.strokeRect(-w / 2 + 2, -18, w - 4, 36);
     this.gear(-w / 2 + 22, 0, free ? this.time * 2 : 0);
-    this.text(title, 18, -6, { size: title.length * 16 < w - 46 ? 16 : 8, outline: 4 });
+    this.text(title, 18, -6, { size: textWidth(title, 16) < w - 46 ? 16 : 8, outline: 4 });
     this.text(sub, 18, 11, { outline: 0 });
     c.restore();
   }

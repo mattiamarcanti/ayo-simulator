@@ -22,6 +22,7 @@ export class SpeechBubble extends Phaser.GameObjects.Container {
   say(message, { anchorX, anchorY, minX, maxX, minY, maxWidth = 280 }) {
     this.label.setWordWrapWidth(Math.max(64, maxWidth - PAD * 2), true);
     this.label.setText(message);
+    this.label.y = PAD + (this.label.lift ?? 0);
 
     const w = even(this.label.width) + PAD * 2;
     const h = even(this.label.height) + PAD * 2;

@@ -7,7 +7,9 @@
 // Il logo "GRAND THEFT AYO - LA STORIA" è scritto sopra col font del gioco. Logo e disegno sono originali.
 //
 // Il disegno è largo circa 150 pixel, ingrandito per un fattore intero fino alla larghezza data.
-import { BODY_PARTS, FONT, bodyTextureKey } from '../config.js';
+import { BODY_PARTS, bodyTextureKey } from '../config.js';
+import { tr } from '../i18n.js';
+import { fontFor } from './text.js';
 import { getItem, itemTextureKey } from '../catalog.js';
 import { PixelCanvas, makeRng } from '../pixel.js';
 
@@ -46,7 +48,9 @@ export function createGtaBanner(scene, x, y, width) {
   const { small, big, tiny, storyY } = logoSizes(s);
   const shadow = (text, color = '#1a0b2e') => text.setShadow(s, s, color, 0, false, true);
   const text = (ty, label, size, color) => {
-    const t = new Phaser.GameObjects.Text(scene, x + 5 * s, y + ty * s, label, { fontFamily: FONT, fontSize: `${size}px`, color });
+    const words = tr(label);
+    const font = fontFor(words, size);
+    const t = new Phaser.GameObjects.Text(scene, x + 5 * s, y + ty * s, words, { fontFamily: font.family, fontSize: `${font.size}px`, color });
     objects.push(shadow(t));
     return t;
   };

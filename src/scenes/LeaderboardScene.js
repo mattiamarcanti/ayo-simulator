@@ -25,7 +25,7 @@ import { PixelButton } from '../ui/Button.js';
 import { iconKey } from '../ui/icons.js';
 import { ScrollArea } from '../ui/ScrollArea.js';
 import { getSafeArea } from '../ui/safeArea.js';
-import { pixelText } from '../ui/text.js';
+import { pixelText, textWidth } from '../ui/text.js';
 import { evenDown, hex } from '../utils.js';
 import { enterScene, goTo, restartOnResize } from './nav.js';
 
@@ -220,7 +220,7 @@ export class LeaderboardScene extends Phaser.Scene {
     const w = this.rowW;
     const cy = y + PICKER_H / 2;
     const { name } = picker;
-    const size = name.length * TEXT_SIZE.normal <= w - 88 ? TEXT_SIZE.normal : TEXT_SIZE.small;
+    const size = textWidth(name, TEXT_SIZE.normal) <= w - 88 ? TEXT_SIZE.normal : TEXT_SIZE.small;
     board.add(pixelText(this, w / 2, cy, name, { size, add: false }).setOrigin(0.5));
     for (const step of [-1, 1]) {
       const ax = step < 0 ? 26 : w - 26;
@@ -248,7 +248,7 @@ export class LeaderboardScene extends Phaser.Scene {
 
     board.add(new Phaser.GameObjects.Image(this, 10, 10, game.icon).setOrigin(0));
     board.add(pixelText(this, 56, 21, game.name, {
-      size: game.name.length * TEXT_SIZE.normal <= w - 56 - 8 ? TEXT_SIZE.normal : TEXT_SIZE.small, add: false,
+      size: textWidth(game.name, TEXT_SIZE.normal) <= w - 56 - 8 ? TEXT_SIZE.normal : TEXT_SIZE.small, add: false,
     }).setOrigin(0, 0.5));
     board.add(pixelText(this, 56, 39, subtitle, { ...small, color: COLORS.mist }).setOrigin(0, 0.5));
 
@@ -268,11 +268,11 @@ export class LeaderboardScene extends Phaser.Scene {
       const name = String(row.player_name ?? '?');
       const text = valueOf(row);
       // se non ci stanno, prima diventa piccolo il nome e poi anche il valore
-      const roomy = 48 + name.length * TEXT_SIZE.small + 8 + text.length * TEXT_SIZE.normal <= w - 12;
+      const roomy = 48 + textWidth(name, TEXT_SIZE.small) + 8 + textWidth(text, TEXT_SIZE.normal) <= w - 12;
       const value = pixelText(this, w - 12, midY, text, {
         size: roomy ? TEXT_SIZE.normal : TEXT_SIZE.small, color: COLORS.gold, add: false,
       }).setOrigin(1, 0.5);
-      const fits = name.length * TEXT_SIZE.normal <= w - 12 - value.width - 8 - 48;
+      const fits = textWidth(name, TEXT_SIZE.normal) <= w - 12 - value.width - 8 - 48;
       board.add([value, pixelText(this, 48, midY, name, { size: fits ? TEXT_SIZE.normal : TEXT_SIZE.small, add: false }).setOrigin(0, 0.5)]);
       if (mult) {
         const base = pixelText(this, 48, midY + 17, `Base ${thousands(row.base_score)}`, { ...small, color: COLORS.mist }).setOrigin(0, 0.5);
@@ -367,7 +367,7 @@ export class LeaderboardScene extends Phaser.Scene {
 
     const textX = PLACE_W + AYO_W + 8;
     const name = String(player.player_name ?? '?');
-    const fits = name.length * TEXT_SIZE.normal <= w - textX - 8;
+    const fits = textWidth(name, TEXT_SIZE.normal) <= w - textX - 8;
     row.add(pixelText(this, textX, 16, name, { size: fits ? TEXT_SIZE.normal : TEXT_SIZE.small, add: false })
       .setOrigin(0, 0.5));
 
@@ -391,7 +391,7 @@ export class LeaderboardScene extends Phaser.Scene {
     const online = player.is_me || (player.seen_seconds != null && player.seen_seconds < ONLINE_S);
     // con una partita in corso: "Online su Ayo Kart". Se è troppo lungo si toglie il pallino, poi la parola "Online"
     const game = online && !player.is_me ? getMinigame(player.playing)?.name : null;
-    const fitsAt = (x, text) => x + text.length * TEXT_SIZE.small <= w - 6;
+    const fitsAt = (x, text) => x + textWidth(text, TEXT_SIZE.small) <= w - 6;
     let status = online ? 'Online' : lastSeen(player.seen_seconds);
     let dot = online;
     if (game) {
