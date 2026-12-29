@@ -17,6 +17,16 @@ export class Hud {
     this.time = 0;
     this.superPop = 0;
     this.hurt = 0;
+    this.bossTop = true; // la vita di chi è su un veicolo è la barra grande in alto
+  }
+
+  // Nome e vita in verde o in rosso. Nella Doppia Sopravvivenza è amico anche il compagno.
+  friend(f) {
+    return f.isPlayer;
+  }
+
+  feedColor(k) {
+    return k.killer?.isPlayer ? 'rgba(47, 111, 214, 0.85)' : k.victim.isPlayer ? 'rgba(177, 62, 83, 0.9)' : 'rgba(26, 28, 44, 0.75)';
   }
 
   text(str, x, y, { size = 8, color = COLORS.white, align = 'center', outline = 3, alpha = 1 } = {}) {
@@ -49,8 +59,9 @@ export class Hud {
     this.numbers.push({ f, amount, color, t: 0, x: f.x, z: f.z, dx: (Math.random() - 0.5) * 22 });
   }
 
-  kill(killer, victim, faces) {
-    this.feed.push({ killer, victim, faces, t: 0 });
+  // label: cosa l'ha eliminato, se non è stato un personaggio.
+  kill(killer, victim, label = 'NUBE') {
+    this.feed.push({ killer, victim, label, t: 0 });
     if (this.feed.length > 3) this.feed.shift();
   }
 
@@ -118,9 +129,8 @@ export class Hud {
     const { c, stage } = this;
     const p = arena.project(f.x, f.boss?.height ?? 2.75, f.z);
     if (p.x < -60 || p.x > stage.W + 60 || p.y < -20 || p.y > stage.H + 60) return;
-    const mine = f.isPlayer; // nella Doppia Sopravvivenza anche il compagno
-    if (f.boss) {
-      // la vita del boss è la barra grande in alto
+    const mine = this.friend(f, me);
+    if (f.boss && this.bossTop) {
       this.text(f.name, p.x, p.y, { color: COLORS.gold });
       if (f.stun > 0) this.text('* ? *', p.x, p.y - 12, { color: COLORS.gold });
       return;
@@ -294,7 +304,7 @@ export class Hud {
     }
   }
 
-  drawFeed(dt, { faces }) {
+  drawFeed(dt, { faces, me }) {
     const { c, stage } = this;
     let y = Math.max(stage.safe.top, 6) + 14;
     const right = stage.W - Math.max(stage.safe.right, 12);
@@ -304,12 +314,12 @@ export class Hud {
       if (a <= 0) continue;
       const slide = Math.max(0, 0.2 - k.t) * 300;
       c.globalAlpha = a;
-      c.fillStyle = k.killer?.isPlayer ? 'rgba(47, 111, 214, 0.85)' : k.victim.isPlayer ? 'rgba(177, 62, 83, 0.9)' : 'rgba(26, 28, 44, 0.75)';
+      c.fillStyle = this.feedColor(k, me);
       c.fillRect(right - 104 + slide, y - 14, 104, 30);
       this.face(faces.get(k.victim), right - 20 + slide, y + 1);
       if (k.killer) this.face(faces.get(k.killer), right - 84 + slide, y + 1);
       c.globalAlpha = 1;
-      this.text(k.killer ? '>' : 'NUBE', right - 52 + slide - (k.killer ? 0 : 14), y + 1, { size: k.killer ? 16 : 8, color: COLORS.gold, alpha: a, outline: 0 });
+      this.text(k.killer ? '>' : k.label, right - 52 + slide - (k.killer ? 0 : 14), y + 1, { size: k.killer ? 16 : 8, color: COLORS.gold, alpha: a, outline: 0 });
       y += 34;
     }
     this.feed = this.feed.filter((k) => k.t < FEED_TIME);

@@ -7,7 +7,7 @@
 // una casella libera, quindi si arriva dappertutto.
 
 export const SIZE = 48;
-export const T = { FLOOR: 0, WALL: 1, WALL2: 2, BUSH: 3, WATER: 4 };
+export const T = { FLOOR: 0, WALL: 1, WALL2: 2, BUSH: 3, WATER: 4, KEEP: 5 }; // KEEP: mura dei castelli e bordo del campo (Battaglia a Squadre), non si rompono
 export const PLAYERS = 10;
 
 // Numeri casuali ripetibili da un seme.
@@ -39,7 +39,7 @@ export const LAYOUTS = [
 const N = SIZE;
 const at = (x, z) => z * N + x;
 const inside = (x, z) => x >= 0 && z >= 0 && x < N && z < N;
-export const isSolid = (t) => t === T.WALL || t === T.WALL2 || t === T.WATER;
+export const isSolid = (t) => t === T.WALL || t === T.WALL2 || t === T.WATER || t === T.KEEP;
 
 const SYMMETRIES = {
   rot4: (x, z) => [[x, z], [N - 1 - z, x], [N - 1 - x, N - 1 - z], [z, N - 1 - x]],
@@ -48,7 +48,7 @@ const SYMMETRIES = {
 };
 
 // I pezzi: elenchi di [dx, dz, tipo].
-const PIECES = {
+export const PIECES = {
   wall(r) {
     const len = r.int(3, 7);
     const type = r() < 0.7 ? T.WALL : T.WALL2;

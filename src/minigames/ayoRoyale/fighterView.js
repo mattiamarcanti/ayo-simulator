@@ -279,7 +279,8 @@ export class FighterView {
     const { f, arena } = this;
     this.time += dt;
     const near = Math.abs(f.x - arena.look.x) < 17 && Math.abs(f.z - arena.look.z) < 13;
-    this.root.visible = near && ((f.alive && shown) || Boolean(f.down)); // down: a terra, da rianimare (Doppia Sopravvivenza)
+    this.root.visible = near && ((f.alive && shown) || Boolean(f.down) || f.waiting > 0);
+    // down: a terra, da rianimare (Doppia Sopravvivenza); waiting: aspetta nella piazza (Battaglia a Squadre)
     this.superTime += dt;
     // la rotazione va avanti anche quando non si vede, così ricompare già girato
     let d = Math.PI / 2 - f.dir - this.yaw;

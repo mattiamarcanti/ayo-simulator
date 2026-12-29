@@ -1,4 +1,4 @@
-// Icone delle due modalità (makeSheet le disegna una volta sola) e dei potenziamenti della Doppia Sopravvivenza.
+// Icone delle modalità (makeSheet le disegna una volta sola) e dei potenziamenti della Doppia Sopravvivenza.
 // Icona della card di Ayo Battle nella pagina Minigiochi, in pixel art: un Cubo Potenza infuocato che piomba
 // nell'arena, con una cassa e la nube di lacca che si chiude. Senza persone (richiesta dell'autore).
 import { makeSheet } from '../../pixel.js';
@@ -82,6 +82,24 @@ export function createRoyaleTextures(scene) {
     for (const [x, color, light] of [[8, '#3fc8ff', '#d0f2ff'], [28, '#4fdf6a', '#d8ffe0']]) {
       p.ellipse(x, 33, 6, 2, color).disc(x, 29, 3, OUT).disc(x, 29, 2, color).rect(x - 1, 27, 1, 2, light);
     }
+  });
+  // Battaglia a Squadre: il castello rosso in alto e quello blu in basso, con le torri e i colpi che si incrociano
+  makeSheet(scene, 'royale:teams', 36, 36, 1, (p) => {
+    p.rect(0, 0, 36, 36, '#6cb84e');
+    for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if ((x + y) % 2) p.rect(x * 6, y * 6, 6, 6, '#5fa945');
+    // castello: mura coi merli, due torri col tetto e il portone
+    const castle = (y, color, dark, light) => {
+      p.rect(5, y + 5, 26, 9, OUT).rect(6, y + 6, 24, 7, '#c9ced9').rect(6, y + 11, 24, 2, '#a3aabb');
+      for (let i = 0; i < 6; i++) p.rect(6 + i * 4, y + 3, 3, 4, OUT).rect(7 + i * 4, y + 4, 2, 3, '#e4e8f0');
+      for (const x of [3, 26]) p.rect(x, y + 3, 7, 11, OUT).rect(x + 1, y + 4, 5, 9, '#dfe3ec').rect(x + 1, y + 4, 1, 9, '#ffffff').rect(x + 3, y + 8, 1, 3, OUT).poly([[x + 3, y - 3], [x + 7, y + 3], [x - 1, y + 3]], OUT).poly([[x + 3, y - 1], [x + 5, y + 2], [x + 1, y + 2]], color).px(x + 2, y + 1, light);
+      p.rect(14, y + 1, 8, 13, OUT).rect(15, y + 2, 6, 11, color).rect(15, y + 2, 2, 11, light).rect(16, y + 8, 4, 5, OUT).rect(17, y + 9, 2, 4, dark).rect(16, y + 4, 4, 2, '#ffd23f');
+    };
+    castle(1, '#ff4a4a', '#a8232c', '#ff9a9a');
+    castle(22, '#3f8cff', '#1f4fae', '#a0c8ff');
+    // colpi: dal basso azzurri, dall'alto rossi, e lo scontro in mezzo
+    for (const [x, y] of [[8, 21], [11, 20]]) p.disc(x, y, 1, '#d0f2ff');
+    for (const [x, y] of [[27, 15], [24, 16]]) p.disc(x, y, 1, '#ffd0d0');
+    p.poly([[18, 13], [20, 16], [25, 15], [22, 18], [25, 21], [20, 20], [18, 23], [16, 20], [11, 21], [14, 18], [11, 15], [16, 16]], '#ff7a1a').disc(18, 18, 3, '#ffd23f').disc(18, 18, 1, '#ffffff');
   });
   makeSheet(scene, 'royale:upgrades', UPGRADE_FRAME, UPGRADE_FRAME, UPGRADE_ART.length, (p, i) => UPGRADE_ART[i](p));
 }

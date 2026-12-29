@@ -1,8 +1,8 @@
 // Ayo Battle: le regole della partita (movimento, colpi, danni, cespugli, casse, nube), senza disegnare niente:
 // quello che succede lo racconta con gli eventi (`on(tipo, dati)`), che la scena trasforma in effetti e suoni.
 // Unità: caselle e secondi. Le direzioni sono angoli: x = cos, z = sin.
-// Qui c'è la Sopravvivenza (tutti contro tutti); la Doppia Sopravvivenza è una sottoclasse (survival.js) che cambia
-// solo chi è nemico di chi, la nube, i cubi e le eliminazioni.
+// Qui c'è la Sopravvivenza (tutti contro tutti); la Doppia Sopravvivenza (survival.js) e la Battaglia a Squadre
+// (teams.js) sono sottoclassi che cambiano chi è nemico di chi, la nube, i cubi, le eliminazioni...
 //
 // Eventi: shot, super, hit, crateHit, crateBroken, cube, wallBroken, explode, cone, pulse, heal, dash, slash, landing,
 // death, end.
@@ -88,6 +88,21 @@ export class Match {
     return true;
   }
 
+  // Tutto quello che si può colpire, oltre alle casse (nella Battaglia a Squadre anche le torri).
+  get targets() {
+    return this.fighters;
+  }
+
+  // Parte della vita che torna ogni secondo stando tranquilli.
+  get regen() {
+    return REGEN;
+  }
+
+  // Passa sopra a tutto?
+  flies(f) {
+    return f.flying;
+  }
+
   // Chi può raccogliere i cubi.
   get pickers() {
     return this.fighters;
@@ -107,7 +122,7 @@ export class Match {
     return c?.alive ? c : null;
   }
 
-  // Qui non si passa a piedi (muri, acqua, casse).
+  // Qui non si passa a piedi (muri, acqua, casse). Le sottoclassi guardano anche chi è (il secondo dato in più).
   blocked(x, z) {
     return isSolid(this.tile(x, z)) || this.crateAt(x, z) !== null;
   }
@@ -115,7 +130,7 @@ export class Match {
   // Qui si fermano i colpi (muri e casse; sull'acqua passano).
   isWall(x, z) {
     const t = this.tile(x, z);
-    return t === T.WALL || t === T.WALL2;
+    return t === T.WALL || t === T.WALL2 || t === T.KEEP;
   }
 
   // Strada libera per un colpo da a a b? `ignore`: la cassa a cui si sta mirando.
@@ -211,7 +226,7 @@ export class Match {
     f.ammo = Math.min(MAX_AMMO, f.ammo + dt / f.kit.reload);
     if (f.brain && !this.over) f.brain.update(dt);
     // vita che torna da sola stando tranquilli
-    if (f.calm > REGEN_DELAY && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + f.maxHp * REGEN * dt);
+    if (f.calm > REGEN_DELAY && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + f.maxHp * this.regen * dt);
     this.move(f, dt);
     f.inBush = this.tile(f.x, f.z) === T.BUSH;
     // nella nube di lacca: un colpo ogni mezzo secondo, sempre più forte
@@ -244,8 +259,8 @@ export class Match {
       const nz = f.z + Math.sin(d.dir) * (BODY_R + 0.1);
       const crate = this.crateAt(nx, nz);
       if (crate) this.hurtCrate(crate, d.dmg * this.power(f), f);
-      if (d.left <= 0 || this.blocked(nx, nz)) f.dash = null;
-      for (const e of this.fighters) {
+      if (d.left <= 0 || this.blocked(nx, nz, f)) f.dash = null;
+      for (const e of this.targets) {
         if (!this.foe(f, e) || !e.alive || d.hit.has(e) || Math.hypot(e.x - f.x, e.z - f.z) > 0.95 + e.big) continue;
         d.hit.add(e);
         this.hurt(e, d.dmg * this.power(f), f, { isSuper: true });
@@ -325,7 +340,7 @@ export class Match {
   slashTarget(f, spec, dir, dist = Infinity) {
     let best = null;
     let low = Infinity;
-    for (const e of this.fighters) {
+    for (const e of this.targets) {
       if (!this.foe(f, e) || !this.canSee(f, e)) continue;
       const d = Math.hypot(e.x - f.x, e.z - f.z);
       if (d > spec.range || !this.clearShot(f.x, f.z, e.x, e.z)) continue;
@@ -346,12 +361,12 @@ export class Match {
   // Fuori dai muri: il cerchio del corpo viene spinto via dalle caselle piene, così scivola lungo i bordi.
   collide(f) {
     const R = BODY_R;
-    for (let pass = 0; pass < 2 && !f.flying; pass++) {
+    for (let pass = 0; pass < 2 && !this.flies(f); pass++) {
       const cx = Math.floor(f.x);
       const cz = Math.floor(f.z);
       for (let j = cz - 1; j <= cz + 1; j++) {
         for (let i = cx - 1; i <= cx + 1; i++) {
-          if (!this.blocked(i + 0.5, j + 0.5)) continue;
+          if (!this.blocked(i + 0.5, j + 0.5, f)) continue;
           const px = clamp(f.x, i, i + 1);
           const pz = clamp(f.z, j, j + 1);
           let dx = f.x - px;
@@ -362,7 +377,7 @@ export class Match {
             // finito dentro la casella: esce dal lato più vicino libero
             const sides = [[i - R - f.x, 0, i - 0.5, j + 0.5], [i + 1 + R - f.x, 0, i + 1.5, j + 0.5], [0, j - R - f.z, i + 0.5, j - 0.5], [0, j + 1 + R - f.z, i + 0.5, j + 1.5]]
               .sort((a, b) => Math.abs(a[0] + a[1]) - Math.abs(b[0] + b[1]));
-            const out = sides.find((s) => !this.blocked(s[2], s[3])) ?? sides[0];
+            const out = sides.find((s) => !this.blocked(s[2], s[3], f)) ?? sides[0];
             f.x += out[0];
             f.z += out[1];
             continue;
@@ -463,7 +478,7 @@ export class Match {
         break;
       case 'cone':
         this.on('cone', { f, spec, dir });
-        for (const e of this.fighters) {
+        for (const e of this.targets) {
           if (!this.foe(f, e) || !e.alive || !this.inCone(f, e, dir, spec) || !this.clearShot(f.x, f.z, e.x, e.z)) continue;
           this.hurt(e, spec.dmg * this.power(f), f, { spec, isSuper });
         }
@@ -548,7 +563,7 @@ export class Match {
       s.far += s.spec.speed * dt;
       if (!s.back) this.shotWalls(s, ox, oz);
       if (s.dead) continue;
-      for (const e of this.fighters) {
+      for (const e of this.targets) {
         if (!this.foe(s.owner, e) || !e.alive || s.hit.has(e)) continue;
         // le onde sono larghe di lato ma sottili in avanti
         const dx = e.x - s.x;
@@ -647,7 +662,7 @@ export class Match {
       p.tick -= dt;
       if (p.tick > 0) continue;
       p.tick += 0.5;
-      for (const e of this.fighters) {
+      for (const e of this.targets) {
         if (!this.foe(p.owner, e) || !e.alive || Math.hypot(e.x - p.x, e.z - p.z) > p.r) continue;
         this.hurt(e, p.dps * 0.5 * this.power(p.owner), p.owner, {});
       }
@@ -657,7 +672,7 @@ export class Match {
 
   // Esplosione: danno a tutti nel raggio (skip: chi è già stato colpito).
   blast(x, z, spec, owner, isSuper, skip = null) {
-    for (const e of this.fighters) {
+    for (const e of this.targets) {
       if (!this.foe(owner, e) || !e.alive || skip?.has(e)) continue;
       if (Math.hypot(e.x - x, e.z - z) > spec.area + 0.3 + e.big) continue;
       this.hurt(e, spec.dmg * this.power(owner), owner, { spec, isSuper });
@@ -781,9 +796,9 @@ export class Match {
   autoAim(f, spec) {
     const range = (spec.range ?? 4) + 1;
     let best = null;
-    for (const e of this.fighters) {
+    for (const e of this.targets) {
       if (!this.foe(f, e) || !this.canSee(f, e)) continue;
-      const d = Math.hypot(e.x - f.x, e.z - f.z);
+      const d = Math.hypot(e.x - f.x, e.z - f.z) - e.big;
       // chi è dietro un muro viene dopo gli altri
       const score = d + (spec.type === 'lob' || spec.type === 'rain' || this.clearShot(f.x, f.z, e.x, e.z) ? 0 : 6);
       if (d <= range && (!best || score < best.score)) best = { e, d, score };

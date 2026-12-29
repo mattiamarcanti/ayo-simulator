@@ -23,7 +23,7 @@ const ease = (t) => t * t * (3 - 2 * t);
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 
 // Pezzi di colori diversi in una geometria sola.
-class Builder {
+export class Builder {
   constructor() {
     this.THREE = getThree();
     this.parts = [];

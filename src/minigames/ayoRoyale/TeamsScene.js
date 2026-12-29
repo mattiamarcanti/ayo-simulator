@@ -1,0 +1,315 @@
+// Ayo Battle, Battaglia a Squadre: cinque contro cinque, vince chi distrugge il Palazzo degli altri. È la stessa partita della
+// Sopravvivenza (AyoRoyaleScene) con altre regole (teams.js), un'altra mappa (teamMap.js), torri e castelli in 3D
+// (teamView.js), altre scritte (teamHud.js) e i veicoli dei boss della Doppia Sopravvivenza (bossView.js).
+import { playMusic } from '../../audio/music.js';
+import { playSfx } from '../../audio/sfx.js';
+import { AYO_ID, characterName, getCharacters, statValues } from '../../characters.js';
+import { COLORS } from '../../config.js';
+import { goTo } from '../../scenes/nav.js';
+import { AyoRoyaleScene } from './AyoRoyaleScene.js';
+import { BOSSES } from './bosses.js';
+import { createMachines } from './bossView.js';
+import { TEAMS, teamTotal } from './modes.js';
+import { TeamHud } from './teamHud.js';
+import { TEAM_SIZE, generateTeamMap } from './teamMap.js';
+import { TEAM_COLORS, TeamWorld } from './teamView.js';
+import { TeamMatch } from './teams.js';
+
+const RED = '#ff6a75';
+const SEE_DEATH = 1.3; // secondi in cui, eliminati, si guarda ancora dove è successo
+// colpi di torri e cannoni, da preparare prima della partita
+const STRUCT_KIT = { attack: { kind: 'orb' }, super: { kind: 'cannonball' } };
+
+// Ayo e quattro compagni a caso, poi i cinque avversari (tra tutti i personaggi, anche quelli da sbloccare).
+export function pickTeams() {
+  const others = getCharacters().map((c) => c.id);
+  Phaser.Utils.Array.Shuffle(others);
+  return [AYO_ID, ...others].slice(0, TEAM_SIZE * 2);
+}
+
+export class TeamsScene extends AyoRoyaleScene {
+  constructor() {
+    super('AyoTeams');
+  }
+
+  get modeId() {
+    return TEAMS;
+  }
+
+  pickIds() {
+    return pickTeams();
+  }
+
+  makeMap() {
+    return generateTeamMap(this.seed);
+  }
+
+  // La bravura viene dall'Aura (DOTI), ma le due squadre sono tenute vicine: altrimenti deciderebbe il sorteggio.
+  makeMatch(map) {
+    const roster = this.ids.map((id, i) => ({
+      id, name: characterName(id), isPlayer: i === 0, kit: this.kitOf(id), skill: Math.max(0.45, Math.min(0.75, (statValues(id, 'traits').aura - 60) / 160 + 0.42 + Math.random() * 0.12)),
+    }));
+    return new TeamMatch({ map, roster, seed: this.seed + 1, on: (type, data) => this.onEvent(type, data) });
+  }
+
+  makeHud() {
+    return new TeamHud(this.stage);
+  }
+
+  // Maglie e anelli della squadra; Ayo resta in bianco, con l'anello azzurro chiaro.
+  viewOptions(f) {
+    if (f.isPlayer) return { color: '#5fe0ff', shirt: '#ffffff' };
+    return { color: TEAM_COLORS[f.team], shirt: f.team ? '#ff4a55' : '#4a8dff' };
+  }
+
+  introText() {
+    return 'Cinque contro cinque: abbattete le torri e distruggete il castello rosso, in alto';
+  }
+
+  get playZoom() {
+    return 1.22;
+  }
+
+  // Eliminato: un attimo dov'era, poi la piazza del castello. A fine partita: il Palazzo caduto.
+  get focus() {
+    if (this.endFocus) return this.endFocus;
+    if (this.me.waiting > 0 && this.match.time - this.me.deathTime < SEE_DEATH) return this.deathSpot ?? this.me;
+    return this.me;
+  }
+
+  create() {
+    this.endFocus = null;
+    this.deathSpot = null;
+    this.vehicles = 0;
+    this.toldShield = -9;
+    this.world = null;
+    super.create();
+    if (!this.arena) return; // sta ancora caricando
+    this.effects.friendly = (owner) => owner.team === this.me.team;
+    this.world = new TeamWorld(this.arena, this.match);
+    this.machines = createMachines();
+    this.events.once('shutdown', () => {
+      this.machines.forEach((m) => m.dispose());
+      this.machines = this.world = null;
+    });
+  }
+
+  // Anche i veicoli e i colpi delle torri si disegnano una volta durante la schermata iniziale.
+  warmEffects(x, z) {
+    const cool = this.effects.warmUp([...this.match.fighters.map((f) => f.kit), ...BOSSES.map((b) => b.kit), STRUCT_KIT], x, z);
+    for (const { group } of this.machines.values()) {
+      group.visible = true;
+      group.position.set(x, -9, z);
+      this.arena.scene.add(group);
+    }
+    return () => {
+      cool();
+      for (const { group } of this.machines.values()) {
+        group.removeFromParent();
+        group.visible = false;
+        group.position.set(0, 0, 0);
+      }
+    };
+  }
+
+  // ------------------------------------------------------------------ cosa succede nella partita
+
+  onEvent(type, e) {
+    const { effects, hud, me, world } = this;
+    if (!effects || !world) return;
+    switch (type) {
+      case 'shielded':
+        if (e.by !== me || this.match.time - this.toldShield < 2.5) return;
+        this.toldShield = this.match.time;
+        hud.message('ANCORA PROTETTA', COLORS.white, 1.1, 'Prima le torri davanti');
+        playSfx('bump');
+        return;
+      case 'structHit':
+        world.hit(e.s);
+        if (e.by !== me) return;
+        hud.damage(e.s, e.dmg, COLORS.white);
+        this.sfx('crack', e.s);
+        return;
+      case 'structDown':
+        this.onStructDown(e);
+        return;
+      case 'open':
+        if (e.barrier) world.openBarrier(e.barrier, effects);
+        return;
+      case 'ticket':
+        if (e.f !== me) return;
+        hud.message('VEICOLO PRONTO!', COLORS.grassLight, 3, 'Torna al castello e sali sulla piattaforma');
+        playSfx('superReady');
+        return;
+      case 'mount':
+        this.views[e.f.index].ride(this.machines.get(e.boss.id));
+        effects.emerge(e.f.x, e.f.z, e.f.big);
+        if (e.f === me) {
+          this.vehicles += 1;
+          hud.message(e.boss.name.toUpperCase(), COLORS.gold, 1.8, 'Più vita e più danni, finché dura');
+          playSfx('powerup');
+        } else if (e.f.team !== me.team) {
+          hud.message(e.boss.name.toUpperCase(), RED, 2, `${e.f.name} arriva ${e.boss.title}`);
+          playSfx('alarm');
+        }
+        return;
+      case 'unmount':
+        this.views[e.f.index].ride(null);
+        effects.debris(e.f.x, e.f.z, '#8b98ae', 22);
+        if (e.broken) effects.explode(e.f.x, e.f.z, 'petard', 2.4);
+        this.sfx('explosion', e.f);
+        if (e.f === me) hud.message(e.broken ? 'VEICOLO DISTRUTTO' : 'TEMPO FINITO', COLORS.white, 1.4, 'Continui a piedi');
+        return;
+      case 'respawn':
+        effects.heal(e.f);
+        if (e.f !== me) return;
+        this.stage.enabled = this.state === 'play';
+        hud.message('DI NUOVO IN CAMPO!', COLORS.grassLight, 1.1);
+        playSfx('powerup');
+        return;
+      case 'crateBack':
+        effects.spark(e.crate.x, e.crate.z, 'star', 6);
+        return;
+      case 'assault':
+        hud.message('ASSALTO FINALE!', '#ff9a3a', 3, 'Torri e castelli si rompono più in fretta');
+        playSfx('alarm');
+        return;
+      case 'end':
+        this.onEnd(e);
+        return;
+      case 'super':
+        if (e.f.boss) this.views[e.f.index].superTime = 0;
+        super.onEvent(type, e);
+        return;
+      default:
+        super.onEvent(type, e);
+    }
+  }
+
+  onStructDown({ s }) {
+    const { hud, me, match } = this;
+    this.world.down(s, this.effects);
+    this.sfx('explosion', s);
+    if (this.near(s)) this.arena.shake = 0.8;
+    if (s.kind === 'core') return; // ci pensa 'end'
+    const mine = s.team === me.team;
+    const left = match.towersLeft(s.team);
+    if (s.kind === 'cannon') {
+      if (!mine) hud.message('CANNONE DISTRUTTO!', COLORS.gold, 1.5);
+      return;
+    }
+    if (mine) {
+      hud.message(left ? 'TORRE PERSA' : 'CASTELLO SCOPERTO!', RED, 2.2, left ? `Ne restano ${left}` : 'Difendete il Palazzo');
+      playSfx('shrink');
+    } else {
+      hud.message(left ? 'TORRE DISTRUTTA!' : 'CASTELLO APERTO!', COLORS.gold, 2.4, left ? 'Si apre un altro pezzo del campo' : 'Distruggete il Palazzo');
+      playSfx('elimination');
+    }
+  }
+
+  onDeath({ f, by }) {
+    const { hud, me } = this;
+    this.effects.poof(f.x, f.z);
+    this.sfx('explosion', f);
+    const struct = by?.structure;
+    hud.kill(struct ? null : by, f, struct ? by.name.toUpperCase() : '?');
+    if (by === me) {
+      hud.message('ELIMINATO!', COLORS.gold, 1.4, f.name);
+      playSfx('elimination');
+    }
+    if (f !== me) return;
+    this.deathSpot = { x: f.x, z: f.z };
+    this.stage.enabled = false;
+    this.stage.release();
+    this.effects.hideAim();
+    playSfx('shrink');
+    hud.message('ELIMINATO', RED, 1.5, struct ? (by.kind === 'tower' ? 'da una torre' : 'da un cannone') : by ? `da ${by.name}` : null);
+  }
+
+  onEnd({ winner, why }) {
+    const { hud, me, match } = this;
+    const won = winner === me.team;
+    this.setState('over');
+    this.stage.enabled = false;
+    this.stage.release();
+    this.effects.hideAim();
+    this.music?.stop(0.6);
+    const core = match.core(1 - winner);
+    this.endFocus = { x: core.x, z: core.z + (core.team ? 2 : -2) };
+    this.arena.shake = 1;
+    for (const f of match.fighters) {
+      f.moveX = f.moveZ = 0;
+      if (f.team === winner) this.views[f.index].cheer = true;
+    }
+    hud.message(won ? 'VITTORIA!' : 'SCONFITTA', won ? COLORS.gold : RED, 3, why === 'time' ? 'Tempo scaduto' : won ? 'Il castello rosso è caduto' : 'Il vostro castello è caduto');
+    playSfx(won ? 'oneup' : 'gameover');
+  }
+
+  afterStep() {
+    if (this.state === 'over' && this.stateTime > 3.2) this.showEnd();
+  }
+
+  // ------------------------------------------------------------------ fine partita
+
+  // Le due squadre una accanto all'altra: eliminazioni fatte e subite.
+  showEnd() {
+    const { match, me } = this;
+    if (this.panel || this.finishing) return;
+    this.pauseButton.style.display = 'none';
+    this.music?.stop(0.2);
+    this.music = playMusic('kartStandings');
+    const won = match.winner === me.team;
+    const column = (team) => [
+      {
+        tag: 'li',
+        style: { background: TEAM_COLORS[team], color: COLORS.white },
+        children: [
+          { tag: 'span', className: 'name', text: team === me.team ? 'LA TUA SQUADRA' : 'AVVERSARI' },
+          { tag: 'span', text: `${match.teams[team].kills} elim. ${match.teams[team].towers} torri` },
+        ],
+      },
+      ...match.fighters.filter((f) => f.team === team).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((f) => ({
+        tag: 'li',
+        className: f === me ? 'me' : '',
+        children: [
+          { tag: 'canvas', image: this.faces.get(f), style: { height: '26px' } },
+          { tag: 'span', className: 'name', text: f.name },
+          { tag: 'span', className: 'kills', text: `${f.kills} / ${f.deaths}` },
+        ],
+      })),
+    ];
+    this.panel = this.stage.add({
+      className: 'veil dark',
+      children: [{
+        className: 'standings',
+        children: [
+          { tag: 'h2', className: won ? 'gold' : '', text: won ? 'VITTORIA!' : 'SCONFITTA' },
+          { tag: 'ol', style: { gridTemplate: `repeat(${TEAM_SIZE + 1}, 30px) / 1fr 1fr` }, children: [...column(me.team), ...column(1 - me.team)] },
+          { tag: 'button', className: 'green', text: 'Continua', onClick: () => this.finish() },
+        ],
+      }],
+    });
+  }
+
+  finish() {
+    if (this.finishing) return;
+    this.finishing = true;
+    const { me, match } = this;
+    const [mine, theirs] = [match.teams[me.team], match.teams[1 - me.team]];
+    const stats = {
+      mode: 'teams',
+      won: match.winner === me.team,
+      kills: me.kills,
+      deaths: me.deaths,
+      towers: mine.towers,
+      structures: mine.structures,
+      lostTowers: theirs.towers,
+      teamKills: mine.kills,
+      vehicles: this.vehicles,
+      damage: Math.round(me.damage),
+      survivedMs: Math.round(match.time * 1000),
+      map: this.mapName,
+    };
+    goTo(this, 'Results', { minigameId: this.minigameId, score: teamTotal('points', stats) + Math.floor(me.damage / 100), stats });
+  }
+}

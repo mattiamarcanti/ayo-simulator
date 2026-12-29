@@ -7,7 +7,7 @@
 // Le regole stanno in match.js (senza grafica), i bot in bots.js, la mappa in map.js, gli attacchi in kits.js,
 // gli ambienti in themes.js, il mondo 3D in arena.js, i personaggi in fighterView.js, i colpi in effects.js,
 // le scritte e i comandi in hud.js. Questa scena li mette insieme; Phaser qui fa solo da orologio.
-// La Doppia Sopravvivenza (DoubleScene.js) è una sottoclasse: cambia le parti in "cosa cambia da una modalità all'altra".
+// La Doppia Sopravvivenza (DoubleScene.js) e la Battaglia a Squadre (TeamsScene.js) sono sottoclassi: cambiano le parti in "cosa cambia da una modalità all'altra".
 import { playMusic } from '../../audio/music.js';
 import { playSfx } from '../../audio/sfx.js';
 import { AYO_ID, ayoGroupBonus, ayoSpecial, characterName, faceTexture, getCharacters, statValues } from '../../characters.js';
@@ -98,6 +98,11 @@ export class AyoRoyaleScene extends Phaser.Scene {
   // Quanto è larga l'inquadratura mentre si gioca.
   get playZoom() {
     return 1;
+  }
+
+  // Dove guarda la telecamera: { x, z }.
+  get focus() {
+    return this.viewer;
   }
 
   // La partita è ferma (si sta scegliendo un potenziamento).
@@ -587,7 +592,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
     const zoom = this.state === 'intro' ? 1.9 : this.playZoom;
     arena.zoom += (zoom - arena.zoom) * Math.min(1, dt * 2.2);
     const v = this.viewer;
-    arena.follow(v.x, v.z, dt);
+    arena.follow(this.focus.x, this.focus.z, dt);
     const inBush = v.alive && v.inBush;
     this.reveal = (this.reveal ?? 0) + ((inBush ? 2.4 : 0) - (this.reveal ?? 0)) * Math.min(1, dt * 12);
     arena.setReveal(v.x, v.z, this.reveal);
@@ -596,10 +601,11 @@ export class AyoRoyaleScene extends Phaser.Scene {
     if (this.warm < this.views.length) this.warmUp();
     else if (this.wantsStart) this.startCountdown();
     effects.update(dt, match);
+    this.world?.update(dt, me); // torri e castelli della Battaglia a Squadre
     arena.update(dt, match);
     arena.render();
     this.hud.draw(dt, {
-      match, me: this.me, viewer: v, arena, faces: this.faces,
+      match, me: this.me, viewer: v, arena, faces: this.faces, world: this.world,
       playing: this.state === 'play' || this.state === 'countdown',
       hideTop: this.state === 'intro',
       countdown: this.state === 'countdown' ? Math.max(0.01, COUNTDOWN - this.stateTime) : 0,

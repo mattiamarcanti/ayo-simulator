@@ -25,9 +25,11 @@ import { createRoyaleTextures } from './ayoRoyale/art.js';
 import { AyoRoyaleScene, KILL_MONEY, PLACE_MONEY } from './ayoRoyale/AyoRoyaleScene.js';
 import { DoubleScene } from './ayoRoyale/DoubleScene.js';
 import { DoubleSetupScene } from './ayoRoyale/DoubleSetupScene.js';
-import { BOSS_MONEY, MODES as ROYALE_MODES, SURVIVAL as AYO_ROYALE, WAVE_MONEY } from './ayoRoyale/modes.js';
+import { BOSS_MONEY, MODES as ROYALE_MODES, SURVIVAL as AYO_ROYALE, WAVE_MONEY, teamTotal } from './ayoRoyale/modes.js';
 import { RoyaleModesScene } from './ayoRoyale/RoyaleModesScene.js';
 import { RoyaleSetupScene } from './ayoRoyale/RoyaleSetupScene.js';
+import { TeamsScene } from './ayoRoyale/TeamsScene.js';
+import { TeamsSetupScene } from './ayoRoyale/TeamsSetupScene.js';
 import { createAyodokuTextures } from './ayodoku/art.js';
 import { AyodokuScene, MINIGAME_ID as AYODOKU, clockText } from './ayodoku/AyodokuScene.js';
 import { AyodokuLobbyScene } from './ayodoku/AyodokuLobbyScene.js';
@@ -90,15 +92,17 @@ export const MINIGAMES = [
     icon: 'royale:icon',
     createIcon: (scene) => createRoyaleTextures(scene),
     // prima la modalità, poi la sua schermata iniziale e la partita (in orizzontale)
-    scenes: [RoyaleModesScene, RoyaleSetupScene, AyoRoyaleScene, DoubleSetupScene, DoubleScene],
+    scenes: [RoyaleModesScene, RoyaleSetupScene, AyoRoyaleScene, DoubleSetupScene, DoubleScene, TeamsSetupScene, TeamsScene],
     sceneKey: 'RoyaleModes',
-    replayKey: (stats) => (stats.mode === 'double' ? 'DoubleSetup' : 'RoyaleSetup'),
+    replayKey: (stats) => ({ double: 'DoubleSetup', teams: 'TeamsSetup' }[stats.mode] ?? 'RoyaleSetup'),
     modes: ROYALE_MODES,
     // Sopravvivenza: monete secondo la posizione (500 al primo, 100 al decimo) più 20 per ogni eliminazione;
-    // Doppia Sopravvivenza: per ondata superata e per boss
-    scoreToPoints: (score, stats) => (stats?.mode === 'double'
-      ? (stats.waves ?? 0) * WAVE_MONEY + (stats.bosses ?? 0) * BOSS_MONEY
-      : (PLACE_MONEY[(stats?.position ?? 10) - 1] ?? 100) + (stats?.kills ?? 0) * KILL_MONEY),
+    // Doppia Sopravvivenza: per ondata superata e per boss; Battaglia a Squadre: vittoria o sconfitta più i bonus
+    scoreToPoints: (score, stats) => {
+      if (stats?.mode === 'double') return (stats.waves ?? 0) * WAVE_MONEY + (stats.bosses ?? 0) * BOSS_MONEY;
+      if (stats?.mode === 'teams') return teamTotal('money', stats);
+      return (PLACE_MONEY[(stats?.position ?? 10) - 1] ?? 100) + (stats?.kills ?? 0) * KILL_MONEY;
+    },
     // punti aura: il punteggio finale (già moltiplicato per la felicità) diviso 10, arrotondato per eccesso
     scoreToAura: (score) => Math.ceil(score / 10),
     resultRows: (stats) => (stats.mode === 'double' ? [
@@ -106,6 +110,11 @@ export const MINIGAMES = [
       ['BOSS', String(stats.bosses ?? 0)],
       ['ELIMINATI', String(stats.kills ?? 0)],
       ['COMPAGNO', characterName(stats.mate)],
+    ] : stats.mode === 'teams' ? [
+      ['PARTITA', stats.won ? 'VINTA!' : 'PERSA', stats.won ? COLORS.gold : COLORS.white],
+      ['ELIMINATI', String(stats.kills ?? 0)],
+      ['ELIMINATO', `${stats.deaths ?? 0} ${stats.deaths === 1 ? 'volta' : 'volte'}`],
+      ['TORRI DISTRUTTE', `${stats.towers ?? 0} su 6`],
     ] : [
       ['POSIZIONE', `${stats.position ?? '-'}° su ${stats.players ?? 10}`, stats.won ? COLORS.gold : COLORS.white],
       ['ELIMINATI', String(stats.kills ?? 0)],

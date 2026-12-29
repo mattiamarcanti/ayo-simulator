@@ -1,0 +1,381 @@
+// Ayo Battle, Battaglia a Squadre: le regole (senza grafica, come match.js). Cinque contro cinque: squadra 0 = Ayo, in basso;
+// squadra 1 = gli avversari, in alto. Vince chi distrugge il Palazzo nel castello degli altri (teamMap.js).
+//
+// - Torri e cannoni (structures) sono bersagli come i personaggi (Match.targets), ma si possono colpire solo quando sono
+//   "aperti" (isOpen): le prime due torri subito, le altre quando ne cade una della coppia davanti, il castello quando
+//   sono cadute tutte e sei. Sparano a chi entra nel loro raggio: un colpo che cade dall'alto, con il cerchio a terra.
+// - Le barriere fermano solo gli avversari: ogni metà si apre quando cade la torre che ha davanti.
+// - Qui la vita non torna da sola, ma tutti i colpi fanno meno male (HIT). Chi è eliminato aspetta nella piazza del suo
+//   castello (`waiting`) e poi rientra. I Cubi Potenza restano anche dopo l'eliminazione.
+// - Ogni VEHICLE_KILLS eliminazioni si ha diritto a un veicolo (`ticket`), uno di quelli dei boss: si prende sulla
+//   piattaforma del proprio castello e dura VEHICLE_TIME. Il veicolo ha la sua vita: se si rompe, chi guida resta in piedi
+//   con la vita che aveva.
+// - Da ASSAULT in poi torri e castelli si rompono sempre più in fretta, così la partita finisce.
+//
+// Eventi in più rispetto a Match: shielded, structHit, structDown, open, respawn, ticket, mount, unmount, assault.
+import { BOSSES } from './bosses.js';
+import { SIZE, T } from './map.js';
+import { Match } from './match.js';
+import { TeamBrain } from './teamBots.js';
+
+export const HIT = 0.22; // danni tra personaggi, rispetto alla Sopravvivenza
+const HIT_STRUCT = 0.55; // danni dei personaggi a torri e castello
+export const MAX_CUBES = 8;
+export const VEHICLE_KILLS = 5;
+export const VEHICLE_TIME = 30;
+const VEHICLE_HP = 0.35; // vita del veicolo rispetto al boss della Doppia Sopravvivenza
+const PAD_R = 1.1;
+const SHIELD = 2.5; // secondi senza danni appena rientrati
+const CRATE_BACK = 40; // secondi prima che una cassa rotta torni
+export const ASSAULT = 300;
+export const TIME_LIMIT = 540;
+
+const TOWER_SHOT = { type: 'lob', kind: 'orb', dmg: 430, range: 5.4, time: 0.6, area: 1.05 };
+const CANNON_SHOT = { type: 'lob', kind: 'cannonball', dmg: 560, range: 7, time: 0.95, area: 1.6, push: 4 };
+// Più indietro è la torre, più è robusta (line 0, 1, 2).
+const STRUCTS = {
+  tower: { name: 'Torre', hp: [15000, 15000, 16000], big: 0.75, shot: TOWER_SHOT, every: 1.15, muzzle: 3.3 },
+  cannon: { name: 'Cannone', hp: 7000, big: 0.7, shot: CANNON_SHOT, every: 2, muzzle: 1.5 },
+  core: { name: 'Palazzo', hp: 20000, big: 1.7 },
+};
+
+export const respawnTime = (time) => Math.min(16, 5 + time / 30);
+
+export class TeamMatch extends Match {
+  // roster: i cinque di Ayo (il primo è Ayo), poi i cinque avversari.
+  constructor(options) {
+    super(options);
+    const half = this.fighters.length / 2;
+    this.botVsBot = 1;
+    this.structures = this.map.buildings.map((b, i) => {
+      const s = STRUCTS[b.kind];
+      const hp = Array.isArray(s.hp) ? s.hp[b.line] : s.hp;
+      return {
+        ...b, ...s, structure: true, index: i, hp, maxHp: hp, alive: true, isOpen: false, wait: 0, target: null, lastHit: -99,
+        // come i personaggi, per i colpi
+        vx: 0, vz: 0, stun: 0, slow: 0, charge: 0, reveal: 0, calm: 0, cooldown: 0, attackTime: 9, inBush: false, kills: 0, damage: 0, dir: b.team ? Math.PI / 2 : -Math.PI / 2,
+      };
+    });
+    this.all = [...this.fighters, ...this.structures];
+    this.solid = new Map(); // casella -> struttura che la occupa
+    for (const s of this.structures) this.cells(s, (k) => this.solid.set(k, s));
+    this.barriers = this.map.barriers.map((b, index) => ({ ...b, index, open: false }));
+    this.barrierGrid = new Map();
+    for (const b of this.barriers) for (let x = b.x0; x < b.x1; x++) this.barrierGrid.set(b.z * SIZE + x, b);
+    this.teams = [0, 1].map((id) => ({ id, kills: 0, towers: 0, structures: 0 }));
+    this.assault = false;
+    this.fighters.forEach((f, i) => {
+      const team = i < half ? 0 : 1;
+      Object.assign(f, { team, slot: i % half, lane: i % 2, deaths: 0, towers: 0, streak: 0, ticket: false, waiting: 0, shield: 0, boss: null, vehicle: 0, saved: null });
+      this.toPiazza(f);
+      f.brain = f.isPlayer && !f.auto ? null : new TeamBrain(this, f);
+    });
+    this.refreshOpen(true);
+  }
+
+  // ------------------------------------------------------------------ cosa cambia rispetto alla Sopravvivenza
+
+  brainFor() {
+    return null; // si mettono nel costruttore, quando c'è tutto
+  }
+
+  foe(a, b) {
+    return a.team !== b.team;
+  }
+
+  get targets() {
+    return this.all;
+  }
+
+  get regen() {
+    return 0;
+  }
+
+  cloudHurts() {
+    return false;
+  }
+
+  updateZone() {}
+
+  // I veicoli volanti passano sopra i muri, ma non oltre le barriere, le mura e il bordo.
+  flies() {
+    return false;
+  }
+
+  blocked(x, z, f = null) {
+    const t = this.tile(x, z);
+    if (t === T.KEEP) return true;
+    const k = Math.floor(z) * SIZE + Math.floor(x);
+    const b = this.barrierGrid.get(k);
+    if (b && !b.open && f && f.team !== b.team) return true;
+    if (f?.flying) return false;
+    return super.blocked(x, z) || Boolean(this.solid.get(k)?.alive);
+  }
+
+  canSee(a, b) {
+    return b.structure ? b.alive && b.isOpen : super.canSee(a, b);
+  }
+
+  power(f) {
+    return f.structure || f.boss ? 1 : super.power(f);
+  }
+
+  addCharge(f, dmg) {
+    // i colpi fanno meno danni: la Super si carica come nelle altre modalità
+    if (!f.structure) super.addCharge(f, (dmg / HIT) * (f.boss ? 1 : 0.85));
+  }
+
+  gainCube(f) {
+    if (f.cubes >= MAX_CUBES) return;
+    if (!f.boss) {
+      super.gainCube(f);
+      return;
+    }
+    // la vita in più è di chi guida, non del veicolo
+    const { hp, maxHp } = f;
+    super.gainCube(f);
+    f.saved.hp += f.hp - hp;
+    f.saved.maxHp += f.maxHp - maxHp;
+    Object.assign(f, { hp, maxHp });
+  }
+
+  push(f, dir, force = 0) {
+    if (!f.structure) super.push(f, dir, f.boss ? force * 0.15 : force);
+  }
+
+  // ------------------------------------------------------------------ campo
+
+  cells(s, each) {
+    for (let z = Math.floor(s.z - s.h / 2 + 0.01); z < s.z + s.h / 2 - 0.01; z++) {
+      for (let x = Math.floor(s.x - s.w / 2 + 0.01); x < s.x + s.w / 2 - 0.01; x++) each(z * SIZE + x);
+    }
+  }
+
+  towersLeft(team) {
+    return this.structures.filter((s) => s.team === team && s.kind === 'tower' && s.alive).length;
+  }
+
+  // Cosa si può attaccare e quali barriere sono aperte, dopo che è caduta una torre.
+  refreshOpen(silent = false) {
+    for (const s of this.structures) {
+      const front = this.structures.filter((o) => o.team === s.team && o.kind === 'tower' && o.line === s.line - 1);
+      const open = s.kind === 'tower' ? s.line === 0 || front.some((o) => !o.alive) : this.towersLeft(s.team) === 0;
+      if (open && !s.isOpen) {
+        s.isOpen = true;
+        if (!silent && s.alive) this.on('open', { s });
+      }
+    }
+    for (const b of this.barriers) {
+      if (b.open) continue;
+      b.open = b.gate ? this.towersLeft(b.team) === 0
+        : !this.structures.find((s) => s.team === b.team && s.kind === 'tower' && s.line === b.line && s.side === b.side).alive;
+      if (b.open && !silent) this.on('open', { barrier: b });
+    }
+  }
+
+  core(team) {
+    return this.structures.find((s) => s.team === team && s.kind === 'core');
+  }
+
+  freeSpot(x, z, f = null) {
+    for (let r = 0; r < 9; r += 0.5) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const px = Math.floor(x + Math.cos(a) * r) + 0.5;
+        const pz = Math.floor(z + Math.sin(a) * r) + 0.5;
+        if (!isNaN(px) && !this.blocked(px, pz, f)) return [px, pz];
+      }
+    }
+    return [x, z];
+  }
+
+  // Nel posto che gli spetta nella piazza del suo castello, girato verso il campo.
+  toPiazza(f) {
+    const p = this.map.waits[f.team][f.slot];
+    Object.assign(f, { x: p.x, z: p.z, vx: 0, vz: 0, moveX: 0, moveZ: 0, pushX: 0, pushZ: 0, dash: null, slash: null, dir: f.team ? Math.PI / 2 : -Math.PI / 2 });
+  }
+
+  // ------------------------------------------------------------------ ciclo
+
+  step(dt) {
+    super.step(dt);
+    if (this.over) return;
+    for (const f of this.fighters) {
+      f.shield = Math.max(0, f.shield - dt);
+      if (f.waiting > 0) {
+        f.waiting -= dt;
+        if (f.waiting <= 0) this.respawn(f);
+      } else if (f.alive) this.updateVehicle(f, dt);
+    }
+    for (const s of this.structures) if (s.alive && s.shot) this.updateStructure(s, dt);
+    for (const c of this.crates) {
+      if (c.alive || (c.back -= dt) > 0) continue;
+      if (this.fighters.some((f) => f.alive && Math.hypot(f.x - c.x, f.z - c.z) < 1.5)) continue;
+      c.alive = true;
+      c.hp = c.maxHp;
+      this.on('crateBack', { crate: c });
+    }
+    if (!this.assault && this.time > ASSAULT) {
+      this.assault = true;
+      this.on('assault', {});
+    }
+    if (this.time > TIME_LIMIT) this.end(this.leader(), 'time');
+  }
+
+  // Chi è avanti: più torri distrutte, poi il Palazzo messo meglio, poi più eliminazioni.
+  leader() {
+    const [a, b] = this.teams;
+    const diff = a.structures - b.structures || this.core(0).hp - this.core(1).hp || a.kills - b.kills || 1;
+    return diff > 0 ? 0 : 1;
+  }
+
+  end(team, why) {
+    this.over = true;
+    this.winner = team;
+    this.on('end', { winner: team, why });
+  }
+
+  updateStructure(s, dt) {
+    s.attackTime += dt;
+    s.wait -= dt;
+    const inside = (e) => e && e.alive && e.shield <= 0 && Math.hypot(e.x - s.x, e.z - s.z) <= s.shot.range;
+    if (!inside(s.target)) {
+      s.target = null;
+      let low = Infinity;
+      for (const e of this.fighters) {
+        if (e.team === s.team || !inside(e)) continue;
+        const d = Math.hypot(e.x - s.x, e.z - s.z);
+        if (d < low) [s.target, low] = [e, d];
+      }
+      if (s.target) s.wait = Math.max(s.wait, 0.35); // un attimo per accorgersene
+    }
+    if (!s.target || s.wait > 0) return;
+    s.wait = s.every;
+    const a = this.lead(s, s.target, s.shot, 0.7);
+    this.use(s, s.shot, a.dir, a.dist, true);
+  }
+
+  // ------------------------------------------------------------------ veicoli
+
+  freeVehicles() {
+    return BOSSES.filter((b) => !this.fighters.some((f) => f.boss === b));
+  }
+
+  updateVehicle(f, dt) {
+    if (f.boss) {
+      f.vehicle -= dt;
+      f.charge = Math.min(1, f.charge + dt / 10);
+      if (f.boss.crush && Math.hypot(f.vx, f.vz) > 0.3) {
+        this.breakAround(f.x, f.z, f.boss.crush);
+        for (const c of this.crates) if (c.alive && Math.hypot(c.x - f.x, c.z - f.z) < f.boss.crush + 0.6) this.hurtCrate(c, 9999, f);
+      }
+      if (f.vehicle <= 0) this.unmount(f, false);
+      return;
+    }
+    if (!f.ticket) return;
+    const pad = this.map.garages[f.team];
+    if (Math.hypot(f.x - pad.x, f.z - pad.z) < PAD_R) this.mount(f);
+  }
+
+  mount(f) {
+    const free = this.freeVehicles();
+    if (!free.length) return;
+    const boss = free[Math.floor(this.rng() * free.length)];
+    const hp = Math.round(boss.kit.hp * VEHICLE_HP);
+    f.saved = { kit: f.kit, hp: f.hp, maxHp: f.maxHp };
+    Object.assign(f, { ticket: false, boss, kit: boss.kit, big: boss.big, flying: Boolean(boss.flying), hp, maxHp: hp, vehicle: VEHICLE_TIME, charge: 0.5, ammo: 3, dash: null, slash: null });
+    this.on('mount', { f, boss });
+  }
+
+  // Fine del tempo o veicolo distrutto: torna com'era quando è salito.
+  unmount(f, broken) {
+    const { boss } = f;
+    Object.assign(f, { boss: null, ...f.saved, saved: null, big: 0, flying: false, vehicle: 0, charge: 0, shield: 1 });
+    if (this.blocked(f.x, f.z, f)) [f.x, f.z] = this.freeSpot(f.x, f.z, f);
+    this.on('unmount', { f, boss, broken });
+  }
+
+  // ------------------------------------------------------------------ danni
+
+  hurt(f, amount, by, options = {}) {
+    if (f.structure) {
+      this.hurtStructure(f, amount, by);
+      return;
+    }
+    if (f.shield > 0) return;
+    const { stun, slow } = f;
+    super.hurt(f, amount * (by?.structure ? 1 : HIT), by, options);
+    if (f.boss) {
+      f.stun = Math.max(stun, Math.min(f.stun, (options.spec?.stun ?? 0) * 0.3));
+      f.slow = Math.max(slow, Math.min(f.slow, (options.spec?.slow ?? 0) * 0.5));
+    }
+  }
+
+  hurtStructure(s, amount, by) {
+    if (!s.alive || this.over) return;
+    if (!s.isOpen) {
+      if (this.time - (s.told ?? -9) > 0.6) {
+        s.told = this.time;
+        this.on('shielded', { s, by });
+      }
+      return;
+    }
+    const late = Math.max(0, this.time - ASSAULT);
+    const dmg = Math.min(s.hp, Math.round(amount * HIT_STRUCT * (this.assault ? 1.5 + late / 60 : 1)));
+    s.hp -= dmg;
+    s.lastHit = this.time;
+    by.damage += dmg;
+    this.addCharge(by, dmg * 0.5);
+    this.on('structHit', { s, by, dmg });
+    if (s.hp > 0) return;
+    s.alive = false;
+    s.hp = 0;
+    by.towers = (by.towers ?? 0) + 1;
+    const team = this.teams[by.team];
+    team.structures += 1;
+    if (s.kind === 'tower') team.towers += 1;
+    this.on('structDown', { s, by });
+    if (s.kind === 'core') this.end(by.team, 'core');
+    else this.refreshOpen();
+  }
+
+  hurtCrate(c, amount, by) {
+    super.hurtCrate(c, amount, by);
+    if (!c.alive && !(c.back > 0)) c.back = CRATE_BACK;
+  }
+
+  kill(f, by) {
+    if (f.boss) {
+      this.unmount(f, true);
+      return;
+    }
+    const killer = by && !by.structure ? by : this.time - (f.lastHitTime ?? -9) < 5 && !f.lastHitBy?.structure ? f.lastHitBy : null;
+    f.alive = false;
+    f.hp = 0;
+    f.deaths += 1;
+    f.deathTime = this.time;
+    f.waiting = respawnTime(this.time);
+    this.teams[1 - f.team].kills += 1;
+    if (killer) {
+      killer.kills += 1;
+      killer.streak += 1;
+      if (killer.streak >= VEHICLE_KILLS && !killer.boss && !killer.ticket) {
+        killer.streak = 0;
+        killer.ticket = true;
+        this.on('ticket', { f: killer });
+      }
+    }
+    this.dropCube(f.x, f.z);
+    this.on('death', { f, by: killer ?? by });
+    this.toPiazza(f);
+  }
+
+  respawn(f) {
+    Object.assign(f, {
+      waiting: 0, alive: true, hp: f.maxHp, ammo: 3, cooldown: 0, calm: 9, reveal: 0, slow: 0, stun: 0, haste: 0, attackTime: 9, lastHitBy: null, shield: SHIELD,
+    });
+    this.toPiazza(f);
+    f.brain?.reset?.();
+    this.on('respawn', { f });
+  }
+}

@@ -14,7 +14,7 @@ import { MODES } from './modes.js';
 const MARGIN = 16;
 const HEADER_H = 56;
 const TITLE_H = 40;
-const CARD_H = 156;
+const CARD_H = 156; // sugli schermi bassi le card si accorciano
 const GAP = 14;
 const ICON = 72; // icone 36×36, ingrandite 2×
 
@@ -38,13 +38,16 @@ export class RoyaleModesScene extends Phaser.Scene {
     pixelText(this, left + 56, midY, 'Ayo Battle').setOrigin(0, 0.5);
     pixelText(this, cx, headerBottom + 2 + TITLE_H / 2, "SCEGLI LA MODALITA'", { size: TEXT_SIZE.small, color: COLORS.gold }).setOrigin(0.5);
     const cardW = evenDown(Math.min(420, right - left));
-    MODES.forEach((mode, i) => this.createCard(mode, cx, headerBottom + 2 + TITLE_H + i * (CARD_H + GAP) + CARD_H / 2, cardW));
+    const top = headerBottom + 2 + TITLE_H;
+    const room = this.scale.height - safe.bottom - 8 - top - GAP * (MODES.length - 1);
+    const cardH = evenDown(Math.min(CARD_H, room / MODES.length));
+    MODES.forEach((mode, i) => this.createCard(mode, cx, top + i * (cardH + GAP) + cardH / 2, cardW, cardH));
     restartOnResize(this);
     enterScene(this);
   }
 
-  createCard(mode, x, y, cardW) {
-    const card = new PixelButton(this, x, y, { width: cardW, height: CARD_H, face: COLORS.teal, onClick: () => goTo(this, mode.setupKey) });
+  createCard(mode, x, y, cardW, cardH) {
+    const card = new PixelButton(this, x, y, { width: cardW, height: cardH, face: COLORS.teal, onClick: () => goTo(this, mode.setupKey) });
     const iconX = -cardW / 2 + 12;
     const box = new Phaser.GameObjects.Graphics(this);
     box.fillStyle(hex(COLORS.ink)).fillRect(iconX - 2, -ICON / 2 - 2, ICON + 4, ICON + 4);

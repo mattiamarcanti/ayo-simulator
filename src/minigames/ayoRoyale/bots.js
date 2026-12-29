@@ -232,7 +232,7 @@ export class BotBrain {
   goTo(x, z, near = false) {
     const { m, f } = this;
     this.goal = { x, z };
-    if (f.flying) {
+    if (m.flies(f)) {
       this.way = { x, z }; // dritto, sopra a tutto
       return;
     }
@@ -253,7 +253,7 @@ export class BotBrain {
     queue[tail++] = start;
     let found = -1;
     const avoidCloud = m.cloudHurts(f) && m.inZone(f.x, f.z, 0.5);
-    const free = (i, j) => i >= 0 && j >= 0 && i < SIZE && j < SIZE && !m.blocked(i + 0.5, j + 0.5);
+    const free = (i, j) => i >= 0 && j >= 0 && i < SIZE && j < SIZE && !m.blocked(i + 0.5, j + 0.5, f);
     while (head < tail && found < 0) {
       const k = queue[head++];
       const cx = k % SIZE;
@@ -302,7 +302,7 @@ export class BotBrain {
     for (let s = 0.3; s < d; s += 0.3) {
       const px = f.x + (dx * s) / d;
       const pz = f.z + (dz * s) / d;
-      if (m.blocked(px + nx, pz + nz) || m.blocked(px - nx, pz - nz)) return false;
+      if (m.blocked(px + nx, pz + nz, f) || m.blocked(px - nx, pz - nz, f)) return false;
     }
     return true;
   }
@@ -347,7 +347,7 @@ export class BotBrain {
       const k = Math.max(-1, Math.min(1, (d - want) / 1.5));
       x = (dx / d) * k + (-dz / d) * this.strafe * 0.8;
       z = (dz / d) * k + (dx / d) * this.strafe * 0.8;
-      if (m.blocked(f.x + x * 0.8, f.z + z * 0.8) || !m.inZone(f.x + x, f.z + z, 0.5)) this.strafe *= -1;
+      if (m.blocked(f.x + x * 0.8, f.z + z * 0.8, f) || !m.inZone(f.x + x, f.z + z, 0.5)) this.strafe *= -1;
     }
     f.moveX = x;
     f.moveZ = z;
@@ -360,7 +360,7 @@ export class BotBrain {
     if (f.cooldown > 0) return;
     const t = this.target;
     if (t && this.react <= 0 && m.canSee(f, t)) {
-      const d = Math.hypot(t.x - f.x, t.z - f.z);
+      const d = Math.hypot(t.x - f.x, t.z - f.z) - t.big;
       if (m.canSuper(f) && this.wantsSuper(d, t)) {
         const a = this.aim(t, f.kit.super);
         m.useSuper(f, a.dir, a.dist);

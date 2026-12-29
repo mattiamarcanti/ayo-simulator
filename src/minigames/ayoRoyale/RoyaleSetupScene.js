@@ -1,7 +1,7 @@
-// Schermata iniziale della Sopravvivenza di Ayo Battle (la modalità si sceglie prima, in RoyaleModesScene; in verticale come il resto del gioco): cosa si fa, i dieci di questa
-// partita, i comandi e "Gioca!". Intanto si scaricano three.js e i personaggi 3D. La partita poi è in
-// orizzontale (stage.js).
-import { faceTexture, modelPath } from '../../characters.js';
+// Schermata iniziale della Sopravvivenza di Ayo Battle (la modalità si sceglie prima, in RoyaleModesScene), in verticale
+// come il resto del gioco: cosa si fa, i dieci di questa partita, i comandi e "Gioca!". Intanto si scaricano three.js e i
+// personaggi 3D. La partita poi è in orizzontale (stage.js). TeamsSetupScene la riusa con altri testi.
+import { AYO_ID, faceTexture, modelPath } from '../../characters.js';
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { getEquipped, getScoreMultiplier } from '../../save.js';
 import { enterScene, goTo, restartOnResize } from '../../scenes/nav.js';
@@ -28,12 +28,32 @@ const HELP = [
 ];
 
 export class RoyaleSetupScene extends Phaser.Scene {
-  constructor() {
-    super('RoyaleSetup');
+  constructor(key = 'RoyaleSetup') {
+    super(key);
+  }
+
+  get title() {
+    return 'Sopravvivenza';
+  }
+
+  get gameKey() {
+    return 'AyoRoyale';
+  }
+
+  get intro() {
+    return 'Dieci in una mappa sempre diversa, che si restringe piano piano. Vince l\'ultimo che resta!';
+  }
+
+  get help() {
+    return HELP;
+  }
+
+  pickIds() {
+    return pickRoster();
   }
 
   init(data) {
-    this.ids = data?.ids ?? pickRoster();
+    this.ids = data?.ids ?? this.pickIds();
   }
 
   create() {
@@ -72,13 +92,14 @@ export class RoyaleSetupScene extends Phaser.Scene {
     g.fillStyle(hex(COLORS.slate)).fillRect(0, L.headerBottom, L.W, 2);
     const midY = L.safe.top + HEADER_H / 2;
     new PixelButton(this, L.left + 22, midY, { width: 44, height: 44, icon: iconKey('back'), onClick: () => goTo(this, 'RoyaleModes') });
-    pixelText(this, L.left + 56, midY, 'Sopravvivenza').setOrigin(0, 0.5);
+    const fits = L.left + 56 + this.title.length * TEXT_SIZE.normal <= L.right;
+    pixelText(this, L.left + 56, midY, this.title, { size: fits ? TEXT_SIZE.normal : TEXT_SIZE.small }).setOrigin(0, 0.5);
   }
 
   createIntro(y) {
     const { L } = this;
     const width = L.right - L.left;
-    const t = pixelText(this, L.left, y, 'Dieci in una mappa sempre diversa, che si restringe piano piano. Vince l\'ultimo che resta!', { size: TEXT_SIZE.small, color: COLORS.white, wrapWidth: width, lineSpacing: 5 });
+    const t = pixelText(this, L.left, y, this.intro, { size: TEXT_SIZE.small, color: COLORS.white, wrapWidth: width, lineSpacing: 5 });
     let bottom = y + Math.ceil(t.height);
     const mult = getScoreMultiplier();
     if (mult > 1) {
@@ -86,6 +107,15 @@ export class RoyaleSetupScene extends Phaser.Scene {
       bottom += 18;
     }
     return bottom;
+  }
+
+  face(cx, cy, size, id, { fill = hex(COLORS.slate), border = null } = {}) {
+    const g = this.add.graphics();
+    g.fillStyle(fill, 1).fillRoundedRect(cx - size / 2, cy - size / 2, size, size, 6);
+    if (border) g.lineStyle(2, hex(border), 1).strokeRoundedRect(cx - size / 2, cy - size / 2, size, size, 6);
+    const key = faceTexture(this, id, id === AYO_ID ? getEquipped() : null);
+    const src = this.textures.get(key).getSourceImage();
+    this.add.image(cx, cy, key).setScale(Math.max(1, Math.floor((size - 4) / Math.max(src.width, src.height))));
   }
 
   // Le facce dei dieci di questa partita: Ayo per primo.
@@ -98,12 +128,7 @@ export class RoyaleSetupScene extends Phaser.Scene {
     this.ids.forEach((id, i) => {
       const cx = L.left + cell * (i % cols) + cell / 2;
       const cy = top + 18 + Math.floor(i / cols) * (face + 8) + face / 2;
-      const g = this.add.graphics();
-      g.fillStyle(i === 0 ? 0x2f5fae : hex(COLORS.slate), 1).fillRoundedRect(cx - face / 2, cy - face / 2, face, face, 6);
-      if (i === 0) g.lineStyle(2, hex(COLORS.gold), 1).strokeRoundedRect(cx - face / 2, cy - face / 2, face, face, 6);
-      const key = faceTexture(this, id, i === 0 ? getEquipped() : null);
-      const src = this.textures.get(key).getSourceImage();
-      this.add.image(cx, cy, key).setScale(Math.max(1, Math.floor((face - 4) / Math.max(src.width, src.height))));
+      this.face(cx, cy, face, id, i === 0 ? { fill: 0x2f5fae, border: COLORS.gold } : {});
     });
     return top + 18 + Math.ceil(this.ids.length / cols) * (face + 8);
   }
@@ -112,7 +137,7 @@ export class RoyaleSetupScene extends Phaser.Scene {
     const { L } = this;
     pixelText(this, L.left, top, 'COME SI GIOCA', { size: TEXT_SIZE.small, color: COLORS.gold });
     let y = top + 18;
-    for (const [label, color, text] of HELP) {
+    for (const [label, color, text] of this.help) {
       const t = pixelText(this, L.left + 80, y, text, { size: TEXT_SIZE.small, color: COLORS.mist, wrapWidth: L.right - L.left - 80, lineSpacing: 4 });
       // se non c'è più posto (schermi piccoli) ci si ferma: c'è tutto nella guida
       if (y + t.height > bottom) {
@@ -133,7 +158,7 @@ export class RoyaleSetupScene extends Phaser.Scene {
     loadKartModels(this.ids, (v) => bar.set(v))
       .then((models) => {
         bar.set(1);
-        this.time.delayedCall(180, () => goTo(this, 'AyoRoyale', { ids: this.ids, models }));
+        this.time.delayedCall(180, () => goTo(this, this.gameKey, { ids: this.ids, models }));
       })
       .catch(() => {
         bar.destroy();
