@@ -62,5 +62,7 @@ jobs:
             .claude/**
             piskels/**
             supabase/**
+            tools/**
+            wrangler.jsonc
             .nojekyll
             *.md

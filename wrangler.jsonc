@@ -1,0 +1,9 @@
+// Sito di prova su Cloudflare (vedi CLOUDFLARE.md): solo file statici, quelli che tools/build-test.sh mette in dist/.
+{
+  "name": "ayo-simulator-test", // deve essere uguale al nome del progetto nella dashboard
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  }
+}
