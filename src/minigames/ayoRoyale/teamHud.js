@@ -236,26 +236,23 @@ export class TeamHud extends Hud {
     this.circle(px(me.x), pz(me.z), 3.2, COLORS.white, COLORS.ink, 1.5);
   }
 
-  // Freccia sul bordo: dorata verso la prossima torre da attaccare, rossa verso il proprio castello se è attaccato.
+  // Freccia sul bordo: Ayo è il jolly, e la freccia gli dice dove serve (Coach.call in teamBots.js). Dorata verso la torre da
+  // attaccare, azzurra verso una torre della sua squadra da difendere, rossa verso il proprio castello se è attaccato.
   drawGoal({ match, me, arena }) {
     // le scritte grandi hanno la precedenza; con un veicolo da ritirare ci sono il cartello e le frecce a terra
     const { raid } = match.teams[me.team];
     if (!me.alive || (!raid && (me.ticket || this.messages.length))) return;
-    let to = raid ? match.core(me.team) : null;
-    let low = Infinity;
-    if (!raid) for (const s of match.structures) {
-      if (s.team === me.team || !s.alive || !s.isOpen) continue;
-      const d = Math.hypot(s.x - me.x, s.z - me.z) - (s.kind === 'core' ? 6 : 0);
-      if (d < low) [to, low] = [s, d];
-    }
+    const { s: to, defend } = raid ? { s: match.core(me.team), defend: true } : match.coaches[me.team].call(me);
     if (!to) return;
     const { edge, arrow } = SurvivalHud.prototype;
     const at = edge.call(this, arena.project(to.x, 1, to.z));
     if (!at) return;
-    const color = raid ? '#ff6a75' : COLORS.gold;
+    const color = raid ? '#ff6a75' : defend ? SOFT[0] : COLORS.gold;
     arrow.call(this, at, color, 13 + Math.sin(this.time * 6) * 1.5);
-    const x = Math.max(60, Math.min(this.stage.W - 60, at.x - Math.cos(at.a) * 34));
-    this.text(raid ? 'DIFENDI!' : to.name.toUpperCase(), x, at.y - Math.sin(at.a) * 24, { color });
+    const label = raid ? 'DIFENDI!' : defend ? 'SERVE AIUTO' : to.name.toUpperCase();
+    const half = textWidth(label, 8) / 2;
+    const x = Math.max(half + 12, Math.min(this.stage.W - half - 12, at.x - Math.cos(at.a) * (half + 18)));
+    this.text(label, x, at.y - Math.sin(at.a) * 24, { color });
   }
 
   drawWaiting(me) {

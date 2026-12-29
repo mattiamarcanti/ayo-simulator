@@ -103,7 +103,7 @@ export function generateTeamMap(seed) {
   }
 
   const both = (o) => [flip(o), o]; // [squadra 0, squadra 1]
-  const waits = both({ x: 0, z: 0 }).map((_, team) => WAIT.map(([x, z]) => (team ? { x, z } : flip({ x, z }))));
+  const waits = both({ x: 0, z: 0 }).map((_, team) => WAIT.map(([x, z]) => (team ? { x, z } : { x, z: N - z })));
   return {
     seed, size: N, tiles, layout, buildings, barriers, crates, waits,
     garages: both(GARAGE),

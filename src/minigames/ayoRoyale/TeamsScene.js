@@ -17,6 +17,7 @@ import { TeamMatch, levelOf } from './teams.js';
 
 const RED = '#ff6a75';
 const COLUMNS = [['LIV.', 32], ['ELIM.', 40], ['MORTI', 44], ['ASSIST', 52]]; // tabella finale: titolo e larghezza
+const EDGE = 0.1; // bravura in più per i compagni e in meno per gli avversari: un aiuto a chi gioca (richiesta dell'autore)
 const SEE_DEATH = 1.3; // secondi in cui, eliminati, si guarda ancora dove è successo
 // colpi di torri e cannoni, da preparare prima della partita
 const STRUCT_KIT = { attack: { kind: 'orb' }, super: { kind: 'cannonball' } };
@@ -47,8 +48,9 @@ export class TeamsScene extends AyoRoyaleScene {
 
   // La bravura viene dall'Aura (DOTI), ma le due squadre sono tenute vicine: altrimenti deciderebbe il sorteggio.
   makeMatch(map) {
+    const skill = (id) => Math.max(0.45, Math.min(0.75, (statValues(id, 'traits').aura - 60) / 160 + 0.42 + Math.random() * 0.12));
     const roster = this.ids.map((id, i) => ({
-      id, name: characterName(id), isPlayer: i === 0, kit: this.kitOf(id), skill: Math.max(0.45, Math.min(0.75, (statValues(id, 'traits').aura - 60) / 160 + 0.42 + Math.random() * 0.12)),
+      id, name: characterName(id), isPlayer: i === 0, kit: this.kitOf(id), skill: skill(id) + (i < TEAM_SIZE ? EDGE : -EDGE),
     }));
     return new TeamMatch({ map, roster, seed: this.seed + 1, on: (type, data) => this.onEvent(type, data) });
   }
@@ -121,6 +123,8 @@ export class TeamsScene extends AyoRoyaleScene {
     switch (type) {
       case 'shielded':
         if (e.by !== me || this.match.time - this.toldShield < 2.5) return;
+        // in mezzo a uno scontro sono colpi finiti lì per caso: la scritta coprirebbe chi si sta combattendo
+        if (this.match.fighters.some((f) => f.team !== me.team && this.match.canSee(me, f) && Math.hypot(f.x - me.x, f.z - me.z) < 9)) return;
         this.toldShield = this.match.time;
         if (e.far) hud.message('TROPPO LONTANO', COLORS.white, 1.1, 'Entra nel cerchio per colpire');
         else hud.message('ANCORA PROTETTA', COLORS.white, 1.1, 'Prima le torri davanti');

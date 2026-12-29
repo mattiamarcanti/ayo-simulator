@@ -68,8 +68,8 @@ export const KITS = {
   },
   tota: {
     hp: 4700, speed: 3.1, reload: 1.7,
-    attack: { name: 'No Understand', text: 'Due punti interrogativi esplosivi, più o meno dove mira.', type: 'rain', kind: 'question', n: 2, scatter: 0.9, dmg: 640, range: 7, time: 0.7, area: 1.2 },
-    super: { name: 'You Girl', text: 'Un cuore gigante che stordisce tutti quelli che attraversa.', type: 'burst', kind: 'heart', n: 1, dmg: 1000, range: 10, speed: 13, r: 0.6, pierce: true, stun: 2 },
+    attack: { name: 'No Understand', text: 'Due punti interrogativi esplosivi, più o meno dove mira.', type: 'rain', kind: 'question', n: 2, scatter: 0.9, dmg: 540, range: 7, time: 0.7, area: 1.1 },
+    super: { name: 'You Girl', text: 'Un cuore gigante che attraversa i nemici.', type: 'burst', kind: 'heart', n: 1, dmg: 900, range: 9, speed: 13, r: 0.6, pierce: true },
     superNeed: 3700,
   },
   olise: {

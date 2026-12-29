@@ -7,6 +7,8 @@
 // - Il cerchio di una struttura (`range`) vale nei due sensi: da fuori non ti colpisce e non la colpisci (`far` in
 //   shielded). Prima si abbattevano quasi sempre da lontano, senza rischiare niente. Chi ha ancora il lucchetto non spara.
 // - Castello attaccato (`raid` di teams): cannoni o Palazzo colpiti da poco, o avversari nella piazza.
+// - Ruoli (LANES): due giocano a sinistra, due a destra e il jolly va dove serve (teamBots.js). Il jolly è Ayo.
+// - Il vantaggio conta: l'assalto finale è graduale. Prima buttava giù tutto in pochi secondi e vinceva chi capitava.
 // - Le barriere fermano solo gli avversari: ogni metà si apre quando cade la torre che ha davanti.
 // - Qui la vita non torna da sola, ma tutti i colpi fanno meno male (HIT). Chi è eliminato aspetta nella piazza del suo
 //   castello (`waiting`) e poi rientra. I Cubi Potenza restano anche dopo l'eliminazione.
@@ -21,9 +23,11 @@
 import { BOSSES } from './bosses.js';
 import { T } from './map.js';
 import { Match, blastR } from './match.js';
-import { TeamBrain } from './teamBots.js';
+import { Coach, TeamBrain } from './teamBots.js';
 
 export const HIT = 0.22; // danni tra personaggi, rispetto alla Sopravvivenza
+// Ayo guidato da chi gioca conta un po' di più degli altri: così si vince per merito suo (richiesta dell'autore).
+export const PLAYER = { taken: 0.7, dealt: 1.4 };
 const HIT_STRUCT = 0.55; // danni dei personaggi a torri e castello
 export const MAX_CUBES = 8;
 const ASSIST = 8;
@@ -46,10 +50,13 @@ const RAID = 2.5; // secondi di allarme dopo l'ultimo colpo al castello
 const RAID_AGAIN = 12; // e prima di ripetere la scritta
 // Più indietro è la torre, più è robusta (line 0, 1, 2).
 const STRUCTS = {
-  tower: { name: 'Torre', hp: [17000, 17000, 18500], big: 0.75, shot: TOWER_SHOT, every: 1.15, muzzle: 3.3 },
+  tower: { name: 'Torre', hp: [12500, 13500, 14500], big: 0.75, shot: TOWER_SHOT, every: 1.15, muzzle: 3.3 },
   cannon: { name: 'Cannone', hp: 8000, big: 0.7, shot: CANNON_SHOT, every: 2, muzzle: 1.5 },
   core: { name: 'Palazzo', hp: 22000, big: 1.7 },
 };
+
+// Ruoli: -1 corsia sinistra, 1 corsia destra, 0 jolly. Ayo è il primo della sua squadra, quindi il jolly è chi gioca.
+export const LANES = [0, -1, -1, 1, 1];
 
 export const respawnTime = (time) => Math.min(16, 5 + time / 30);
 
@@ -76,10 +83,10 @@ export class TeamMatch extends Match {
     for (const b of this.barriers) for (let x = b.x0; x < b.x1; x++) this.barrierGrid.set(b.z * this.size + x, b);
     this.teams = [0, 1].map((id) => ({ id, kills: 0, towers: 0, structures: 0, raid: false, raidTime: -99 }));
     this.assault = false;
-    this.plans = [null, null]; // la torre che ogni squadra sta puntando (teamBots.js)
+    this.coaches = [0, 1].map((team) => new Coach(this, team)); // chi sta in quale corsia e dove serve aiuto (teamBots.js)
     this.fighters.forEach((f, i) => {
       const team = i < half ? 0 : 1;
-      Object.assign(f, { team, slot: i % half, lane: i % 2, deaths: 0, assists: 0, hitters: new Map(), towers: 0, streak: 0, ticket: false, waiting: 0, shield: 0, boss: null, vehicle: 0, saved: null });
+      Object.assign(f, { team, slot: i % half, lane: LANES[i % half], deaths: 0, assists: 0, hitters: new Map(), towers: 0, streak: 0, ticket: false, waiting: 0, shield: 0, boss: null, vehicle: 0, saved: null });
       this.toPiazza(f);
       f.brain = f.isPlayer && !f.auto ? null : new TeamBrain(this, f);
     });
@@ -157,7 +164,9 @@ export class TeamMatch extends Match {
   }
 
   harm(by, f) {
-    return f.structure ? HIT_STRUCT : by.structure ? 1 : HIT;
+    if (f.structure) return HIT_STRUCT * (by.isPlayer ? PLAYER.dealt : 1);
+    const mine = f.isPlayer ? PLAYER.taken : 1;
+    return by.structure ? mine : HIT * mine * (by.isPlayer ? PLAYER.dealt : 1);
   }
 
   push(f, dir, force = 0) {
@@ -342,7 +351,7 @@ export class TeamMatch extends Match {
     if (f.shield > 0) return;
     const { stun, slow } = f;
     if (by && !by.structure) f.hitters.set(by, this.time);
-    super.hurt(f, amount * (by?.structure ? 1 : HIT), by, options);
+    super.hurt(f, amount * (by ? this.harm(by, f) : 1), by, options);
     if (f.boss) {
       f.stun = Math.max(stun, Math.min(f.stun, (options.spec?.stun ?? 0) * 0.3));
       f.slow = Math.max(slow, Math.min(f.slow, (options.spec?.slow ?? 0) * 0.5));
@@ -361,7 +370,7 @@ export class TeamMatch extends Match {
       return;
     }
     const late = Math.max(0, this.time - ASSAULT);
-    const dmg = Math.min(s.hp, Math.round(amount * HIT_STRUCT * (this.assault ? 1.5 + late / 60 : 1)));
+    const dmg = Math.min(s.hp, Math.round(amount * this.harm(by, s) * (this.assault ? 1.15 + late / 120 : 1)));
     s.hp -= dmg;
     s.lastHit = this.time;
     by.damage += dmg;
