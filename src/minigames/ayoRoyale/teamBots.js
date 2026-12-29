@@ -52,7 +52,7 @@ export class TeamBrain extends BotBrain {
       const enemies = m.fighters.filter((e) => e.alive && e.team !== f.team && dist(e, s) < 9).length;
       if (!enemies) continue;
       const closer = m.fighters.filter((o) => o !== f && o.alive && o.team === f.team && dist(o, s) < dist(f, s)).length;
-      if (closer <= enemies && dist(f, s) < (s.kind === 'tower' ? 18 : 40)) return s;
+      if (closer <= enemies && dist(f, s) < (s.kind === 'tower' ? 45 : 70)) return s;
     }
     return null;
   }
@@ -168,7 +168,7 @@ export class TeamBrain extends BotBrain {
       return;
     }
     if (f.cubes < 5) {
-      const crate = this.crate?.alive ? this.crate : this.nearest(m.crates.filter((c) => c.alive && !this.under(c.x, c.z, 1) && (f.team ? c.z < 27 : c.z > 21)), 9);
+      const crate = this.crate?.alive ? this.crate : this.nearest(m.crates.filter((c) => c.alive && !this.under(c.x, c.z, 1) && (f.team ? c.z < m.size / 2 + 3 : c.z > m.size / 2 - 3)), 9);
       if (crate) {
         this.setTarget(foe);
         this.mode = 'crate';

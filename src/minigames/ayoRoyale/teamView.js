@@ -4,7 +4,8 @@ import { getThree } from '../ayoVolley/three.js';
 import { C } from '../ayoKart/particles.js';
 import { mergeAll } from '../ayoKart/world.js';
 import { Builder } from './bossView.js';
-import { SIZE, T } from './map.js';
+import { T } from './map.js';
+import { CASTLE, N } from './teamMap.js';
 
 export const TEAM_COLORS = ['#3f8cff', '#ff4a4a'];
 const DARK = ['#1f4fae', '#a8232c'];
@@ -12,7 +13,7 @@ const STONE = '#c9ced9';
 const STONE_2 = '#a3aabb';
 const INK = '#2a2e3f';
 const GOLD = '#ffc425';
-const HALF = SIZE / 2;
+const HALF = N / 2;
 
 export class TeamWorld {
   constructor(arena, match) {
@@ -59,12 +60,12 @@ export class TeamWorld {
       return out;
     })));
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
-    const castle = (z) => z <= 8 || z >= SIZE - 9;
+    const castle = (z) => z <= CASTLE.wall || z >= N - 1 - CASTLE.wall;
     const cells = arena.cells(T.KEEP);
     const opts = { turn: false, spread: 0, cast: true, receive: true };
     arena.instances(low, mat, cells.filter(([, z]) => !castle(z)), [218, 10, 66], opts);
-    arena.instances(high, mat, cells.filter(([, z]) => z <= 8), [4, 34, 66], opts);
-    arena.instances(high.clone(), mat, cells.filter(([, z]) => z >= SIZE - 9), [216, 38, 68], opts);
+    arena.instances(high, mat, cells.filter(([, z]) => z <= CASTLE.wall), [4, 34, 66], opts);
+    arena.instances(high.clone(), mat, cells.filter(([, z]) => z >= N - 1 - CASTLE.wall), [216, 38, 68], opts);
   }
 
   // Lastre di pietra e, in mezzo, lo stemma della squadra.
@@ -107,7 +108,7 @@ export class TeamWorld {
       g.rotateX(-Math.PI / 2);
       const m = this.mesh(g, new THREE.MeshStandardMaterial({ map: arena.canvasTexture(canvas), roughness: 0.95 }), this.scene, false);
       m.receiveShadow = true;
-      m.position.set(HALF, 0.03, team ? 1 + h / 2 : SIZE - 1 - h / 2);
+      m.position.set(HALF, 0.03, team ? 1 + h / 2 : N - 1 - h / 2);
     }
   }
 

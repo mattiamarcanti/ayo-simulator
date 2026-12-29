@@ -5,7 +5,7 @@
 import { getThree } from '../ayoVolley/three.js';
 import { Particles } from '../ayoKart/particles.js';
 import { getRenderer, mergeAll } from '../ayoKart/world.js';
-import { SIZE, T, makeRng } from './map.js';
+import { T, makeRng } from './map.js';
 import { css } from './themes.js';
 
 const PITCH = 57; // inclinazione della telecamera (gradi)
@@ -14,12 +14,14 @@ const CHUNK = 12; // lato (in caselle) dei riquadri in cui sono divisi muri e ce
 const VIEW_TILES = 11.2; // caselle visibili in altezza
 const MAX_PIXEL_RATIO = 2;
 const OUT = 7; // bordo fuori dalla mappa
+const MAX_GROUND = 2560; // pixel per lato del disegno del pavimento
 
 export class Arena {
   constructor({ map, theme, width, height }) {
     const THREE = getThree();
     this.THREE = THREE;
     this.map = map;
+    this.size = map.size; // caselle per lato
     this.theme = theme;
     this.time = 0;
     this.r = makeRng(map.seed + 99);
@@ -29,7 +31,7 @@ export class Arena {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(css(theme.ground, -14));
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 1, 120);
-    this.look = new THREE.Vector3(SIZE / 2, 0, SIZE / 2);
+    this.look = new THREE.Vector3(this.size / 2, 0, this.size / 2);
     this.zoom = 1;
     this.shake = 0;
     this.uniforms = { time: { value: 0 }, reveal: { value: new THREE.Vector3(0, 0, 0) } };
@@ -106,10 +108,13 @@ export class Arena {
     const { theme, r } = this;
     const px = 42;
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = SIZE * px;
+    // una mappa grande (Battaglia a Squadre) si disegna un po' più in piccolo: oltre, la texture pesa troppo sul telefono
+    const side = Math.min(MAX_GROUND, this.size * px);
+    canvas.width = canvas.height = side;
     const c = canvas.getContext('2d');
-    for (let z = 0; z < SIZE; z++) {
-      for (let x = 0; x < SIZE; x++) {
+    c.scale(side / (this.size * px), side / (this.size * px));
+    for (let z = 0; z < this.size; z++) {
+      for (let x = 0; x < this.size; x++) {
         // scacchi grandi due caselle, con piccole differenze di luce
         const even = (Math.floor(x / 2) + Math.floor(z / 2)) % 2;
         c.fillStyle = css(even ? theme.ground : theme.ground2, r.range(-1, 1));
@@ -118,9 +123,9 @@ export class Arena {
     }
     if (theme.court) this.paintCourts(c, px);
     const [kind, color] = theme.specks;
-    for (let i = 0; i < (kind === 'none' ? 0 : 520); i++) {
-      const x = r.range(0, SIZE) * px;
-      const y = r.range(0, SIZE) * px;
+    for (let i = 0; i < (kind === 'none' ? 0 : Math.round(0.226 * this.size ** 2)); i++) {
+      const x = r.range(0, this.size) * px;
+      const y = r.range(0, this.size) * px;
       if (kind === 'flower') {
         c.fillStyle = css(theme.ground, -9);
         for (let k = 0; k < 3; k++) c.fillRect(x + k * 4 - 4, y - (k % 2) * 3, 2, 7);
@@ -154,7 +159,7 @@ export class Arena {
     }
     // ombra morbida attorno ai muri e fondo scuro sotto i cespugli
     const each = (test, draw) => {
-      for (let k = 0; k < this.map.tiles.length; k++) if (test(this.map.tiles[k])) draw((k % SIZE) * px, Math.floor(k / SIZE) * px);
+      for (let k = 0; k < this.map.tiles.length; k++) if (test(this.map.tiles[k])) draw((k % this.size) * px, Math.floor(k / this.size) * px);
     };
     c.fillStyle = 'rgba(10, 8, 30, 0.13)';
     each((t) => t === T.WALL || t === T.WALL2, (x, y) => {
@@ -167,9 +172,9 @@ export class Arena {
     each((t) => t === T.BUSH, (x, y) => c.fillRect(x, y, px, px));
     c.globalAlpha = 1;
     const mat = new THREE.MeshStandardMaterial({ map: this.canvasTexture(canvas), roughness: 1 });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), mat);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(this.size, this.size), mat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(SIZE / 2, 0, SIZE / 2);
+    mesh.position.set(this.size / 2, 0, this.size / 2);
     mesh.receiveShadow = true;
     this.scene.add(mesh);
   }
@@ -179,12 +184,12 @@ export class Arena {
   paintCourts(c, px) {
     const { theme, r } = this;
     const [W, H] = [18, 9];
-    const [cols, rows] = [2, 3];
+    const [cols, rows] = [Math.round(this.size / 24), Math.round(this.size / 16)];
     const line = 0.1 * px;
     for (let j = 0; j < rows; j++) {
       for (let i = 0; i < cols; i++) {
-        const x0 = Math.round((SIZE / cols) * (i + 0.5) - W / 2);
-        const z0 = Math.round((SIZE / rows) * (j + 0.5) - H / 2);
+        const x0 = Math.round((this.size / cols) * (i + 0.5) - W / 2);
+        const z0 = Math.round((this.size / rows) * (j + 0.5) - H / 2);
         for (let z = 0; z < H; z++) {
           for (let x = 0; x < W; x++) {
             // la zona d'attacco (tre metri dalla rete) è più scura
@@ -222,12 +227,12 @@ export class Arena {
   buildWater() {
     const THREE = this.THREE;
     if (!this.map.tiles.includes(T.WATER)) return;
-    const data = new Uint8Array(SIZE * SIZE * 4);
+    const data = new Uint8Array(this.size * this.size * 4);
     this.map.tiles.forEach((t, k) => {
       data[k * 4] = t === T.WATER ? 255 : 0;
       data[k * 4 + 3] = 255;
     });
-    const mask = new THREE.DataTexture(data, SIZE, SIZE);
+    const mask = new THREE.DataTexture(data, this.size, this.size);
     mask.minFilter = mask.magFilter = THREE.LinearFilter;
     mask.needsUpdate = true;
     this.disposables.push(mask);
@@ -244,7 +249,7 @@ export class Arena {
       fragmentShader: `uniform sampler2D mask; uniform float time; uniform vec3 deep; uniform vec3 light; uniform vec3 foam; varying vec2 vP;
         void main() {
           vec2 w = vP + vec2(sin(vP.y * 2.3 + time * 1.3), cos(vP.x * 2.1 + time)) * 0.07;
-          float m = texture2D(mask, w / ${SIZE.toFixed(1)}).r;
+          float m = texture2D(mask, w / ${this.size.toFixed(1)}).r;
           if (m < 0.38) discard;
           float ripple = sin(vP.x * 3.1 + time * 1.1 + sin(vP.y * 2.7 - time * 0.8) * 1.4) * sin(vP.y * 3.7 - time * 0.9 + sin(vP.x * 1.9) * 1.2);
           vec3 col = mix(deep, light, smoothstep(0.2, 0.95, ripple) * 0.75);
@@ -253,9 +258,9 @@ export class Arena {
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
-    const g = new THREE.PlaneGeometry(SIZE, SIZE);
+    const g = new THREE.PlaneGeometry(this.size, this.size);
     g.rotateX(-Math.PI / 2);
-    g.translate(SIZE / 2, 0.02, SIZE / 2);
+    g.translate(this.size / 2, 0.02, this.size / 2);
     this.scene.add(new THREE.Mesh(g, mat));
   }
 
@@ -442,7 +447,7 @@ export class Arena {
   cells(type) {
     const out = [];
     this.map.tiles.forEach((t, k) => {
-      if (t === type) out.push([k % SIZE, Math.floor(k / SIZE), k]);
+      if (t === type) out.push([k % this.size, Math.floor(k / this.size), k]);
     });
     return out;
   }
@@ -460,21 +465,21 @@ export class Arena {
   buildOutside() {
     const THREE = this.THREE;
     const { r, theme } = this;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 3, SIZE * 3), new THREE.MeshStandardMaterial({ color: css(theme.ground2, -7), roughness: 1 }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(this.size * 3, this.size * 3), new THREE.MeshStandardMaterial({ color: css(theme.ground2, -7), roughness: 1 }));
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(SIZE / 2, -0.03, SIZE / 2);
+    ground.position.set(this.size / 2, -0.03, this.size / 2);
     ground.receiveShadow = true;
     this.scene.add(ground);
     const edge = [];
-    for (let i = -1; i <= SIZE; i++) edge.push([i, -1], [i, SIZE]);
-    for (let i = 0; i < SIZE; i++) edge.push([-1, i], [SIZE, i]);
+    for (let i = -1; i <= this.size; i++) edge.push([i, -1], [i, this.size]);
+    for (let i = 0; i < this.size; i++) edge.push([-1, i], [this.size, i]);
     const [shape, color] = theme.walls[0];
     this.instances(this.wallGeometry(shape === 'rock' ? 'rock' : 'block'), this.wallMaterial, edge, [color[0], color[1], color[2] - 10], { turn: false, spread: 0.03, cast: true, receive: true });
     const far = [];
     for (let i = 0; i < 260; i++) {
-      const x = r.int(-OUT - 8, SIZE + OUT + 8);
-      const z = r.int(-OUT - 4, SIZE + OUT);
-      if (x < -2 || z < -2 || x > SIZE + 1 || z > SIZE + 1) far.push([x, z]);
+      const x = r.int(-OUT - 8, this.size + OUT + 8);
+      const z = r.int(-OUT - 4, this.size + OUT);
+      if (x < -2 || z < -2 || x > this.size + 1 || z > this.size + 1) far.push([x, z]);
     }
     this.instances(this.wallGeometry(theme.walls[1][0]), this.wallMaterial, far.slice(0, 110), theme.walls[1][1], { spread: theme.walls[1][0] === 'ball' ? 0.02 : 0.3, cast: true });
     this.instances(this.bushGeometry(theme.bush[0]), this.bushMaterial, far.slice(110), theme.bush[1], {});
@@ -630,9 +635,9 @@ export class Arena {
 
   buildCloud() {
     const THREE = this.THREE;
-    const g = new THREE.PlaneGeometry(SIZE * 2.4, SIZE * 2.4);
+    const g = new THREE.PlaneGeometry(this.size * 2.4, this.size * 2.4);
     g.rotateX(-Math.PI / 2);
-    this.zone = { value: new THREE.Vector4(0, 0, SIZE, SIZE) };
+    this.zone = { value: new THREE.Vector4(0, 0, this.size, this.size) };
     this.cloud = [0.12, 0.55, 1, 1.5].map((y, i) => {
       const mat = new THREE.ShaderMaterial({
         transparent: true,
@@ -665,7 +670,7 @@ export class Arena {
           }`,
       });
       const mesh = new THREE.Mesh(g, mat);
-      mesh.position.set(SIZE / 2, y, SIZE / 2);
+      mesh.position.set(this.size / 2, y, this.size / 2);
       mesh.renderOrder = 6 + i;
       mesh.visible = false;
       this.scene.add(mesh);
@@ -679,9 +684,9 @@ export class Arena {
   follow(x, z, dt, snap = false) {
     // ai bordi la telecamera si ferma prima, così non si vede troppo fuori dalla mappa
     const halfW = (VIEW_TILES * this.camera.aspect) / 2;
-    const mx = Math.min(SIZE / 2, Math.max(4, halfW - 3));
-    const tx = Math.max(mx, Math.min(SIZE - mx, x));
-    const tz = Math.max(4, Math.min(SIZE - 3.5, z));
+    const mx = Math.min(this.size / 2, Math.max(4, halfW - 3));
+    const tx = Math.max(mx, Math.min(this.size - mx, x));
+    const tz = Math.max(4, Math.min(this.size - 3.5, z));
     const k = snap ? 1 : 1 - Math.exp(-dt * 7);
     this.look.x += (tx - this.look.x) * k;
     this.look.z += (tz - this.look.z) * k;
@@ -708,7 +713,7 @@ export class Arena {
     this.uniforms.time.value = this.time;
     const z = match.zone;
     this.zone.value.set(z.x0, z.z0, z.x1, z.z1);
-    for (const c of this.cloud) c.visible = match.zone.x0 > 0 || match.zone.x1 < SIZE;
+    for (const c of this.cloud) c.visible = match.zone.x0 > 0 || match.zone.x1 < this.size;
     match.crates.forEach((c, i) => {
       const mesh = this.crates[i];
       mesh.visible = c.alive;

@@ -19,7 +19,7 @@
 //
 // Eventi in più rispetto a Match: shielded, structHit, structDown, open, respawn, ticket, mount, unmount, assault, raid.
 import { BOSSES } from './bosses.js';
-import { SIZE, T } from './map.js';
+import { T } from './map.js';
 import { Match, blastR } from './match.js';
 import { TeamBrain } from './teamBots.js';
 
@@ -29,11 +29,12 @@ export const MAX_CUBES = 8;
 const ASSIST = 8;
 export const levelOf = (f) => f.cubes + 1;
 export const VEHICLE_KILLS = 5;
-export const VEHICLE_TIME = 30;
+export const VEHICLE_TIME = 40;
 const VEHICLE_HP = 0.35; // vita del veicolo rispetto al boss della Doppia Sopravvivenza
 const PAD_R = 1.1;
 const CASTLE_Z = 9; // righe della piazza, mura comprese
 const SHIELD = 2.5; // secondi senza danni appena rientrati
+const SPRINT = 6; // secondi di corsa veloce appena rientrati: il campo è lungo
 const CRATE_BACK = 40; // secondi prima che una cassa rotta torni
 export const ASSAULT = 300;
 export const TIME_LIMIT = 540;
@@ -45,9 +46,9 @@ const RAID = 2.5; // secondi di allarme dopo l'ultimo colpo al castello
 const RAID_AGAIN = 12; // e prima di ripetere la scritta
 // Più indietro è la torre, più è robusta (line 0, 1, 2).
 const STRUCTS = {
-  tower: { name: 'Torre', hp: [15000, 15000, 16000], big: 0.75, shot: TOWER_SHOT, every: 1.15, muzzle: 3.3 },
-  cannon: { name: 'Cannone', hp: 7000, big: 0.7, shot: CANNON_SHOT, every: 2, muzzle: 1.5 },
-  core: { name: 'Palazzo', hp: 20000, big: 1.7 },
+  tower: { name: 'Torre', hp: [17000, 17000, 18500], big: 0.75, shot: TOWER_SHOT, every: 1.15, muzzle: 3.3 },
+  cannon: { name: 'Cannone', hp: 8000, big: 0.7, shot: CANNON_SHOT, every: 2, muzzle: 1.5 },
+  core: { name: 'Palazzo', hp: 22000, big: 1.7 },
 };
 
 export const respawnTime = (time) => Math.min(16, 5 + time / 30);
@@ -72,7 +73,7 @@ export class TeamMatch extends Match {
     for (const s of this.structures) this.cells(s, (k) => this.solid.set(k, s));
     this.barriers = this.map.barriers.map((b, index) => ({ ...b, index, open: false }));
     this.barrierGrid = new Map();
-    for (const b of this.barriers) for (let x = b.x0; x < b.x1; x++) this.barrierGrid.set(b.z * SIZE + x, b);
+    for (const b of this.barriers) for (let x = b.x0; x < b.x1; x++) this.barrierGrid.set(b.z * this.size + x, b);
     this.teams = [0, 1].map((id) => ({ id, kills: 0, towers: 0, structures: 0, raid: false, raidTime: -99 }));
     this.assault = false;
     this.plans = [null, null]; // la torre che ogni squadra sta puntando (teamBots.js)
@@ -117,7 +118,7 @@ export class TeamMatch extends Match {
   blocked(x, z, f = null) {
     const t = this.tile(x, z);
     if (t === T.KEEP) return true;
-    const k = Math.floor(z) * SIZE + Math.floor(x);
+    const k = Math.floor(z) * this.size + Math.floor(x);
     const b = this.barrierGrid.get(k);
     if (b && !b.open && f && f.team !== b.team) return true;
     if (f?.flying) return false;
@@ -167,7 +168,7 @@ export class TeamMatch extends Match {
 
   cells(s, each) {
     for (let z = Math.floor(s.z - s.h / 2 + 0.01); z < s.z + s.h / 2 - 0.01; z++) {
-      for (let x = Math.floor(s.x - s.w / 2 + 0.01); x < s.x + s.w / 2 - 0.01; x++) each(z * SIZE + x);
+      for (let x = Math.floor(s.x - s.w / 2 + 0.01); x < s.x + s.w / 2 - 0.01; x++) each(z * this.size + x);
     }
   }
 
@@ -250,7 +251,7 @@ export class TeamMatch extends Match {
   updateRaid(t) {
     const mine = this.structures.filter((s) => s.team === t.id && s.kind !== 'tower');
     const core = this.core(t.id);
-    const inPiazza = (f) => f.alive && f.team !== t.id && (t.id ? f.z < CASTLE_Z : f.z > SIZE - CASTLE_Z);
+    const inPiazza = (f) => f.alive && f.team !== t.id && (t.id ? f.z < CASTLE_Z : f.z > this.size - CASTLE_Z);
     const was = t.raid;
     t.raid = core.isOpen && (mine.some((s) => this.time - s.lastHit < RAID) || this.fighters.some(inPiazza));
     if (t.raid && !was && this.time - t.raidTime > RAID_AGAIN) this.on('raid', { team: t.id });
@@ -416,7 +417,7 @@ export class TeamMatch extends Match {
 
   respawn(f) {
     Object.assign(f, {
-      waiting: 0, alive: true, hp: f.maxHp, ammo: 3, cooldown: 0, calm: 9, reveal: 0, slow: 0, stun: 0, haste: 0, attackTime: 9, lastHitBy: null, shield: SHIELD,
+      waiting: 0, alive: true, hp: f.maxHp, ammo: 3, cooldown: 0, calm: 9, reveal: 0, slow: 0, stun: 0, haste: SPRINT, attackTime: 9, lastHitBy: null, shield: SHIELD,
     });
     this.toPiazza(f);
     f.brain?.reset?.();

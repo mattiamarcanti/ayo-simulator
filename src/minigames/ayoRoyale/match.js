@@ -6,7 +6,7 @@
 //
 // Eventi: shot, super, hit, crateHit, crateBroken, cube, wallBroken, explode, cone, pulse, heal, dash, slash, landing,
 // death, end.
-import { SIZE, T, isSolid, makeRng } from './map.js';
+import { T, isSolid, makeRng } from './map.js';
 import { MAX_AMMO, kitFor } from './kits.js';
 import { BotBrain } from './bots.js';
 
@@ -41,6 +41,7 @@ export class Match {
   // roster: [{ id, name, isPlayer, skill, kit }], il primo è Ayo (kit: facoltativo, coi punti degli handshake). on(tipo, dati): cosa succede.
   constructor({ map, roster, on = () => {}, seed = 1 }) {
     this.map = map;
+    this.size = map.size; // caselle per lato
     this.tiles = map.tiles.slice(); // i muri si possono rompere
     this.botVsBot = BOT_VS_BOT;
     this.botVsPlayer = BOT_VS_PLAYER;
@@ -54,8 +55,8 @@ export class Match {
     this.cubes = [];
     this.pending = []; // colpi di una raffica ancora da sparare
     this.crates = map.crates.map((c, i) => ({ ...c, index: i, hp: CRATE_HP, maxHp: CRATE_HP, alive: true }));
-    this.crateGrid = new Map(this.crates.map((c) => [Math.floor(c.z) * SIZE + Math.floor(c.x), c]));
-    this.zone = { x0: 0, z0: 0, x1: SIZE, z1: SIZE, moving: false };
+    this.crateGrid = new Map(this.crates.map((c) => [Math.floor(c.z) * this.size + Math.floor(c.x), c]));
+    this.zone = { x0: 0, z0: 0, x1: this.size, z1: this.size, moving: false };
     const places = [...map.spawns];
     this.fighters = roster.map((who, index) => {
       const spot = places.splice(Math.floor(this.rng() * places.length), 1)[0];
@@ -63,7 +64,7 @@ export class Match {
       const f = {
         ...who, index, kit,
         x: spot.x, z: spot.z, vx: 0, vz: 0,
-        dir: Math.atan2(SIZE / 2 - spot.z, SIZE / 2 - spot.x),
+        dir: Math.atan2(this.size / 2 - spot.z, this.size / 2 - spot.x),
         moveX: 0, moveZ: 0,
         hp: kit.hp, maxHp: kit.hp, cubes: 0,
         ammo: MAX_AMMO, charge: 0, cooldown: 0,
@@ -134,12 +135,12 @@ export class Match {
   tile(x, z) {
     const i = Math.floor(x);
     const j = Math.floor(z);
-    if (i < 0 || j < 0 || i >= SIZE || j >= SIZE) return T.WALL;
-    return this.tiles[j * SIZE + i];
+    if (i < 0 || j < 0 || i >= this.size || j >= this.size) return T.WALL;
+    return this.tiles[j * this.size + i];
   }
 
   crateAt(x, z) {
-    const c = this.crateGrid.get(Math.floor(z) * SIZE + Math.floor(x));
+    const c = this.crateGrid.get(Math.floor(z) * this.size + Math.floor(x));
     return c?.alive ? c : null;
   }
 
@@ -236,8 +237,8 @@ export class Match {
     this.zone.moving = u > 0 && u < 1;
     this.zone.x0 = c.x * u;
     this.zone.z0 = c.z * u;
-    this.zone.x1 = SIZE + (c.x - SIZE) * u;
-    this.zone.z1 = SIZE + (c.z - SIZE) * u;
+    this.zone.x1 = this.size + (c.x - this.size) * u;
+    this.zone.z1 = this.size + (c.z - this.size) * u;
   }
 
   updateFighter(f, dt) {
@@ -410,8 +411,8 @@ export class Match {
         }
       }
     }
-    f.x = clamp(f.x, R, SIZE - R);
-    f.z = clamp(f.z, R, SIZE - R);
+    f.x = clamp(f.x, R, this.size - R);
+    f.z = clamp(f.z, R, this.size - R);
   }
 
   // I personaggi non si attraversano.
@@ -622,7 +623,7 @@ export class Match {
     }
     if (s.spec.breaks) {
       // sfonda muri e cespugli lungo la strada, ma non esce dalla mappa
-      if (s.x < 0 || s.z < 0 || s.x > SIZE || s.z > SIZE) this.endShot(s);
+      if (s.x < 0 || s.z < 0 || s.x > this.size || s.z > this.size) this.endShot(s);
       else this.breakAround(s.x, s.z, s.r);
       return;
     }
@@ -654,8 +655,8 @@ export class Match {
   }
 
   lob(f, spec, x, z, isSuper, wait = 0) {
-    x = clamp(x, 0.5, SIZE - 0.5);
-    z = clamp(z, 0.5, SIZE - 0.5);
+    x = clamp(x, 0.5, this.size - 0.5);
+    z = clamp(z, 0.5, this.size - 0.5);
     const lob = { owner: f, spec, isSuper, kind: spec.kind, x0: f.x, z0: f.z, x1: x, z1: z, t: -wait, time: spec.time, dead: false };
     this.lobs.push(lob);
     this.on('lob', { lob });
@@ -708,8 +709,8 @@ export class Match {
   breakAround(x, z, r) {
     for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++) {
       for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++) {
-        if (i < 0 || j < 0 || i >= SIZE || j >= SIZE) continue;
-        const k = j * SIZE + i;
+        if (i < 0 || j < 0 || i >= this.size || j >= this.size) continue;
+        const k = j * this.size + i;
         const t = this.tiles[k];
         if (t !== T.WALL && t !== T.WALL2 && t !== T.BUSH) continue;
         if (Math.hypot(clamp(x, i, i + 1) - x, clamp(z, j, j + 1) - z) > r) continue;

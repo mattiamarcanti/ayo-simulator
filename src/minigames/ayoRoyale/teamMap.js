@@ -1,31 +1,34 @@
 // Ayo Battle, Battaglia a Squadre: la mappa. Un campo lungo, dal castello di Ayo (in basso) a quello degli avversari
-// (in alto). Solo calcoli, come map.js: usa la stessa griglia SIZE × SIZE e gli stessi pezzi.
+// (in alto). Solo calcoli, come map.js: gli stessi pezzi, ma su una griglia più grande (N × N).
 //
 // La metà di ogni squadra, dal centro verso il suo castello: due torri, una barriera, due torri, una barriera, due
 // torri, le mura del castello col cancello, e dentro la piazza coi cannoni e il Palazzo da distruggere. Tutto è
 // ripetuto girando la mappa di mezzo giro, quindi le due squadre hanno lo stesso campo.
+// Tra due torri ci sono almeno 10 caselle e, a metà campo, 16 tra una squadra e l'altra (richiesta dell'autore: prima
+// erano 6 e 10 e i cerchi delle torri si coprivano a vicenda, non si capiva più chi stava sparando).
 // Le misure qui sotto sono quelle della metà in alto (squadra 1); `flip` le porta in basso (squadra 0, Ayo).
-import { LAYOUTS, PIECES, SIZE, T, isSolid, makeRng } from './map.js';
+import { LAYOUTS, PIECES, T, isSolid, makeRng } from './map.js';
 
-const N = SIZE;
+export const N = 76; // caselle per lato: più della mappa normale, così le torri stanno larghe
 const at = (x, z) => z * N + x;
 
 export const TEAM_SIZE = 5;
-export const FIELD = { x0: 9, x1: N - 9 }; // colonne in cui si gioca
-const CASTLE = { x0: 14, x1: N - 14, wall: 8 }; // la piazza: colonne x0..x1-1, righe 1..wall-1
-const GATE = { x0: 21, x1: 27 }; // colonne del cancello nelle mura
-const BARRIERS = [17, 13]; // righe delle barriere dietro alla prima e alla seconda coppia di torri
+const MID = N / 2;
+export const FIELD = { x0: MID - 18, x1: MID + 18 }; // colonne in cui si gioca
+export const CASTLE = { x0: MID - 10, x1: MID + 10, wall: 8 }; // la piazza: colonne x0..x1-1, righe 1..wall-1
+const GATE = { x0: MID - 3, x1: MID + 3 }; // colonne del cancello nelle mura
+const BARRIERS = [27, 19]; // righe delle barriere dietro alla prima e alla seconda coppia di torri
 
 // kind: tower (line 0 = la più avanzata), cannon, core (il Palazzo). x, z: centro; w, h: caselle occupate.
 const BUILDINGS = [
-  { kind: 'tower', line: 0, side: 0, x: 15, z: 19 }, { kind: 'tower', line: 0, side: 1, x: 33, z: 19 },
-  { kind: 'tower', line: 1, side: 0, x: 20, z: 15 }, { kind: 'tower', line: 1, side: 1, x: 28, z: 15 },
-  { kind: 'tower', line: 2, side: 0, x: 13, z: 11 }, { kind: 'tower', line: 2, side: 1, x: 35, z: 11 },
-  { kind: 'cannon', line: 3, side: 0, x: 17, z: 6 }, { kind: 'cannon', line: 3, side: 1, x: 31, z: 6 },
-  { kind: 'core', line: 3, side: 0, x: 24, z: 2.5, w: 4, h: 3 },
+  { kind: 'tower', line: 0, side: 0, x: MID - 13, z: 30 }, { kind: 'tower', line: 0, side: 1, x: MID + 13, z: 30 },
+  { kind: 'tower', line: 1, side: 0, x: MID - 7, z: 22 }, { kind: 'tower', line: 1, side: 1, x: MID + 7, z: 22 },
+  { kind: 'tower', line: 2, side: 0, x: MID - 13, z: 14 }, { kind: 'tower', line: 2, side: 1, x: MID + 13, z: 14 },
+  { kind: 'cannon', line: 3, side: 0, x: MID - 7, z: 6 }, { kind: 'cannon', line: 3, side: 1, x: MID + 7, z: 6 },
+  { kind: 'core', line: 3, side: 0, x: MID, z: 2.5, w: 4, h: 3 },
 ];
-const GARAGE = { x: 29, z: 4 }; // la piattaforma dei veicoli
-const WAIT = [[19.5, 4.5], [21, 5.5], [22.5, 6.2], [25.5, 6.2], [27, 5.5]]; // dove aspetta chi è stato eliminato
+const GARAGE = { x: MID + 5, z: 4 }; // la piattaforma dei veicoli
+const WAIT = [[-4.5, 4.5], [-3, 5.5], [-1.5, 6.2], [1.5, 6.2], [3, 5.5]].map(([x, z]) => [MID + x, z]); // dove aspetta chi è stato eliminato
 
 const flip = (o) => ({ ...o, x: N - o.x, z: N - o.z });
 
@@ -79,7 +82,7 @@ export function generateTeamMap(seed) {
     return true;
   };
   for (const kind of ['pond', 'wall', 'corner', 'wallBush', 'pillars', 'bush']) {
-    let left = Math.round((layout[kind] ?? 0) * 0.6 + 0.3);
+    let left = Math.round((layout[kind] ?? 0) * 0.95 + 0.3);
     for (let tries = 0; left > 0 && tries < 160; tries++) {
       const px = r.int(FIELD.x0, FIELD.x1 - 1);
       const pz = r.int(CASTLE.wall + 1, N / 2);
@@ -88,9 +91,9 @@ export function generateTeamMap(seed) {
     }
   }
 
-  // Casse: cinque per parte, nelle stesse posizioni girate.
+  // Casse: sette per parte, nelle stesse posizioni girate.
   const crates = [];
-  for (let tries = 0; crates.length < 10 && tries < 600; tries++) {
+  for (let tries = 0; crates.length < 14 && tries < 600; tries++) {
     const x = r.int(FIELD.x0 + 1, FIELD.x1 - 2);
     const z = r.int(CASTLE.wall + 2, N / 2 - 1);
     if (tiles[at(x, z)] !== T.FLOOR || keep.has(at(x, z)) || crates.some((c) => Math.hypot(c.x - x - 0.5, c.z - z - 0.5) < 5)) continue;

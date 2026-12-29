@@ -10,14 +10,14 @@
 // - tengono la distanza giusta (spacing): chi tira più lontano dell'avversario resta fuori dal suo raggio, chi ha i
 //   colpi scarichi si allontana, chi ha un attacco largo si avvicina.
 // - fanno i conti (odds): chi dei due cadrebbe prima? E non sprecano la Super su chi sta già per cadere.
-import { SIZE, T } from './map.js';
+import { T } from './map.js';
 
 const SIGHT = 10.5; // più lontano di così non si accorgono di nessuno
 const PEACE = 50; // nei primi secondi pensano soprattutto alle casse e non inseguono nessuno
 const MAX_ON_PLAYER = 2; // quanti insieme possono puntare Ayo da lontano
 
-const from = new Int32Array(SIZE * SIZE);
-const queue = new Int32Array(SIZE * SIZE);
+let from = new Int32Array(48 * 48); // si allarga con le mappe più grandi
+let queue = new Int32Array(48 * 48);
 // Direzioni provate quando quella giusta è chiusa, dalla più vicina.
 const TURNS = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5];
 const LOB_NOTICE = 0.5; // dei lanci si accorgono meno: se no chi lancia a parabola (Lello, Tota) non prenderebbe mai nessuno
@@ -333,6 +333,7 @@ export class BotBrain {
   // raggiungibile in linea retta. near: basta arrivare accanto (casse).
   goTo(x, z, near = false) {
     const { m, f } = this;
+    const { size } = m;
     this.goal = { x, z };
     this.path = [];
     if (m.flies(f)) {
@@ -343,12 +344,13 @@ export class BotBrain {
     const sz = Math.floor(f.z);
     const gx = Math.floor(x);
     const gz = Math.floor(z);
-    const goal = gz * SIZE + gx;
-    const start = sz * SIZE + sx;
+    const goal = gz * size + gx;
+    const start = sz * size + sx;
     if (start === goal) {
       this.way = { x, z };
       return;
     }
+    if (from.length < size * size) [from, queue] = [new Int32Array(size * size), new Int32Array(size * size)];
     from.fill(-1);
     from[start] = start;
     let head = 0;
@@ -356,15 +358,15 @@ export class BotBrain {
     queue[tail++] = start;
     let found = -1;
     const avoidCloud = m.cloudHurts(f) && m.inZone(f.x, f.z, 0.5);
-    const free = (i, j) => i >= 0 && j >= 0 && i < SIZE && j < SIZE && !m.blocked(i + 0.5, j + 0.5, f);
+    const free = (i, j) => i >= 0 && j >= 0 && i < size && j < size && !m.blocked(i + 0.5, j + 0.5, f);
     while (head < tail && found < 0) {
       const k = queue[head++];
-      const cx = k % SIZE;
-      const cz = (k - cx) / SIZE;
+      const cx = k % size;
+      const cz = (k - cx) / size;
       for (const [dx, dz] of NEXT) {
         const i = cx + dx;
         const j = cz + dz;
-        const n = j * SIZE + i;
+        const n = j * size + i;
         if (n === goal && (near || free(i, j))) {
           found = near ? k : n;
           if (!near) from[n] = k;
@@ -384,11 +386,11 @@ export class BotBrain {
     const path = [];
     for (let k = found; k !== start; k = from[k]) path.push(k);
     path.reverse();
-    this.path = path.map((k) => ({ x: (k % SIZE) + 0.5, z: Math.floor(k / SIZE) + 0.5 }));
+    this.path = path.map((k) => ({ x: (k % size) + 0.5, z: Math.floor(k / size) + 0.5 }));
     let way = null;
     for (const k of path.slice(0, 14)) {
-      const px = (k % SIZE) + 0.5;
-      const pz = Math.floor(k / SIZE) + 0.5;
+      const px = (k % size) + 0.5;
+      const pz = Math.floor(k / size) + 0.5;
       if (way && !this.walkable(px, pz)) break;
       way = { x: px, z: pz };
     }

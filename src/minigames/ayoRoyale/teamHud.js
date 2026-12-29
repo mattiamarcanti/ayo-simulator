@@ -3,9 +3,8 @@
 // delle due squadre: chi è vivo, chi è eliminato (e tra quanto torna) e il livello. In alto a destra i propri numeri.
 import { COLORS } from '../../config.js';
 import { Hud } from './hud.js';
-import { SIZE } from './map.js';
 import { SurvivalHud } from './survivalHud.js';
-import { FIELD } from './teamMap.js';
+import { FIELD, N } from './teamMap.js';
 import { TEAM_COLORS } from './teamView.js';
 import { ASSAULT, VEHICLE_KILLS, VEHICLE_TIME, levelOf } from './teams.js';
 
@@ -195,18 +194,18 @@ export class TeamHud extends Hud {
   // Mappa piccola in alto a sinistra, accanto alla pausa.
   drawMap({ match, me }) {
     const { c, stage } = this;
-    const k = Math.min(2.5, (stage.H * 0.36) / SIZE);
+    const k = Math.min(1.85, (stage.H * 0.38) / N);
     const x0 = Math.max(stage.safe.left, 12) + 54 - FIELD.x0 * k;
     const y0 = Math.max(stage.safe.top, 8);
     const w = (FIELD.x1 - FIELD.x0) * k;
     const px = (x) => x0 + x * k;
     const pz = (z) => y0 + z * k;
     c.fillStyle = 'rgba(26, 28, 44, 0.72)';
-    c.fillRect(px(FIELD.x0) - 3, y0 - 3, w + 6, SIZE * k + 6);
+    c.fillRect(px(FIELD.x0) - 3, y0 - 3, w + 6, N * k + 6);
     for (const team of [0, 1]) {
       c.globalAlpha = 0.22;
       c.fillStyle = TEAM_COLORS[team];
-      c.fillRect(px(FIELD.x0), team ? y0 : pz(SIZE / 2), w, (SIZE / 2) * k);
+      c.fillRect(px(FIELD.x0), team ? y0 : pz(N / 2), w, (N / 2) * k);
       c.globalAlpha = 1;
     }
     for (const b of match.barriers) {
