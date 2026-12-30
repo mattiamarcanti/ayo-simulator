@@ -6,7 +6,8 @@
 //   di là, e dove serve il jolly. Lo usa anche la freccia di teamHud.js, per dire a chi gioca dove andare.
 // - Ognuno resta nella sua corsia (leash) e combatte lì. Cambia solo se la sua corsia è finita o se attaccano il castello.
 // - Sotto una torre si va quando in quella corsia si è in più degli altri; in meno, si torna alla propria torre.
-// - Chi è preso di mira dalla torre e ha poca vita fa un passo fuori, così la torre passa a un compagno.
+// - Le torri fanno sempre più male a chi resta nel loro cerchio: chi ci sta da un po' e non ha più tanta vita esce finché la
+//   torre si raffredda (`cooling`), poi rientra.
 // - Fase finale (`finale` di teams.js, richiesta dell'autore): la coppia dalla parte del castello avversario attacca
 //   (-1 per gli azzurri, 1 per i rossi: per tutti il loro nord-ovest, TeamsSetupScene.js), l'altra difende (`guard`), il
 //   jolly aiuta chi ne ha bisogno.
@@ -27,6 +28,7 @@ const BACK = 3; // chi rientra entro questi secondi conta come presente
 const STILL = 1; // secondi fermo senza attaccare prima che `watch` intervenga
 const LOW = 0.35; // con meno vita di così torna alla base a recuperarla
 const SKIP = 6; // per quanto lascia perdere una cosa che non riesce a raggiungere
+const HOT = 3; // da quanti secondi è sotto la torre prima di pensare a uscire
 const LEASH = 5; // caselle oltre la metà del campo a cui chi è in corsia non insegue nessuno
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -158,6 +160,7 @@ export class TeamBrain extends BotBrain {
   reset() {
     this.target = this.goal = this.way = this.crate = null;
     this.pushing = false;
+    this.cooling = null; // torre da cui sta alla larga finché si raffredda
     this.side = (this.m.rng() - 0.5) * 3; // ognuno aspetta in un punto un po' diverso
     this.beat = null; // dove sta andando mentre gira attorno al suo posto: { x, z, until }
     this.skip = new Map(); // cose da lasciar perdere -> fino a quando
@@ -217,7 +220,7 @@ export class TeamBrain extends BotBrain {
 
   // Torre avversaria che lo tiene sotto tiro qui.
   under(x, z, extra = 0) {
-    return this.m.structures.find((s) => s.team !== this.f.team && s.alive && s.isOpen && s.shot && Math.hypot(s.x - x, s.z - z) < s.range + extra) ?? null;
+    return this.m.structures.find((s) => s.team !== this.f.team && s.alive && s.isOpen && s.armed && Math.hypot(s.x - x, s.z - z) < s.range + extra) ?? null;
   }
 
   // Alla larga dalle torri, se non si sta attaccando.
@@ -328,19 +331,19 @@ export class TeamBrain extends BotBrain {
     // sotto la torre quando si è in più, o su un veicolo, o se è quasi caduta; ci si ferma se si resta in meno
     const weak = f.hp < f.maxHp * 0.25 && !f.boss && !(goal && goal.hp < goal.maxHp * 0.15);
     const bold = Boolean(f.boss) || m.assault || (goal && goal.hp < goal.maxHp * 0.2);
-    if (!goal || weak || cover) this.pushing = false;
+    const tower = this.under(f.x, f.z, 0.3);
+    if (tower && !f.boss && (tower.heat.get(f) ?? 0) > HOT && f.hp < f.maxHp * 0.5 && tower.hp > tower.maxHp * 0.12) this.cooling = tower;
+    else if (this.cooling && !(this.cooling.alive && this.cooling.heat.get(f))) this.cooling = null;
+    if (!goal || weak || cover || this.cooling) this.pushing = false;
     else if (this.pushing) this.pushing = bold || (friends >= 2 && friends + 1 >= foes) || !foes;
     else this.pushing = bold || (friends >= 2 && (friends > foes || (m.finale && friends === foes))) || (!foes && f.cubes >= 6 && f.hp > f.maxHp * 0.6); // da solo solo se è forte e non c'è nessuno
 
-    const tower = this.under(f.x, f.z, 0.3);
-    // la torre ce l'ha con lui e un altro colpo farebbe male: fuori un attimo, tocca a un compagno
-    const swap = tower?.target === f && !f.boss && f.hp < f.maxHp * 0.4 && friends > 1 && tower.hp > tower.maxHp * 0.12;
-    if (tower && (swap || cover || (!this.pushing && (tower !== goal || weak || friends < 2)))) {
+    if (tower && (this.cooling || cover || (!this.pushing && (tower !== goal || weak || friends < 2)))) {
       // sotto tiro senza un motivo: via da lì, sparando a chi c'è
       this.setTarget(foe);
       this.mode = 'back';
       const a = Math.atan2(f.z - tower.z, f.x - tower.x);
-      const [x, z] = m.freeSpot(tower.x + Math.cos(a) * (tower.shot.range + 1.5), tower.z + Math.sin(a) * (tower.shot.range + 1.5), f);
+      const [x, z] = m.freeSpot(tower.x + Math.cos(a) * (tower.range + 1.5), tower.z + Math.sin(a) * (tower.range + 1.5), f);
       this.goTo(x, z);
       return;
     }
@@ -382,7 +385,7 @@ export class TeamBrain extends BotBrain {
       return;
     }
     const back = f.team ? -1 : 1;
-    this.patrol({ x: goal.x + this.side, z: goal.z + back * ((goal.shot?.range ?? 5) + 3) });
+    this.patrol({ x: goal.x + this.side, z: goal.z + back * (goal.range + 2.5) });
   }
 
   // Con poca vita torna alla base a recuperarla, se nessuno lo vede. Nella piazza aspetta di averla quasi tutta, a meno che

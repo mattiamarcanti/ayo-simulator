@@ -136,6 +136,7 @@ const SOUNDS = {
   superReady: () => notes([784, 988, 1175, 1568], 0.06, { volume: 0.18 }),
   alarm: () => notes([196, 147, 196, 147, 196, 147], 0.16, { type: 'sawtooth', volume: 0.2 }), // arriva un boss
   recall: (n = 0) => tone(392 * 1.189 ** n, 0.5, { type: 'sine', volume: 0.16 }), // si torna alla base (n: il secondo)
+  zap: (n = 0) => { noise(0.07, { volume: 0.16 + n * 0.012, from: 5000 + n * 250, to: 900 }); tone(180 + n * 26, 0.1, { to: 90, type: 'sawtooth', volume: 0.09 }); }, // il fulmine di una torre (n: da quanti secondi)
   wrench: (n = 0) => { noise(0.04, { volume: 0.3, from: 6000, to: 1500 }); tone(520 * 1.122 ** (n * 2), 0.14, { type: 'triangle', volume: 0.25 }); }, // un pezzo del veicolo montato (n: quale)
   cube: () => { tone(660, 0.08, { type: 'triangle', volume: 0.28 }); tone(990, 0.16, { type: 'triangle', volume: 0.28, delay: 0.07 }); },
   elimination: () => notes([523, 784, 1047], 0.08, { volume: 0.2 }),

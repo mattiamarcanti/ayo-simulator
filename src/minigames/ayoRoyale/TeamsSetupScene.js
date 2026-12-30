@@ -36,7 +36,7 @@ export class TeamsSetupScene extends RoyaleSetupScene {
     return [
       ['RUOLI', '#7fb0ff', 'due a nord-ovest, due a sud-est, Ayo è il jolly: segui la freccia. Alla fine nord-ovest attacca, sud-est difende'],
       ['TORRI', '#ffcd75', 'ne cade una e si apre un altro pezzo del campo. Quando cadono tutte e 6 si apre il castello'],
-      ['ATTENTO', '#ff6a75', 'torri e cannoni sparano a chi entra nel loro cerchio: meglio andarci in più di uno'],
+      ['ATTENTO', '#ff6a75', 'le torri colpiscono tutti quelli nel loro cerchio: più ci resti, più fanno male'],
       ['VITA', '#a7f070', `torna solo nel castello: tocca BASE e resta fermo ${RECALL} secondi`],
       ['VEICOLI', '#ff9a3a', `ogni ${VEHICLE_KILLS} eliminazioni ne chiami uno col pulsante verde, dovunque sei`],
       ['CASSE', '#d9a0ff', 'i Cubi Potenza ti restano anche se vieni eliminato'],

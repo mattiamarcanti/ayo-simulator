@@ -22,8 +22,8 @@ export const BOSSES = [
   },
   {
     id: 'copter',
-    name: 'Laccacottero',
-    title: 'sul Laccacottero',
+    name: 'Elicottero',
+    title: 'sull\'Elicottero',
     text: 'Una bomboletta di lacca volante: passa sopra i muri e lancia bombe. Con la Super ne fa piovere tante insieme.',
     big: 0.6,
     flying: true,

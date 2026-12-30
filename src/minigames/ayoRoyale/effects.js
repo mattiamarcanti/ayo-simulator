@@ -12,7 +12,7 @@ const COLORS = {
   crypto: '#ffcf3f', fireball: '#ff7a1a', wave: '#5ab8ff', voice: '#ff7ac8', flash: '#fff6c0', pulse: '#5ab8ff', heal: '#6af08a',
   dash: '#5fe0a0', figure_hero: '#ff4a4a', figure_robot: '#7fd0ff', figure_manga: '#ffb03a', katana: '#bfeaff',
   hammer: '#ffd9a0', shock: '#4fe0ff', bomb: '#ff8a2a', rocket: '#ff5a2a', bullet: '#ffb03a', // i boss (bosses.js)
-  orb: '#ffe25a', cannonball: '#ff8a2a', // torri e cannoni (teams.js)
+  cannonball: '#ff8a2a', // cannoni della Battaglia a Squadre (teams.js)
 };
 // Colpi che girano su se stessi mentre volano.
 const SPIN = new Set(['note', 'trap_note', 'star', 'fries', 'hotdog', 'figure_hero', 'figure_robot', 'figure_manga']);
@@ -338,10 +338,6 @@ export class Effects {
         material = mat({ emissiveIntensity: 0.9 });
         break;
       }
-      case 'orb':
-        geometry = new THREE.IcosahedronGeometry(1, 1);
-        material = mat({ emissiveIntensity: 1.3 });
-        break;
       case 'cannonball':
         geometry = new THREE.SphereGeometry(1, 14, 10);
         material = mat({ color: '#2a2e3f', emissive: '#ff6a10', emissiveIntensity: 0.25, roughness: 0.4 });
@@ -381,7 +377,7 @@ export class Effects {
   }
 
   addLob(lob) {
-    const size = { teabag: 0.24, petard: 0.72, crypto: 1.05, question: 0.5, bomb: 0.36, rocket: 0.42, orb: 0.34, cannonball: 0.42, hammer: 0.001, shock: 0.001 }[lob.kind] ?? 0.3; // martello e scossa: solo il cerchio a terra
+    const size = { teabag: 0.24, petard: 0.72, crypto: 1.05, question: 0.5, bomb: 0.36, rocket: 0.42, cannonball: 0.42, hammer: 0.001, shock: 0.001 }[lob.kind] ?? 0.3; // martello e scossa: solo il cerchio a terra
     const mesh = this.mesh(lob.kind, size);
     // dove cadrà: il cerchio rosso che avvisa
     const ring = this.flat(this.ringGeo, this.friendly(lob.owner) ? '#ffffff' : '#ff4a55', 0.8);
@@ -779,8 +775,7 @@ export class Effects {
           }
         } else {
           const from = key.owner.muzzle ?? (key.owner.flying ? 2.7 : key.owner.boss ? 2.4 : 0.8);
-          const arc = key.kind === 'orb' ? 0 : top; // la torre spara dritto verso il basso
-          m.position.set(key.x0 + (key.x1 - key.x0) * u, from * (1 - u) + 4 * arc * u * (1 - u), key.z0 + (key.z1 - key.z0) * u);
+          m.position.set(key.x0 + (key.x1 - key.x0) * u, from * (1 - u) + 4 * top * u * (1 - u), key.z0 + (key.z1 - key.z0) * u);
           if (key.kind === 'rocket') {
             // prima sale dai cannoni, poi cade dritto sul bersaglio
             const up = u < 0.35;

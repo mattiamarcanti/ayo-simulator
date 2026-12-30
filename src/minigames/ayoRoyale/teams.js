@@ -3,7 +3,11 @@
 //
 // - Torri e cannoni (structures) sono bersagli come i personaggi (Match.targets), ma si possono colpire solo quando sono
 //   "aperti" (isOpen): le prime due torri subito, le altre quando ne cade una della coppia davanti, il castello quando
-//   sono cadute tutte e sei. Sparano a chi entra nel loro raggio: un colpo che cade dall'alto, con il cerchio a terra.
+//   sono cadute tutte e sei.
+// - Le torri fanno danno di continuo a tutti gli avversari nel loro cerchio (ZAP; richiesta dell'autore, come in League of
+//   Legends): più tempo si resta dentro più male fanno (`heat`: da quanti secondi). Uscendo si raffredda in fretta. Il danno è
+//   una parte della vita massima, così le torri contano a qualunque livello. I cannoni del castello lanciano invece palle
+//   che cadono dov'è il cerchio a terra.
 // - Il cerchio di una struttura (`range`) vale nei due sensi: da fuori non ti colpisce e non la colpisci (`far` in
 //   shielded). Prima si abbattevano quasi sempre da lontano, senza rischiare niente. Chi ha ancora il lucchetto non spara.
 // - Castello attaccato (`raid` di teams): cannoni o Palazzo colpiti da poco, o avversari nella piazza.
@@ -17,11 +21,12 @@
 //   (callVehicle), si monta attorno a chi l'ha chiamato in VEHICLE_CALL secondi (`calling`) e dura VEHICLE_TIME. Ad Ayo, solo
 //   a lui, chiamandolo la vita torna al massimo, e finché si monta fa danni ma non ne riceve (`shield`; richiesta dell'autore).
 //   Gli altri, se vengono eliminati mentre aspettano, lo richiamano quando rientrano. Il veicolo ha la sua vita: se si rompe,
-//   chi guida resta in piedi con la vita che aveva.
+//   chi guida resta in piedi con la vita che aveva. Per Ayo i colpi del veicolo sono più facili da usare (EASY, assist;
+//   richiesta dell'autore): quelli dei boss sono lenti apposta, perché là è lui che deve schivarli.
 // - Ritorno alla base (richiesta dell'autore, come in League of Legends): startRecall, poi RECALL secondi fermi (`recall`) e si è
 //   nella piazza. Muoversi, attaccare o essere colpiti lo interrompe. Nella piazza della propria squadra la vita torna da sola
 //   (BASE_HEAL), ma non mentre si combatte (BASE_CALM): se no il castello non cadrebbe mai. Chi riparte corre per SPRINT secondi.
-//   Tempi: là 8 secondi per tornare e partite di mezz'ora, qui circa 7 minuti; e 4 secondi è meno di qualunque eliminazione.
+//   Tempi: là 8 secondi per tornare e partite di mezz'ora, qui tra 6 e 9 minuti; e 4 secondi è meno di qualunque eliminazione.
 // - Assist: chi ha colpito un avversario negli ultimi ASSIST secondi prima che lo eliminasse un altro della squadra.
 // - Livello (levelOf): 1 più i Cubi Potenza presi, fino a MAX_LEVEL. Fino al 9 ogni cubo vale come nella Sopravvivenza, poi la
 //   metà (cubesValue). Al livello massimo non servono più: restano a terra per i compagni. Contano anche per la vita e i danni del veicolo.
@@ -64,7 +69,10 @@ const CRATE_BACK = 40; // secondi prima che una cassa rotta torni
 export const ASSAULT = 300;
 export const TIME_LIMIT = 540;
 
-const TOWER_SHOT = { type: 'lob', kind: 'orb', dmg: 370, range: 6.5, time: 0.6, area: 1.05 };
+// Torri: ogni quanto colpiscono (secondi) e quanta parte della vita massima tolgono al secondo: `first` appena entrati, `grow`
+// in più per ogni secondo dentro, al massimo `most`. cool: quanti secondi si recuperano in un secondo fuori; wait: l'attimo
+// per accorgersene; vehicle: quanto resistono i veicoli.
+const ZAP = { range: 6.5, every: 0.5, first: 0.03, grow: 0.01, most: 0.14, cool: 2.5, wait: 0.35, vehicle: 0.6 };
 const CANNON_SHOT = { type: 'lob', kind: 'cannonball', dmg: 480, range: 8, time: 0.95, area: 1.6, push: 4 };
 const CORE_RANGE = 7.5; // da quanto vicino si colpisce il Palazzo: sempre a tiro dei cannoni
 const RAID = 2.5; // secondi di allarme dopo l'ultimo colpo al castello
@@ -72,10 +80,18 @@ const NEAR = 10; // righe davanti alla piazza in cui un avversario conta come in
 const RAID_AGAIN = 12; // e prima di ripetere la scritta
 // Più indietro è la torre, più è robusta (line 0, 1, 2).
 const STRUCTS = {
-  tower: { name: 'Torre', hp: [12500, 13500, 14500], big: 0.75, shot: TOWER_SHOT, every: 1.15, muzzle: 3.3 },
-  cannon: { name: 'Cannone', hp: 8000, big: 0.7, shot: CANNON_SHOT, every: 2, muzzle: 1.5 },
-  core: { name: 'Palazzo', hp: 35000, big: 1.7 },
+  tower: { name: 'Torre', hp: [10500, 11500, 12500], big: 0.75, armed: true, range: ZAP.range, every: ZAP.every },
+  cannon: { name: 'Cannone', hp: 8000, big: 0.7, armed: true, range: CANNON_SHOT.range, shot: CANNON_SHOT, every: 2, muzzle: 1.5 },
+  core: { name: 'Palazzo', hp: 35000, big: 1.7, range: CORE_RANGE },
 };
+
+// I colpi dei veicoli quando guida chi gioca: cadono prima, sono più larghi, precisi e veloci, e si ricaricano prima.
+const EASY = { time: 0.55, area: 1.2, reach: 1.2, range: 1.1, scatter: 0.65, speed: 1.35, r: 1.3, jitter: 0.4 };
+const EASY_RELOAD = 0.75;
+const SNAP = 0.6; // quanto si può sbagliare la mira (radianti) o il punto (caselle): il colpo va lo stesso sul bersaglio
+const SNAP_D = 2.6;
+const easier = (spec) => Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v * (EASY[k] ?? 1) || v]));
+const easyKit = (kit) => ({ ...kit, reload: kit.reload * EASY_RELOAD, attack: easier(kit.attack), super: easier(kit.super) });
 
 // Ruoli: -1 la corsia a sinistra (nord-ovest), 1 quella a destra (sud-est), 0 jolly; nei testi i rossi hanno i
 // nomi scambiati. Ayo è il primo della sua squadra, quindi il jolly è chi gioca.
@@ -93,7 +109,7 @@ export class TeamMatch extends Match {
       const s = STRUCTS[b.kind];
       const hp = Array.isArray(s.hp) ? s.hp[b.line] : s.hp;
       return {
-        ...b, ...s, structure: true, range: s.shot?.range ?? CORE_RANGE, inside: new Map(), index: i, hp, maxHp: hp, alive: true, isOpen: false, wait: 0, target: null, lastHit: -99,
+        ...b, ...s, structure: true, inside: new Map(), heat: new Map(), index: i, hp, maxHp: hp, alive: true, isOpen: false, wait: 0, target: null, lastHit: -99,
         // come i personaggi, per i colpi
         vx: 0, vz: 0, stun: 0, slow: 0, charge: 0, reveal: 0, calm: 0, cooldown: 0, attackTime: 9, inBush: false, kills: 0, damage: 0, dir: b.team ? Math.PI / 2 : -Math.PI / 2,
       };
@@ -277,7 +293,11 @@ export class TeamMatch extends Match {
         this.updateBase(f, dt);
       }
     }
-    for (const s of this.structures) if (s.alive && s.isOpen && s.shot) this.updateStructure(s, dt);
+    for (const s of this.structures) {
+      if (!s.alive || !s.isOpen || !s.armed) continue;
+      if (s.shot) this.updateCannon(s, dt);
+      else this.updateTower(s, dt);
+    }
     for (const c of this.crates) {
       if (c.alive || (c.back -= dt) > 0) continue;
       if (this.fighters.some((f) => f.alive && Math.hypot(f.x - c.x, f.z - c.z) < 1.5)) continue;
@@ -321,7 +341,31 @@ export class TeamMatch extends Match {
     this.on('end', { winner: team, why });
   }
 
-  updateStructure(s, dt) {
+  // Il danno continuo delle torri. `target`: chi è dentro da più tempo (per il disegno e per il computer).
+  updateTower(s, dt) {
+    s.attackTime += dt;
+    s.wait -= dt;
+    s.target = null;
+    for (const f of this.fighters) {
+      if (f.team === s.team) continue;
+      const was = s.heat.get(f) ?? 0;
+      const inside = f.alive && f.shield <= 0 && this.inRing(f, s);
+      const heat = inside ? was + dt : f.alive ? was - dt * ZAP.cool : 0;
+      if (heat > 0) s.heat.set(f, heat);
+      else s.heat.delete(f);
+      if (inside && heat > (s.heat.get(s.target) ?? 0)) s.target = f;
+    }
+    if (s.wait > 0) return;
+    s.wait += s.every;
+    for (const [f, heat] of [...s.heat]) {
+      if (heat < ZAP.wait || !f.alive || f.shield > 0 || !this.inRing(f, s)) continue;
+      s.attackTime = 0;
+      const part = Math.min(ZAP.most, ZAP.first + ZAP.grow * heat);
+      this.hurt(f, f.maxHp * part * s.every * (f.boss ? ZAP.vehicle : 1), s);
+    }
+  }
+
+  updateCannon(s, dt) {
     s.attackTime += dt;
     s.wait -= dt;
     const inside = (e) => e && e.alive && e.shield <= 0 && this.inRing(e, s);
@@ -384,11 +428,39 @@ export class TeamMatch extends Match {
     if (f.calling && (f.calling.time += dt) >= VEHICLE_CALL) this.mount(f);
   }
 
+  // Mira aiutata di chi gioca su un veicolo: il bersaglio più vicino a dove sta mirando (`at`: { dir, dist }; senza, il più
+  // vicino a lui, prima i personaggi delle strutture), con la mira già dove sarà. null: nessuno a tiro da quella parte.
+  assist(f, spec, at = null) {
+    if (!(spec.range > 0)) return null;
+    const over = spec.type === 'lob' || spec.type === 'rain';
+    let best = null;
+    let low = Infinity;
+    for (const e of this.targets) {
+      if (!this.foe(f, e) || !this.canSee(f, e) || e.shield > 0) continue;
+      const d = Math.hypot(e.x - f.x, e.z - f.z);
+      if (d - e.big > spec.range + (over ? spec.area * 0.7 : 0) || (!over && !this.clearShot(f.x, f.z, e.x, e.z))) continue;
+      let score = d - e.big + (e.structure ? 2 : 0);
+      if (at) {
+        const a = Math.atan2(e.z - f.z, e.x - f.x) - at.dir;
+        const off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+        const gap = over ? Math.max(0, Math.hypot(f.x + Math.cos(at.dir) * at.dist - e.x, f.z + Math.sin(at.dir) * at.dist - e.z) - e.big) : off * d;
+        if (off > SNAP && gap > SNAP_D) continue;
+        score = off * 4 + gap * 0.5;
+      }
+      if (score < low) [best, low] = [e, score];
+    }
+    return best && this.lead(f, best, spec);
+  }
+
+  autoAim(f, spec) {
+    return (f.boss && f.isPlayer && this.assist(f, spec)) || super.autoAim(f, spec);
+  }
+
   mount(f) {
     const { boss } = f.calling;
     const hp = Math.round(boss.kit.hp * VEHICLE_HP) + cubesValue(f) * CUBE_HP;
     f.saved = { kit: f.kit, hp: f.hp, maxHp: f.maxHp };
-    Object.assign(f, { ticket: false, calling: null, boss, kit: boss.kit, big: boss.big, flying: Boolean(boss.flying), hp, maxHp: hp, vehicle: VEHICLE_TIME, charge: 0.5, ammo: 3, dash: null, slash: null });
+    Object.assign(f, { ticket: false, calling: null, boss, kit: f.isPlayer ? easyKit(boss.kit) : boss.kit, big: boss.big, flying: Boolean(boss.flying), hp, maxHp: hp, vehicle: VEHICLE_TIME, charge: 0.5, ammo: 3, dash: null, slash: null });
     this.on('mount', { f, boss });
   }
 

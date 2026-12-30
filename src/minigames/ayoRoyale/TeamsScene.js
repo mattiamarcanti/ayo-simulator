@@ -19,10 +19,9 @@ import { VehicleBuild } from './vehicleBuild.js';
 
 const RED = '#ff6a75';
 const COLUMNS = [['LIV.', 32], ['ELIM.', 40], ['MORTI', 44], ['ASSIST', 52]]; // tabella finale: titolo e larghezza
-const EDGE = -0.1; // bravura in più per i compagni e in meno per gli avversari; sotto zero gli avversari sono più bravi (l'autore vinceva troppo spesso)
+const EDGE = -0.12; // bravura in più per i compagni e in meno per gli avversari; sotto zero gli avversari sono più bravi (l'autore vinceva troppo spesso)
 const SEE_DEATH = 1.3; // secondi in cui, eliminati, si guarda ancora dove è successo
-// colpi di torri e cannoni, da preparare prima della partita
-const STRUCT_KIT = { attack: { kind: 'orb' }, super: { kind: 'cannonball' } };
+const CANNON_KIT = { attack: { kind: 'cannonball' }, super: { kind: 'cannonball' } }; // da preparare prima della partita
 
 // Ayo e quattro compagni a caso, poi i cinque avversari (tra tutti i personaggi, anche quelli da sbloccare).
 export function pickTeams() {
@@ -108,7 +107,7 @@ export class TeamsScene extends AyoRoyaleScene {
 
   // Anche i veicoli e i colpi delle torri si disegnano una volta durante la schermata iniziale.
   warmEffects(x, z) {
-    const cool = this.effects.warmUp([...this.match.fighters.map((f) => f.kit), ...BOSSES.map((b) => b.kit), STRUCT_KIT], x, z);
+    const cool = this.effects.warmUp([...this.match.fighters.map((f) => f.kit), ...BOSSES.map((b) => b.kit), CANNON_KIT], x, z);
     for (const { group } of this.machines.values()) {
       group.visible = true;
       group.position.set(x, -9, z);
@@ -133,6 +132,12 @@ export class TeamsScene extends AyoRoyaleScene {
   }
 
   // ------------------------------------------------------------------ veicolo
+
+  // Su un veicolo la mira va da sola sul bersaglio più vicino a dove si sta mirando (assist in teams.js).
+  resolve(aim, spec) {
+    const at = super.resolve(aim, spec);
+    return (this.me.boss && this.match.assist(this.me, spec, at)) || at;
+  }
 
   // Pulsante verde: il veicolo si monta attorno ad Ayo, dovunque sia.
   swap() {
@@ -306,6 +311,18 @@ export class TeamsScene extends AyoRoyaleScene {
         return;
       default:
         super.onEvent(type, e);
+    }
+  }
+
+  // Il danno di una torre arriva di continuo: niente scossoni, e un suono sempre più acuto finché si resta dentro.
+  onHit(e) {
+    const { hud, me } = this;
+    if (e.by?.kind !== 'tower') super.onHit(e);
+    else if (e.f === me) {
+      const heat = e.by.heat.get(me) ?? 0;
+      hud.damage(me, e.dmg, heat > 5 ? '#ff3b3b' : '#ff9a4a');
+      hud.hurt = Math.max(hud.hurt, 0.35 + Math.min(0.45, heat * 0.06));
+      playSfx('zap', Math.min(12, heat));
     }
   }
 

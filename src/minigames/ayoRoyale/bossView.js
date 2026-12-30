@@ -242,7 +242,7 @@ class Robot extends Machine {
   }
 }
 
-// ---------------------------------------------------------------- Laccacottero: una bomboletta di lacca con l'elica
+// ---------------------------------------------------------------- Elicottero: una bomboletta di lacca con l'elica
 
 class Copter extends Machine {
   constructor() {

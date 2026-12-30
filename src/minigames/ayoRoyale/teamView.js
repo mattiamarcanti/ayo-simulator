@@ -15,6 +15,12 @@ const INK = '#2a2e3f';
 const GOLD = '#ffc425';
 const HALF = N / 2;
 
+// Fulmini delle torri, uno per ogni avversario nel cerchio: da freddi a roventi, secondo da quanto è dentro (`heat`).
+const ZAP_COLORS = [['#a8dcff', '#3a4dff'], ['#ffd257', '#ff1f1f']];
+const ZAP_HOT = 8; // secondi per arrivare al colore più caldo
+const ZAP_MAX = 12; // fulmini disegnati insieme
+const ZAP_PARTS = 9;
+
 export class TeamWorld {
   constructor(arena, match) {
     const THREE = getThree();
@@ -30,6 +36,7 @@ export class TeamWorld {
     this.buildPiazzas();
     this.buildStructures();
     this.buildBarriers();
+    this.buildBolts();
   }
 
   geometry() {
@@ -276,6 +283,73 @@ export class TeamWorld {
     });
   }
 
+  // ------------------------------------------------------------------ fulmini delle torri
+
+  // Un disegno solo per tutti: per ogni fulmine tre strisce spezzate (alone, colore e cuore bianco) girate verso la telecamera.
+  buildBolts() {
+    const { THREE } = this;
+    const g = new THREE.BufferGeometry();
+    const n = ZAP_MAX * ZAP_PARTS * 3 * 6;
+    this.boltPos = new Float32Array(n * 3);
+    this.boltColor = new Float32Array(n * 4);
+    g.setAttribute('position', new THREE.BufferAttribute(this.boltPos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(this.boltColor, 4).setUsage(THREE.DynamicDrawUsage));
+    g.setDrawRange(0, 0);
+    this.bolts = this.mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }), this.scene, false);
+    this.bolts.frustumCulled = false;
+    this.bolts.renderOrder = 6;
+    this.zapColors = ZAP_COLORS.map((pair) => pair.map((c) => new THREE.Color(c)));
+  }
+
+  drawBolts(dt) {
+    const { THREE, boltPos: pos, boltColor: col, arena } = this;
+    const eye = arena.camera.position;
+    const color = new THREE.Color();
+    let n = 0;
+    let bolts = 0;
+    for (const v of this.views) {
+      const { s } = v;
+      if (!v.group.visible || !s.alive || !s.isOpen || s.kind !== 'tower') continue;
+      for (const [f, heat] of s.heat) {
+        if (!f.alive || f.shield > 0 || bolts >= ZAP_MAX || !this.match.inRing(f, s)) continue;
+        bolts += 1;
+        const hot = Math.min(1, heat / ZAP_HOT);
+        color.lerpColors(...this.zapColors[s.team], hot);
+        const a = { x: s.x, y: v.crystal.position.y, z: s.z };
+        const b = { x: f.x, y: f.flying ? 2.6 : f.boss ? 1.7 : 0.95, z: f.z };
+        // di lato rispetto a chi guarda
+        const d = [b.x - a.x, b.y - a.y, b.z - a.z];
+        const e = [eye.x - b.x, eye.y - b.y, eye.z - b.z];
+        const side = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]];
+        const len = Math.hypot(...side) || 1;
+        const kick = s.attackTime < 0.18 ? 1.6 : 1; // più grosso quando fa danno
+        const wide = (0.07 + hot * 0.08) * kick;
+        const tint = [color.r, color.g, color.b];
+        const points = [];
+        for (let i = 0; i <= ZAP_PARTS; i++) {
+          const u = i / ZAP_PARTS;
+          const off = i % ZAP_PARTS ? (Math.random() - 0.5) * (0.35 + hot * 0.35) : 0;
+          points.push([a.x + d[0] * u + (side[0] / len) * off, a.y + d[1] * u + (side[1] / len) * off + Math.sin(u * Math.PI) * 0.25, a.z + d[2] * u + (side[2] / len) * off]);
+        }
+        for (const [w, rgb, alpha] of [[wide * 3, tint, 0.22], [wide, tint, 0.9], [wide * 0.35, [1, 1, 1], 0.95]]) {
+          const at = (p, k) => p.map((c, j) => c + (side[j] / len) * w * k);
+          for (let i = 0; i < ZAP_PARTS; i++) {
+            const [p, q] = [points[i], points[i + 1]];
+            for (const c of [at(p, -1), at(p, 1), at(q, 1), at(p, -1), at(q, 1), at(q, -1)]) {
+              pos.set(c, n * 3);
+              col.set([...rgb, alpha], n * 4);
+              n += 1;
+            }
+          }
+        }
+        if (Math.random() < dt * (8 + hot * 20)) arena.particles.burst(b.x, b.y, b.z, [[color.r * 1.6, color.g * 1.6, color.b * 1.6], C.white], 3, 3 + hot * 3, 0.35, 0.25);
+      }
+    }
+    const { geometry } = this.bolts;
+    geometry.setDrawRange(0, n);
+    geometry.attributes.position.needsUpdate = geometry.attributes.color.needsUpdate = n > 0;
+  }
+
   // ------------------------------------------------------------------ cosa succede
 
   view(s) {
@@ -335,14 +409,17 @@ export class TeamWorld {
         const d = Math.hypot(viewer.x - s.x, viewer.z - s.z);
         const near = viewer.team !== s.team && s.isOpen && d < s.range + 4;
         v.ring.visible = v.disc.visible = near;
-        const aimed = s.target === viewer;
-        v.disc.material.opacity = aimed ? 0.2 + Math.sin(this.time * 12) * 0.05 : 0.08;
+        // il cerchio si scalda insieme alla torre
+        const hot = Math.min(1, (s.heat.get(viewer) ?? 0) / ZAP_HOT);
+        const aimed = hot > 0 || s.target === viewer;
+        v.disc.material.opacity = aimed ? 0.16 + hot * 0.2 + Math.sin(this.time * 6) * 0.03 : 0.08;
       }
       // mezza distrutta: fumo
       if (s.hp < s.maxHp * 0.5 && Math.random() < dt * (s.hp < s.maxHp * 0.25 ? 12 : 5)) {
         smoke.puff({ x: s.x + (Math.random() - 0.5) * s.w * 0.5, y: 1.8, z: s.z, vy: 1.6, life: 1, size: 0.5, grow: 0.9, color: C.smoke, drag: 1, alpha: 0.5 });
       }
     }
+    this.drawBolts(dt);
     for (const w of this.gates) {
       if (!w.g.open) continue;
       if (w.gone >= 1) continue;
