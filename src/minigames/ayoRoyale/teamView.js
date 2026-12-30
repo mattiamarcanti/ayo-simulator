@@ -303,11 +303,10 @@ export class TeamWorld {
   // Tutto visibile per un fotogramma, per prepararlo prima della partita.
   update(dt, viewer) {
     this.time += dt;
-    const { look } = this.arena;
     const smoke = this.arena.particles;
     for (const v of this.views) {
       const { s } = v;
-      v.group.visible = Math.abs(s.z - look.z) < 17 && Math.abs(s.x - look.x) < 24;
+      v.group.visible = this.arena.near(s, 24, 17);
       if (!v.group.visible) continue;
       v.shake = Math.max(0, v.shake - dt);
       v.body.position.x = v.shake > 0 ? Math.sin(this.time * 90) * 0.05 : 0;

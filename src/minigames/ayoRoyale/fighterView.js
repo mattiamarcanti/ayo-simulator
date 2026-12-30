@@ -278,7 +278,7 @@ export class FighterView {
   update(dt, shown, hidden = false) {
     const { f, arena } = this;
     this.time += dt;
-    const near = Math.abs(f.x - arena.look.x) < 17 && Math.abs(f.z - arena.look.z) < 13;
+    const near = arena.near(f, 17, 13);
     this.root.visible = near && ((f.alive && shown) || Boolean(f.down) || f.waiting > 0);
     // down: a terra, da rianimare (Doppia Sopravvivenza); waiting: aspetta nella piazza (Battaglia a Squadre)
     this.superTime += dt;

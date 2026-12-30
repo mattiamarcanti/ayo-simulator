@@ -9,6 +9,8 @@
 // - Chi è preso di mira dalla torre e ha poca vita fa un passo fuori, così la torre passa a un compagno.
 // - Fase finale (`finale` di teams.js, richiesta dell'autore): la coppia dalla parte del castello avversario attacca
 //   (nord-ovest per gli azzurri, sud-est per i rossi), l'altra difende (`guard`), il jolly aiuta chi ne ha bisogno.
+// - I ruoli tengono conto di chi è eliminato (`recall`, richiesta dell'autore): se chi doveva difendere non c'è e gli avversari
+//   si avvicinano, qualcun altro lascia il suo posto e torna a difendere (`cover`).
 // - Nessuno resta mai fermo (richiesta dell'autore): chi non ha di meglio da fare aiuta l'altra corsia, raccoglie cubi e
 //   casse o gira attorno al suo posto (`useful`, `patrol`). E se per qualunque motivo non si muove e non attacca, `watch`
 //   se ne accorge, lascia perdere quello che stava facendo (`skip`) e lo fa spostare.
@@ -19,6 +21,8 @@ const MAX_ON_PLAYER = 2;
 const PLAN_TIME = 0.4; // ogni quanto la squadra riguarda le corsie
 const STAY = 5; // secondi prima che il jolly possa cambiare corsia (se non c'è da difendere)
 const FRONT = 11; // raggio attorno a una torre in cui si contano i presenti
+const COMING = 15; // da quanto lontano da una struttura gli avversari contano come in arrivo
+const BACK = 3; // chi rientra entro questi secondi conta come presente
 const STILL = 1; // secondi fermo senza attaccare prima che `watch` intervenga
 const SKIP = 6; // per quanto lascia perdere una cosa che non riesce a raggiungere
 const LEASH = 5; // caselle oltre la metà del campo a cui chi è in corsia non insegue nessuno
@@ -36,6 +40,8 @@ export class Coach {
     this.since = -9;
     this.front = null; // fase finale: la corsia in cui si attacca
     this.guard = null; // e la struttura da difendere
+    this.cover = new Map(); // chi ha lasciato il suo ruolo per difendere -> la struttura
+    this.danger = null; // struttura con più avversari in arrivo che difensori: lì serve il jolly
   }
 
   // Fase finale: chi attacca e chi difende.
@@ -72,7 +78,45 @@ export class Coach {
       this.since = m.time;
     }
     if (m.finale) this.plan(near);
+    this.recall();
     return this;
+  }
+
+  // Chi doveva difendere è eliminato, o non basta: chi torna a difendere al posto suo?
+  recall() {
+    const { m, team } = this;
+    const was = this.cover;
+    this.cover = new Map();
+    this.danger = null;
+    const alive = (t) => m.fighters.filter((f) => f.team === t && f.alive);
+    const foesOf = (s) => alive(1 - team).filter((e) => dist(e, s) < COMING);
+    // le strutture da tenere d'occhio, chi le difende di solito e chi può venire ad aiutare
+    const posts = m.finale
+      ? [{ s: this.guard, keeper: (f) => f.lane && !this.attacks(f) }]
+      : this.lanes.filter((l) => l.home?.isOpen).map((l) => ({ s: l.home, keeper: (f) => f.lane === l.side, other: this.lane(-l.side).home }));
+    for (const { s, keeper, other } of posts) {
+      const foes = foesOf(s).length;
+      if (!foes) continue;
+      // chi gioca conta solo se è già lì: non si sa cosa farà
+      const here = m.fighters.filter((f) => f.team === team && (keeper(f) ? f.alive || f.waiting < BACK : f.alive && !f.brain && dist(f, s) < COMING)).length;
+      if (foes > here) this.danger ??= s;
+      const mates = alive(team).filter((f) => f.brain && !keeper(f) && !this.cover.has(f));
+      // chi era già tornato resta finché i difensori non bastano
+      for (const f of mates) if (was.get(f) && (m.finale || was.get(f) === s) && foes > here) this.cover.set(f, s);
+      const already = [...this.cover.values()].filter((o) => o === s).length;
+      const need = (here ? foes - here - 1 : Math.min(2, foes)) - already;
+      if (need <= 0 || (other && foesOf(other).length)) continue;
+      const goal = (f) => this.castle(f) ?? this.front?.goal ?? this.lane(f.lane || 1).goal;
+      const free = mates.filter((f) => {
+        if (this.cover.has(f)) return false;
+        const g = goal(f);
+        if (!g) return true;
+        if (dist(f, g) < 9 && g.hp < g.maxHp * 0.15) return false; // sta per buttarla giù: la finisce
+        return !here || dist(f, s) < dist(f, g); // se un difensore c'è, viene solo chi è più vicino a casa
+      });
+      free.sort((a, b) => Math.abs(a.lane) - Math.abs(b.lane) || dist(a, s) - dist(b, s)); // prima il jolly, poi il più vicino
+      for (const f of free.slice(0, m.finale ? need : 1)) this.cover.set(f, s);
+    }
   }
 
   // Fase finale: si attacca tutti la stessa torre, finché cade; si difende la struttura con più avversari attorno.
@@ -96,6 +140,7 @@ export class Coach {
   // Dove serve il jolly: { s, defend } (la freccia di chi gioca).
   call(f) {
     this.update();
+    if (this.danger) return { s: this.danger, defend: true };
     const l = this.help;
     if (l.threat > 0) return { s: l.home, defend: true };
     return { s: this.castle(f) ?? this.front?.goal ?? l.goal ?? this.lanes.find((o) => o.goal)?.goal ?? null, defend: false };
@@ -164,7 +209,7 @@ export class TeamBrain extends BotBrain {
   // Inseguirlo porterebbe fuori dalla sua corsia?
   strays(e) {
     const { m, f, post } = this;
-    if (m.finale || m.teams[f.team].raid || post.goal === null) return false;
+    if (m.finale || m.teams[f.team].raid || post.goal === null || this.coach.cover.has(f)) return false;
     return (e.x - m.size / 2) * post.side < -LEASH;
   }
 
@@ -213,17 +258,19 @@ export class TeamBrain extends BotBrain {
     return o && this.go(o, near) ? o : null;
   }
 
-  // Gira attorno a un punto, senza fermarsi.
+  // Gira attorno a un punto, senza fermarsi. Se lì è tutto sotto tiro o irraggiungibile, va un po' verso casa.
   patrol(at, r = 3.5) {
     const { m, f } = this;
     const b = this.beat;
     if (b && m.time < b.until && dist(b, f) > 0.9 && dist(b, at) < r + 2 && this.goTo(b.x, b.z)) return;
     this.beat = null;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 14; i++) {
+      const home = i >= 6;
+      const c = home ? { x: f.x, z: f.z + (f.team ? -4 : 4) } : at;
       const a = m.rng() * Math.PI * 2;
       const d = r * (0.35 + m.rng() * 0.65);
-      const [x, z] = m.freeSpot(at.x + Math.cos(a) * d, at.z + Math.sin(a) * d, f);
-      if (Math.hypot(x - f.x, z - f.z) < 1.2 || this.under(x, z, 0.4) || !this.goTo(x, z)) continue;
+      const [x, z] = m.freeSpot(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, f);
+      if (Math.hypot(x - f.x, z - f.z) < 1.2 || (!home && this.under(x, z, 0.4)) || !this.goTo(x, z)) continue;
       this.beat = { x, z, until: m.time + 4 };
       return;
     }
@@ -268,6 +315,7 @@ export class TeamBrain extends BotBrain {
     }
 
     const own = this.toDefend();
+    const cover = this.coach.cover.get(f); // torna a difendere al posto di chi è eliminato
     const { post } = this;
     const goal = this.coach.castle(f) ?? post.goal;
     const near = (list, r) => list.filter((e) => e.alive && dist(e, goal) < r).length;
@@ -276,14 +324,14 @@ export class TeamBrain extends BotBrain {
     // sotto la torre quando si è in più, o su un veicolo, o se è quasi caduta; ci si ferma se si resta in meno
     const weak = f.hp < f.maxHp * 0.25 && !f.boss && !(goal && goal.hp < goal.maxHp * 0.15);
     const bold = Boolean(f.boss) || m.assault || (goal && goal.hp < goal.maxHp * 0.2);
-    if (!goal || weak) this.pushing = false;
+    if (!goal || weak || cover) this.pushing = false;
     else if (this.pushing) this.pushing = bold || (friends >= 2 && friends + 1 >= foes) || !foes;
     else this.pushing = bold || (friends >= 2 && (friends > foes || (m.finale && friends === foes))) || (!foes && f.cubes >= 6 && f.hp > f.maxHp * 0.6); // da solo solo se è forte e non c'è nessuno
 
     const tower = this.under(f.x, f.z, 0.3);
     // la torre ce l'ha con lui e un altro colpo farebbe male: fuori un attimo, tocca a un compagno
     const swap = tower?.target === f && !f.boss && f.hp < f.maxHp * 0.4 && friends > 1 && tower.hp > tower.maxHp * 0.12;
-    if (tower && (swap || (!this.pushing && (tower !== goal || weak || friends < 2)))) {
+    if (tower && (swap || cover || (!this.pushing && (tower !== goal || weak || friends < 2)))) {
       // sotto tiro senza un motivo: via da lì, sparando a chi c'è
       this.setTarget(foe);
       this.mode = 'back';
@@ -293,6 +341,10 @@ export class TeamBrain extends BotBrain {
       return;
     }
 
+    if (cover) {
+      this.protect(cover, foe);
+      return;
+    }
     if (own && (!foe || dist(own, f) > 9)) {
       this.protect(own, foe);
       return;

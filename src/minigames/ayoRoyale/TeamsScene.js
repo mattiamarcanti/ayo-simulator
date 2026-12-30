@@ -13,6 +13,7 @@ import { TEAMS, teamTotal } from './modes.js';
 import { TeamHud } from './teamHud.js';
 import { TEAM_SIZE, generateTeamMap } from './teamMap.js';
 import { TEAM_COLORS, TeamWorld } from './teamView.js';
+import { TeamWatch } from './teamWatch.js';
 import { TeamMatch, VEHICLE_CALL, levelOf } from './teams.js';
 import { VehicleBuild } from './vehicleBuild.js';
 
@@ -87,18 +88,19 @@ export class TeamsScene extends AyoRoyaleScene {
     this.vehicles = 0;
     this.toldShield = -9;
     this.finaleIn = 0; // secondi prima di annunciare la fase finale
-    this.world = null;
+    this.world = this.watch = null;
     super.create();
     if (!this.arena) return; // sta ancora caricando
     this.effects.friendly = (owner) => owner.team === this.me.team;
     this.world = new TeamWorld(this.arena, this.match);
+    this.watch = this.hud.watch = new TeamWatch(this.arena, this.match, this.me);
     this.machines = createMachines();
     this.build = new VehicleBuild(this.arena, this.machines);
     this.stage.swapReady = () => this.me.alive && this.me.ticket && !this.me.calling;
     this.events.once('shutdown', () => {
       this.build.dispose();
       this.machines.forEach((m) => m.dispose());
-      this.machines = this.build = this.world = null;
+      this.machines = this.build = this.world = this.watch = null;
     });
   }
 
@@ -151,6 +153,7 @@ export class TeamsScene extends AyoRoyaleScene {
       playSfx('alarm');
     }
     if (this.state === 'over' && this.stateTime > 3.2) this.showEnd();
+    this.watch.update(dt, this.state === 'play');
     const { calling } = this.me;
     // un colpo di chiave al secondo, sempre più acuto
     if (calling && Math.floor(calling.time) !== this.buildBeat) {
@@ -239,6 +242,11 @@ export class TeamsScene extends AyoRoyaleScene {
       case 'raid':
         if (e.team !== me.team) return;
         hud.message('CASTELLO ATTACCATO!', RED, 2, 'Torna a difendere il Palazzo');
+        playSfx('alarm');
+        return;
+      case 'approach':
+        if (e.team !== me.team) return;
+        hud.message('NEMICI IN ARRIVO!', RED, 2, 'Si avvicinano al castello scoperto');
         playSfx('alarm');
         return;
       case 'finale':

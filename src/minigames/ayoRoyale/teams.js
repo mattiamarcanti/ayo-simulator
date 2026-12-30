@@ -7,6 +7,7 @@
 // - Il cerchio di una struttura (`range`) vale nei due sensi: da fuori non ti colpisce e non la colpisci (`far` in
 //   shielded). Prima si abbattevano quasi sempre da lontano, senza rischiare niente. Chi ha ancora il lucchetto non spara.
 // - Castello attaccato (`raid` di teams): cannoni o Palazzo colpiti da poco, o avversari nella piazza.
+//   Già prima, se avversari si avvicinano al castello scoperto (`near`), si avvisa (richiesta dell'autore).
 // - Ruoli (LANES): due a nord-ovest, due a sud-est e il jolly che va dove serve (teamBots.js). Il jolly è Ayo.
 // - Il vantaggio conta: l'assalto finale è graduale. Prima buttava giù tutto in pochi secondi e vinceva chi capitava.
 // - Le barriere fermano solo gli avversari: ogni metà si apre quando cade la torre che ha davanti.
@@ -25,7 +26,7 @@
 // - Da ASSAULT in poi torri e castelli si rompono sempre più in fretta, così la partita finisce.
 //
 // Eventi in più rispetto a Match: finale, maxLevel, shielded, structHit, structDown, open, respawn, ticket, calling, callOff, mount, unmount,
-// assault, raid.
+// assault, raid, approach.
 import { BOSSES } from './bosses.js';
 import { T } from './map.js';
 import { CUBE_DMG, CUBE_HP, Match, blastR } from './match.js';
@@ -60,12 +61,13 @@ const TOWER_SHOT = { type: 'lob', kind: 'orb', dmg: 370, range: 6.5, time: 0.6, 
 const CANNON_SHOT = { type: 'lob', kind: 'cannonball', dmg: 480, range: 8, time: 0.95, area: 1.6, push: 4 };
 const CORE_RANGE = 7.5; // da quanto vicino si colpisce il Palazzo: sempre a tiro dei cannoni
 const RAID = 2.5; // secondi di allarme dopo l'ultimo colpo al castello
+const NEAR = 10; // righe davanti alla piazza in cui un avversario conta come in arrivo
 const RAID_AGAIN = 12; // e prima di ripetere la scritta
 // Più indietro è la torre, più è robusta (line 0, 1, 2).
 const STRUCTS = {
   tower: { name: 'Torre', hp: [12500, 13500, 14500], big: 0.75, shot: TOWER_SHOT, every: 1.15, muzzle: 3.3 },
   cannon: { name: 'Cannone', hp: 8000, big: 0.7, shot: CANNON_SHOT, every: 2, muzzle: 1.5 },
-  core: { name: 'Palazzo', hp: 22000, big: 1.7 },
+  core: { name: 'Palazzo', hp: 35000, big: 1.7 },
 };
 
 // Ruoli: -1 nord-ovest (la corsia a sinistra), 1 sud-est (a destra), 0 jolly. Ayo è il primo della sua squadra, quindi il
@@ -95,7 +97,7 @@ export class TeamMatch extends Match {
     this.barriers = this.map.barriers.map((b, index) => ({ ...b, index, open: false }));
     this.barrierGrid = new Map();
     for (const b of this.barriers) for (let x = b.x0; x < b.x1; x++) this.barrierGrid.set(b.z * this.size + x, b);
-    this.teams = [0, 1].map((id) => ({ id, kills: 0, towers: 0, structures: 0, raid: false, raidTime: -99 }));
+    this.teams = [0, 1].map((id) => ({ id, kills: 0, towers: 0, structures: 0, raid: false, raidTime: -99, near: false, nearTime: -99 }));
     this.assault = this.finale = false;
     this.coaches = [0, 1].map((team) => new Coach(this, team)); // chi sta in quale corsia e dove serve aiuto (teamBots.js)
     this.fighters.forEach((f, i) => {
@@ -285,11 +287,16 @@ export class TeamMatch extends Match {
   updateRaid(t) {
     const mine = this.structures.filter((s) => s.team === t.id && s.kind !== 'tower');
     const core = this.core(t.id);
-    const inPiazza = (f) => f.alive && f.team !== t.id && (t.id ? f.z < CASTLE_Z : f.z > this.size - CASTLE_Z);
+    const within = (rows) => this.fighters.some((f) => f.alive && f.team !== t.id && (t.id ? f.z < rows : f.z > this.size - rows));
     const was = t.raid;
-    t.raid = core.isOpen && (mine.some((s) => this.time - s.lastHit < RAID) || this.fighters.some(inPiazza));
+    t.raid = core.isOpen && (mine.some((s) => this.time - s.lastHit < RAID) || within(CASTLE_Z));
     if (t.raid && !was && this.time - t.raidTime > RAID_AGAIN) this.on('raid', { team: t.id });
     if (t.raid) t.raidTime = this.time;
+    // castello scoperto e avversari in arrivo; resta un attimo in più, così non va e viene
+    const coming = core.isOpen && within(CASTLE_Z + NEAR);
+    if (coming && this.time - Math.max(t.nearTime, t.raidTime) > RAID_AGAIN) this.on('approach', { team: t.id });
+    if (coming) t.nearTime = this.time;
+    t.near = !t.raid && this.time - t.nearTime < 1;
   }
 
   // Chi è avanti: più torri distrutte, poi il Palazzo messo meglio, poi più eliminazioni.

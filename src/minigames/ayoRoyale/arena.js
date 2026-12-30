@@ -78,6 +78,11 @@ export class Arena {
     }
   }
 
+  // Il telefono fatica: risoluzione al minimo e ancora lento.
+  get slow() {
+    return !this.sun.castShadow;
+  }
+
   buildLights() {
     const THREE = this.THREE;
     const l = this.theme.light;
@@ -690,8 +695,6 @@ export class Arena {
     const k = snap ? 1 : 1 - Math.exp(-dt * 7);
     this.look.x += (tx - this.look.x) * k;
     this.look.z += (tz - this.look.z) * k;
-    const pitch = (PITCH * Math.PI) / 180;
-    const dist = ((VIEW_TILES * Math.sin(pitch)) / (2 * Math.tan((FOV * Math.PI) / 360))) * this.zoom;
     let sx = 0;
     let sz = 0;
     if (this.shake > 0) {
@@ -699,13 +702,26 @@ export class Arena {
       sx = (Math.random() - 0.5) * this.shake;
       sz = (Math.random() - 0.5) * this.shake;
     }
-    this.camera.position.set(this.look.x + sx, Math.sin(pitch) * dist, this.look.z + Math.cos(pitch) * dist + sz);
-    this.camera.lookAt(this.look.x + sx, 0, this.look.z + sz);
+    this.place(this.camera, this.look.x + sx, this.look.z + sz, VIEW_TILES * this.zoom);
     // le ombre seguono la telecamera a scatti di una casella, così non tremano
     const lx = Math.round(this.look.x);
     const lz = Math.round(this.look.z);
     this.sun.target.position.set(lx, 0, lz);
     this.sun.position.set(lx - 11, 26, lz + 7);
+  }
+
+  // Mette una telecamera sopra (x, z), con `tiles` caselle visibili in altezza.
+  place(camera, x, z, tiles) {
+    const pitch = (PITCH * Math.PI) / 180;
+    const dist = (tiles * Math.sin(pitch)) / (2 * Math.tan((FOV * Math.PI) / 360));
+    camera.position.set(x, Math.sin(pitch) * dist, z + Math.cos(pitch) * dist);
+    camera.lookAt(x, 0, z);
+  }
+
+  // Va disegnato? Sì se è vicino a dove guarda la telecamera, o la seconda ripresa (`also`, teamWatch.js).
+  near(o, dx, dz) {
+    const { look, also } = this;
+    return (Math.abs(o.x - look.x) < dx && Math.abs(o.z - look.z) < dz) || Boolean(also && Math.abs(o.x - also.x) < 10 && Math.abs(o.z - also.z) < 9);
   }
 
   update(dt, match) {
@@ -728,6 +744,21 @@ export class Arena {
 
   render() {
     this.renderer.render(this.scene, this.camera);
+  }
+
+  // Una seconda ripresa in un rettangolo della vista (pixel, dall'angolo in alto a sinistra), sopra a quella già disegnata.
+  // Le ombre restano quelle della telecamera principale: rifarle costerebbe troppo.
+  renderInset(camera, x, y, w, h) {
+    const { renderer } = this;
+    const bottom = this.H - y - h;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setScissorTest(true);
+    renderer.setScissor(x, bottom, w, h);
+    renderer.setViewport(x, bottom, w, h);
+    renderer.render(this.scene, camera);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, this.W, this.H);
+    renderer.shadowMap.autoUpdate = true;
   }
 
   // Punto del mondo -> pixel della vista { x, y }.

@@ -8,6 +8,7 @@ import { Hud } from './hud.js';
 import { SurvivalHud } from './survivalHud.js';
 import { FIELD, N } from './teamMap.js';
 import { TEAM_COLORS } from './teamView.js';
+import { WATCH } from './teamWatch.js';
 import { SWAP_R } from './stage.js';
 import { ASSAULT, VEHICLE_CALL, VEHICLE_KILLS, VEHICLE_TIME, levelOf } from './teams.js';
 
@@ -23,6 +24,7 @@ export class TeamHud extends Hud {
     this.messageY = 94; // sotto alle facce delle squadre
     this.edgeY = 92; // le frecce sul bordo, anche loro sotto alle facce
     this.feedY = 32; // gli avvisi delle eliminazioni, sotto ai propri numeri
+    this.watch = null; // lo schermetto dei compagni che attaccano (teamWatch.js)
     this.vehiclePop = 0; // lampo quando si ottiene un veicolo
   }
 
@@ -41,8 +43,12 @@ export class TeamHud extends Hud {
   }
 
   draw(dt, s) {
+    // gli avvisi delle eliminazioni fanno posto allo schermetto
+    this.feedY = 32 + (this.watch?.open ?? 0) * (WATCH.h + 26);
+    if (this.watch?.open && this.feed.length > 2) this.feed.shift(); // sotto lo schermetto c'è posto per due
     super.draw(dt, s);
     if (s.hideTop) return;
+    this.drawWatch(s);
     this.drawMap(s);
     this.drawStats(s);
     if (!s.playing) return;
@@ -53,14 +59,18 @@ export class TeamHud extends Hud {
     else if (s.me.ticket && s.me.alive) this.drawCall(s);
   }
 
-  // Il castello è attaccato: bordo rosso che lampeggia (due volte al secondo) finché dura.
+  // Bordo rosso: lampeggia due volte al secondo finché il castello è attaccato; più leggero e più lento già quando
+  // gli avversari si avvicinano al castello scoperto (richiesta dell'autore).
   drawVignette(dt, s) {
     super.drawVignette(dt, s);
-    const on = s.playing && s.match.teams[s.me.team].raid;
+    const { raid, near } = s.match.teams[s.me.team];
+    const on = s.playing && (raid || near);
+    if (on) this.alarm = raid ? 1 : 0;
     this.alert = Math.max(0, Math.min(1, (this.alert ?? 0) + (on ? dt * 4 : -dt * 2)));
     if (!this.alert) return;
     const { c, stage: { W, H } } = this;
-    const a = this.alert * (0.35 + 0.65 * (0.5 + Math.sin(this.time * Math.PI * 4) * 0.5));
+    const wave = 0.5 + Math.sin(this.time * Math.PI * (this.alarm ? 4 : 2)) * 0.5;
+    const a = this.alert * (this.alarm ? 0.35 + 0.65 * wave : 0.25 + 0.4 * wave);
     const D = 46;
     for (const [x0, y0, x1, y1, x, y, w, h] of [[0, 0, 0, D, 0, 0, W, D], [0, H, 0, H - D, 0, H - D, W, D], [0, 0, D, 0, 0, 0, D, H], [W, 0, W - D, 0, W - D, 0, D, H]]) {
       const g = c.createLinearGradient(x0, y0, x1, y1);
@@ -81,7 +91,7 @@ export class TeamHud extends Hud {
 
   // Le barre delle strutture vanno sotto a comandi e scritte: si disegnano prima dei danni.
   drawNumbers(dt, s) {
-    if (!s.hideTop) for (const v of s.world.views) if (v.s.alive && v.group.visible) this.drawStructure(v, s);
+    if (!s.hideTop) for (const v of s.world.views) if (v.s.alive && v.group.visible && Math.abs(v.s.z - s.arena.look.z) < 17) this.drawStructure(v, s);
     super.drawNumbers(dt, s);
   }
 
@@ -234,22 +244,49 @@ export class TeamHud extends Hud {
   }
 
   // Freccia sul bordo: Ayo è il jolly, e la freccia gli dice dove serve (Coach.call in teamBots.js). Dorata verso la torre da
-  // attaccare, azzurra verso una torre della sua squadra da difendere, rossa verso il proprio castello se è attaccato.
+  // attaccare, azzurra verso una torre della sua squadra da difendere, rossa verso il proprio castello se è attaccato o se stanno
+  // arrivando.
   drawGoal({ match, me, arena }) {
     // le scritte grandi hanno la precedenza
-    const { raid } = match.teams[me.team];
+    const { raid, near } = match.teams[me.team];
+    const alarm = raid || near;
     if (!me.alive || (!raid && this.messages.length)) return;
-    const { s: to, defend } = raid ? { s: match.core(me.team), defend: true } : match.coaches[me.team].call(me);
+    const { s: to, defend } = alarm ? { s: match.core(me.team), defend: true } : match.coaches[me.team].call(me);
     if (!to) return;
     const { edge, arrow } = SurvivalHud.prototype;
     const at = edge.call(this, arena.project(to.x, 1, to.z));
     if (!at) return;
-    const color = raid ? '#ff6a75' : defend ? SOFT[0] : COLORS.gold;
+    const color = alarm ? '#ff6a75' : defend ? SOFT[0] : COLORS.gold;
     arrow.call(this, at, color, 13 + Math.sin(this.time * 6) * 1.5);
-    const label = raid ? 'DIFENDI!' : defend ? 'SERVE AIUTO' : to.name.toUpperCase();
+    const label = raid ? 'DIFENDI!' : near ? 'ARRIVANO!' : defend ? 'SERVE AIUTO' : to.name.toUpperCase();
     const half = textWidth(label, 8) / 2;
     const x = Math.max(half + 12, Math.min(this.stage.W - half - 12, at.x - Math.cos(at.a) * (half + 18)));
     this.text(label, x, at.y - Math.sin(at.a) * 24, { color });
+  }
+
+  // Lo schermetto dei compagni che attaccano: cornice, nome della struttura e vita che le resta. L'immagine è sotto, nella tela
+  // del 3D; se il telefono fatica ci sono le facce.
+  drawWatch({ arena, faces, playing }) {
+    const { c, stage, watch } = this;
+    if (!playing || !watch?.open || !watch.s) return;
+    const { s, allies } = watch;
+    const { x, y } = watch.place(stage);
+    const { w, h } = WATCH;
+    if (arena.slow) {
+      c.fillStyle = PANEL;
+      c.fillRect(x, y, w, h);
+      allies.forEach((f, i) => this.face(faces.get(f), x + w / 2 + (i - (allies.length - 1) / 2) * 32, y + h / 2));
+    }
+    c.fillStyle = COLORS.ink;
+    c.fillRect(x, y + h, w, 21);
+    c.lineWidth = 3;
+    c.strokeStyle = COLORS.ink;
+    c.strokeRect(x - 2.5, y - 2.5, w + 5, h + 25);
+    c.lineWidth = 2;
+    c.strokeStyle = TEAM_COLORS[0];
+    c.strokeRect(x - 1, y - 1, w + 2, h + 22);
+    this.text(s.alive ? s.name.toUpperCase() : 'DISTRUTTA!', x + w / 2, y + h + 6, { color: s.alive ? SOFT[1] : COLORS.gold, outline: 0 });
+    this.bar(x + 6, y + h + 13, w - 12, 4, s.hp / s.maxHp, TEAM_COLORS[s.team]);
   }
 
   drawWaiting(me) {

@@ -605,6 +605,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
     this.world?.update(dt, me); // torri e castelli della Battaglia a Squadre
     arena.update(dt, match);
     arena.render();
+    this.watch?.render(stage); // la seconda ripresa della Battaglia a Squadre
     this.hud.draw(dt, {
       match, me: this.me, viewer: v, arena, faces: this.faces, world: this.world,
       playing: this.state === 'play' || this.state === 'countdown',
