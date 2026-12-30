@@ -822,7 +822,6 @@
     "ANCORA PROTETTA": "STILL PROTECTED",
     "Prima le torri davanti": "Take the front towers first",
     "VEICOLO PRONTO!": "VEHICLE READY!",
-    "Segui le frecce verdi fino alla piattaforma": "Follow the green arrows to the platform",
     "Più vita e più danni, finché dura": "More health and damage while it lasts",
     "{x} arriva {y}": "{x} arrives {y}",
     "sul Robottone": "in the Mega Robot",
@@ -866,7 +865,6 @@
     "torri e cannoni sparano a chi entra nel loro cerchio: meglio andarci in più di uno": "towers and cannons shoot anyone inside their circle: better not to go alone",
     "non torna da sola. Se finisce, aspetti nella piazza e poi rientri": "it doesn't come back on its own. If it runs out, you wait in the square and then return",
     "VEICOLI": "VEHICLES",
-    "ogni {n} eliminazioni ne ritiri uno sulla piattaforma del castello": "every {n} kills you can pick one up on the castle platform",
     "i Cubi Potenza ti restano anche se vieni eliminato": "you keep your Power Cubes even if you're eliminated",
     "CONTRO": "AGAINST",
     "SINISTRA": "LEFT",
@@ -878,9 +876,6 @@
     "TORNI IN GIOCO TRA": "BACK IN",
     "VEICOLI OCCUPATI": "VEHICLES IN USE",
     "Aspetta il prossimo": "Wait for the next one",
-    "VEICOLO PRONTO": "VEHICLE READY",
-    "Prendilo appena rientri": "Grab it when you're back",
-    "Piattaforma a {n} passi": "Platform {n} steps away",
     "Torre": "Tower",
     "Cannone": "Cannon",
     "Palazzo": "Palace",
@@ -970,5 +965,11 @@
     "Abbatti le torri e distruggi il castello nemico": "Knock down the towers and destroy the enemy castle",
     "500 Ayocoins se vinci, 150 se perdi, più i bonus": "500 Ayocoins if you win, 150 if you lose, plus bonuses",
     "La Super resta carica": "Your Super stays charged",
-    "Errore nel caricamento": "Loading error"
+    "Errore nel caricamento": "Loading error",
+    "Tocca il pulsante verde": "Tap the green button",
+    "VEICOLO IN ARRIVO!": "VEHICLE COMING!",
+    "Si monta attorno a te: resisti!": "It's being built around you: hold on!",
+    "VEICOLO": "VEHICLE",
+    "ogni {n} eliminazioni ne chiami uno col pulsante verde, dovunque sei": "every {n} kills you can call one with the green button, wherever you are",
+    "IN USO": "IN USE"
 }

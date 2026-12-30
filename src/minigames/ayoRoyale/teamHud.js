@@ -7,7 +7,8 @@ import { Hud } from './hud.js';
 import { SurvivalHud } from './survivalHud.js';
 import { FIELD, N } from './teamMap.js';
 import { TEAM_COLORS } from './teamView.js';
-import { ASSAULT, VEHICLE_KILLS, VEHICLE_TIME, levelOf } from './teams.js';
+import { SWAP_R } from './stage.js';
+import { ASSAULT, VEHICLE_CALL, VEHICLE_KILLS, VEHICLE_TIME, levelOf } from './teams.js';
 
 const SOFT = ['#8fbcff', '#ff9aa4'];
 const PANEL = 'rgba(26, 28, 44, 0.75)';
@@ -22,8 +23,6 @@ export class TeamHud extends Hud {
     this.edgeY = 92; // le frecce sul bordo, anche loro sotto alle facce
     this.feedY = 32; // gli avvisi delle eliminazioni, sotto ai propri numeri
     this.vehiclePop = 0; // lampo quando si ottiene un veicolo
-    this.route = []; // strada fino alla piattaforma, per le frecce a terra
-    this.routeIn = 0;
   }
 
   badge(f) {
@@ -50,7 +49,7 @@ export class TeamHud extends Hud {
     this.drawGoal(s);
     if (s.me.waiting > 0) this.drawWaiting(s.me);
     if (s.me.boss) this.drawVehicle(s.me);
-    else if (s.me.ticket) this.drawTicket(dt, s);
+    else if (s.me.ticket && s.me.alive) this.drawCall(s);
   }
 
   // Il castello è attaccato: bordo rosso che lampeggia (due volte al secondo) finché dura.
@@ -79,9 +78,8 @@ export class TeamHud extends Hud {
     if (!s.hideTop) super.drawFighter(f, s);
   }
 
-  // Le barre delle strutture e le frecce a terra vanno sotto a comandi e scritte: si disegnano prima dei danni.
+  // Le barre delle strutture vanno sotto a comandi e scritte: si disegnano prima dei danni.
   drawNumbers(dt, s) {
-    if (s.playing && s.me.ticket && s.me.alive && !s.me.boss) this.drawRoute(dt, s);
     if (!s.hideTop) for (const v of s.world.views) if (v.s.alive && v.group.visible) this.drawStructure(v, s);
     super.drawNumbers(dt, s);
   }
@@ -223,10 +221,6 @@ export class TeamHud extends Hud {
       c.fillStyle = blink ? COLORS.white : TEAM_COLORS[s.team];
       c.fillRect(px(s.x) - r, pz(s.z) - r, r * 2, r * 2);
     }
-    if (me.ticket) {
-      const pad = match.map.garages[me.team];
-      this.circle(px(pad.x), pz(pad.z), 4.5 + Math.sin(this.time * 8) * 1.8, GREEN, COLORS.ink, 1.5);
-    }
     for (const f of match.fighters) {
       if (!f.alive || f === me) continue;
       // gli avversari solo se qualcuno della squadra li vede da vicino
@@ -239,9 +233,9 @@ export class TeamHud extends Hud {
   // Freccia sul bordo: Ayo è il jolly, e la freccia gli dice dove serve (Coach.call in teamBots.js). Dorata verso la torre da
   // attaccare, azzurra verso una torre della sua squadra da difendere, rossa verso il proprio castello se è attaccato.
   drawGoal({ match, me, arena }) {
-    // le scritte grandi hanno la precedenza; con un veicolo da ritirare ci sono il cartello e le frecce a terra
+    // le scritte grandi hanno la precedenza
     const { raid } = match.teams[me.team];
-    if (!me.alive || (!raid && (me.ticket || this.messages.length))) return;
+    if (!me.alive || (!raid && this.messages.length)) return;
     const { s: to, defend } = raid ? { s: match.core(me.team), defend: true } : match.coaches[me.team].call(me);
     if (!to) return;
     const { edge, arrow } = SurvivalHud.prototype;
@@ -272,32 +266,51 @@ export class TeamHud extends Hud {
     this.bar(Math.round(x - w / 2), y, w, 7, me.vehicle / VEHICLE_TIME, COLORS.gold);
   }
 
-  // C'è un veicolo da ritirare: un cartello verde che pulsa in basso, tra i comandi, finché non ci si sale.
-  drawTicket(dt, { match, me }) {
+  // Pulsante verde per chiamare il veicolo (swapHome di stage.js), da dove si è. Mentre si monta: i secondi che mancano, qui e
+  // in una barra in basso.
+  drawCall({ match, me }) {
     const { c, stage } = this;
-    const x = Math.round((stage.moveHome.x + stage.superHome.x) / 2);
-    const y = stage.H - Math.max(stage.safe.bottom, 10) - 26;
+    const { x, y } = stage.swapHome;
+    const { calling } = me;
+    if (calling) {
+      const u = calling.time / VEHICLE_CALL;
+      const left = String(Math.ceil(VEHICLE_CALL - calling.time));
+      this.circle(x, y, SWAP_R, '#1c5e35', 'rgba(26, 28, 44, 0.85)', 6);
+      c.beginPath();
+      c.arc(x, y, SWAP_R, -Math.PI / 2, -Math.PI / 2 + u * Math.PI * 2);
+      c.lineWidth = 5;
+      c.strokeStyle = GREEN;
+      c.stroke();
+      this.text(left, x, y + 1, { size: 24, outline: 5 });
+      const w = 150;
+      const bx = stage.W / 2;
+      const by = stage.H - Math.max(stage.safe.bottom, 10) - 14;
+      this.text(`${calling.boss.name.toUpperCase()} ${left}`, bx, by - 11, { color: GREEN });
+      this.bar(Math.round(bx - w / 2), by, w, 7, u, GREEN);
+      return;
+    }
     const free = match.freeVehicles().length > 0;
     const beat = free ? 0.5 + Math.sin(this.time * 7) * 0.5 : 0;
-    const pad = match.map.garages[me.team];
-    const steps = Math.ceil(Math.hypot(pad.x - me.x, pad.z - me.z));
-    const [title, sub] = !free ? ['VEICOLI OCCUPATI', 'Aspetta il prossimo']
-      : me.waiting > 0 ? ['VEICOLO PRONTO', 'Prendilo appena rientri'] : ['VEICOLO PRONTO', `Piattaforma a ${steps} passi`];
-    const w = Math.min(286, stage.superHome.x - stage.moveHome.x - 86);
-    c.save();
-    c.translate(x, y);
-    c.scale(1 + beat * 0.03 + this.vehiclePop * 0.35, 1 + beat * 0.03 + this.vehiclePop * 0.35);
-    c.fillStyle = COLORS.ink;
-    c.fillRect(-w / 2 - 3, -23, w + 6, 46);
-    c.fillStyle = free ? (beat > 0.5 ? '#2fae57' : '#23904a') : '#4a5570';
-    c.fillRect(-w / 2, -20, w, 40);
+    if (free) {
+      // onda che si allarga, per farsi notare
+      const wave = (this.time * 0.9) % 1;
+      c.globalAlpha = 1 - wave;
+      c.beginPath();
+      c.arc(x, y, SWAP_R + 3 + wave * 20, 0, Math.PI * 2);
+      c.lineWidth = 4;
+      c.strokeStyle = GREEN;
+      c.stroke();
+      c.globalAlpha = 1;
+    }
+    const R = SWAP_R * (1 + beat * 0.06 + this.vehiclePop * 0.4);
+    this.circle(x, y, R, free ? (beat > 0.5 ? '#2fae57' : '#23904a') : '#4a5570', 'rgba(26, 28, 44, 0.85)', 6);
+    c.beginPath();
+    c.arc(x, y, R - 1, 0, Math.PI * 2);
     c.lineWidth = 2;
-    c.strokeStyle = free ? `rgba(255, 255, 255, ${0.35 + beat * 0.6})` : 'rgba(255, 255, 255, 0.25)';
-    c.strokeRect(-w / 2 + 2, -18, w - 4, 36);
-    this.gear(-w / 2 + 22, 0, free ? this.time * 2 : 0);
-    this.text(title, 18, -6, { size: textWidth(title, 16) < w - 46 ? 16 : 8, outline: 4 });
-    this.text(sub, 18, 11, { outline: 0 });
-    c.restore();
+    c.strokeStyle = free ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.25)';
+    c.stroke();
+    this.gear(x, y, free ? this.time * 2 : 0);
+    this.text(free ? 'VEICOLO' : 'IN USO', x, y + R + 9, { color: free ? GREEN : COLORS.mist });
   }
 
   gear(x, y, turn) {
@@ -313,46 +326,5 @@ export class TeamHud extends Hud {
     c.restore();
     this.circle(x, y, 10, COLORS.gold);
     this.circle(x, y, 4, COLORS.ink);
-  }
-
-  // Frecce verdi a terra che scorrono da Ayo verso la piattaforma, lungo la strada vera (attorno ai muri).
-  drawRoute(dt, { match, me, arena }) {
-    if (!match.freeVehicles().length) return;
-    this.routeIn -= dt;
-    if (this.routeIn <= 0) {
-      this.routeIn = 0.25;
-      this.route = match.route(me, match.map.garages[me.team]);
-    }
-    const { c } = this;
-    let gap = 1.3 + ((this.time * 2.4) % 1.5); // passo delle frecce, che avanza
-    let [x, z] = [me.x, me.z];
-    let far = 0;
-    for (const p of this.route) {
-      const d = Math.hypot(p.x - x, p.z - z);
-      while (gap <= far + d && gap < 13) {
-        const u = (gap - far) / d;
-        const at = arena.project(x + (p.x - x) * u, 0.05, z + (p.z - z) * u);
-        const next = arena.project(x + (p.x - x) * u + (p.x - x) / d * 0.3, 0.05, z + (p.z - z) * u + (p.z - z) / d * 0.3);
-        c.save();
-        c.translate(at.x, at.y);
-        c.rotate(Math.atan2(next.y - at.y, next.x - at.x));
-        c.globalAlpha = Math.min(1, (13 - gap) / 4);
-        c.beginPath();
-        c.moveTo(-7, -10);
-        c.lineTo(5, 0);
-        c.lineTo(-7, 10);
-        c.lineCap = c.lineJoin = 'round';
-        c.lineWidth = 10;
-        c.strokeStyle = COLORS.ink;
-        c.stroke();
-        c.lineWidth = 6;
-        c.strokeStyle = GREEN;
-        c.stroke();
-        c.restore();
-        gap += 1.5;
-      }
-      far += d;
-      [x, z] = [p.x, p.z];
-    }
   }
 }

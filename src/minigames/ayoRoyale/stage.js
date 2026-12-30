@@ -19,7 +19,7 @@ const DEAD = 13; // pixel: sotto non si sta mirando (rilasciando qui dopo aver m
 const SUPER_DEAD = 22; // sul pulsante della Super di più: un tocco un po' mosso resta un tocco
 export const STICK_R = 50; // raggio dei joystick
 export const SUPER_R = 31;
-export const SWAP_R = 27; // CAMBIO (Doppia Sopravvivenza)
+export const SWAP_R = 27; // CAMBIO (Doppia Sopravvivenza) e veicolo (Battaglia a Squadre)
 
 const CSS = `
 body.ayo-royale-on #rotate-msg { display: none !important; }
@@ -87,7 +87,7 @@ ${scriptCss('.royale-ui')}
 const STOPPED = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mousemove', 'mouseup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'contextmenu'];
 
 export class Stage {
-  // on: { attack(aim), super(aim), resize(), key(code), swap() (facoltativo: pulsante CAMBIO) }; aim = { dir, power (0-1) }, { auto: true } o
+  // on: { attack(aim), super(aim), resize(), key(code), swap() (facoltativo: pulsante CAMBIO o del veicolo) }; aim = { dir, power (0-1) }, { auto: true } o
   // { point: { x, y } } (mouse).
   constructor({ canvas, on }) {
     this.on = on;
@@ -116,6 +116,7 @@ export class Stage {
     this.mouse = null; // { x, y, down, isSuper }
     this.keys = new Set();
     this.superReady = () => false;
+    this.swapReady = () => true; // il pulsante on.swap c'è? (quello del veicolo solo quando è pronto)
     this.listen();
     this.layout();
   }
@@ -202,7 +203,7 @@ export class Stage {
     if (!this.enabled) return;
     e.preventDefault();
     const p = this.local(e);
-    if (this.on.swap && Math.hypot(p.x - this.swapHome.x, p.y - this.swapHome.y) < SWAP_R + 6) {
+    if (this.on.swap && this.swapReady() && Math.hypot(p.x - this.swapHome.x, p.y - this.swapHome.y) < SWAP_R + 6) {
       this.on.swap();
       return;
     }

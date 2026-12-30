@@ -822,7 +822,6 @@
     "ANCORA PROTETTA": "ما زال محميا",
     "Prima le torri davanti": "الأبراج الأمامية أولا",
     "VEICOLO PRONTO!": "المركبة جاهزة!",
-    "Segui le frecce verdi fino alla piattaforma": "اتبع الأسهم الخضراء إلى المنصة",
     "Più vita e più danni, finché dura": "صحة وضرر أكثر ما دامت تعمل",
     "{x} arriva {y}": "{x} يصل {y}",
     "sul Robottone": "في الروبوت العملاق",
@@ -866,7 +865,6 @@
     "torri e cannoni sparano a chi entra nel loro cerchio: meglio andarci in più di uno": "الأبراج والمدافع تطلق على من يدخل دائرتها: الأفضل ألا تذهب وحدك",
     "non torna da sola. Se finisce, aspetti nella piazza e poi rientri": "لا تعود وحدها. إذا نفدت تنتظر في الساحة ثم تعود",
     "VEICOLI": "المركبات",
-    "ogni {n} eliminazioni ne ritiri uno sulla piattaforma del castello": "كل {n} إقصاءات تأخذ واحدة من منصة القلعة",
     "i Cubi Potenza ti restano anche se vieni eliminato": "تبقى مكعبات القوة معك حتى لو تم إقصاؤك",
     "CONTRO": "ضد",
     "SINISTRA": "اليسار",
@@ -878,9 +876,6 @@
     "TORNI IN GIOCO TRA": "تعود بعد",
     "VEICOLI OCCUPATI": "المركبات مشغولة",
     "Aspetta il prossimo": "انتظر التالية",
-    "VEICOLO PRONTO": "المركبة جاهزة",
-    "Prendilo appena rientri": "خذها فور عودتك",
-    "Piattaforma a {n} passi": "المنصة على بعد {n} خطوة",
     "Torre": "برج",
     "Cannone": "مدفع",
     "Palazzo": "القصر",
@@ -970,5 +965,11 @@
     "Abbatti le torri e distruggi il castello nemico": "أسقط الأبراج ودمر قلعة العدو",
     "500 Ayocoins se vinci, 150 se perdi, più i bonus": "500 Ayocoins إذا فزت، و150 إذا خسرت، مع المكافآت",
     "La Super resta carica": "السوبر يبقى مشحونا",
-    "Errore nel caricamento": "خطأ في التحميل"
+    "Errore nel caricamento": "خطأ في التحميل",
+    "Tocca il pulsante verde": "اضغط الزر الأخضر",
+    "VEICOLO IN ARRIVO!": "المركبة قادمة!",
+    "Si monta attorno a te: resisti!": "تتركب من حولك: اصمد!",
+    "VEICOLO": "مركبة",
+    "ogni {n} eliminazioni ne chiami uno col pulsante verde, dovunque sei": "كل {n} إقصاءات تستدعي واحدة بالزر الأخضر أينما كنت",
+    "IN USO": "مشغولة"
 }

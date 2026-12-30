@@ -118,13 +118,6 @@ export class Match {
     return f.brain ? this.botVsBot : this.botVsPlayer;
   }
 
-  // Strada da f fino a `to`, attorno ai muri: punti { x, z } (per le frecce a terra).
-  route(f, to) {
-    const guide = new BotBrain(this, f);
-    guide.goTo(to.x, to.z);
-    return [...guide.path.filter((p, i) => i % 3 === 2), to];
-  }
-
   // Chi può raccogliere i cubi.
   get pickers() {
     return this.fighters;

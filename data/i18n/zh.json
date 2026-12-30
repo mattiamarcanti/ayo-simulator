@@ -822,7 +822,6 @@
     "ANCORA PROTETTA": "仍受保护",
     "Prima le torri davanti": "先打前面的塔",
     "VEICOLO PRONTO!": "载具就绪！",
-    "Segui le frecce verdi fino alla piattaforma": "跟着绿色箭头去平台",
     "Più vita e più danni, finché dura": "持续期间血更多、伤害更高",
     "{x} arriva {y}": "{x}{y}来了",
     "sul Robottone": "驾驶巨型机器人",
@@ -866,7 +865,6 @@
     "torri e cannoni sparano a chi entra nel loro cerchio: meglio andarci in più di uno": "防御塔和加农炮会攻击进圈的人：最好结伴前往",
     "non torna da sola. Se finisce, aspetti nella piazza e poi rientri": "不会自动恢复。耗尽后在广场等待，然后重返战场",
     "VEICOLI": "载具",
-    "ogni {n} eliminazioni ne ritiri uno sulla piattaforma del castello": "每淘汰{n}人，可在城堡平台领取一台",
     "i Cubi Potenza ti restano anche se vieni eliminato": "即使被淘汰，能量方块也会保留",
     "CONTRO": "对手",
     "SINISTRA": "左路",
@@ -878,9 +876,6 @@
     "TORNI IN GIOCO TRA": "重返倒计时",
     "VEICOLI OCCUPATI": "载具都在使用中",
     "Aspetta il prossimo": "等下一台",
-    "VEICOLO PRONTO": "载具就绪",
-    "Prendilo appena rientri": "回场后立即领取",
-    "Piattaforma a {n} passi": "平台还有{n}步",
     "Torre": "防御塔",
     "Cannone": "加农炮",
     "Palazzo": "宫殿",
@@ -970,5 +965,11 @@
     "Abbatti le torri e distruggi il castello nemico": "推倒防御塔，摧毁敌方城堡",
     "500 Ayocoins se vinci, 150 se perdi, più i bonus": "获胜500 Ayocoins，失败150，另有奖励",
     "La Super resta carica": "大招保留充能",
-    "Errore nel caricamento": "加载出错"
+    "Errore nel caricamento": "加载出错",
+    "Tocca il pulsante verde": "点击绿色按钮",
+    "VEICOLO IN ARRIVO!": "载具即将到来！",
+    "Si monta attorno a te: resisti!": "正在你周围组装：坚持住！",
+    "VEICOLO": "载具",
+    "ogni {n} eliminazioni ne chiami uno col pulsante verde, dovunque sei": "每淘汰{n}人，可在任意位置用绿色按钮召唤一台",
+    "IN USO": "使用中"
 }

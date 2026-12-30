@@ -12,14 +12,16 @@
 // - Le barriere fermano solo gli avversari: ogni metà si apre quando cade la torre che ha davanti.
 // - Qui la vita non torna da sola, ma tutti i colpi fanno meno male (HIT). Chi è eliminato aspetta nella piazza del suo
 //   castello (`waiting`) e poi rientra. I Cubi Potenza restano anche dopo l'eliminazione.
-// - Ogni VEHICLE_KILLS eliminazioni si ha diritto a un veicolo (`ticket`), uno di quelli dei boss: si prende sulla
-//   piattaforma del proprio castello e dura VEHICLE_TIME. Il veicolo ha la sua vita: se si rompe, chi guida resta in piedi
-//   con la vita che aveva.
+// - Ogni VEHICLE_KILLS eliminazioni si ha diritto a un veicolo (`ticket`), uno di quelli dei boss: si chiama da dove si è
+//   (callVehicle), si monta attorno a chi l'ha chiamato in VEHICLE_CALL secondi (`calling`) e dura VEHICLE_TIME. Chi viene
+//   eliminato mentre aspetta lo richiama quando rientra. Il veicolo ha la sua vita: se si rompe, chi guida resta in piedi con
+//   la vita che aveva.
 // - Assist: chi ha colpito un avversario negli ultimi ASSIST secondi prima che lo eliminasse un altro della squadra.
 // - Livello (levelOf): 1 più i Cubi Potenza presi, fino a MAX_CUBES + 1. Si vede in alto e accanto alla vita.
 // - Da ASSAULT in poi torri e castelli si rompono sempre più in fretta, così la partita finisce.
 //
-// Eventi in più rispetto a Match: shielded, structHit, structDown, open, respawn, ticket, mount, unmount, assault, raid.
+// Eventi in più rispetto a Match: shielded, structHit, structDown, open, respawn, ticket, calling, callOff, mount, unmount,
+// assault, raid.
 import { BOSSES } from './bosses.js';
 import { T } from './map.js';
 import { Match, blastR } from './match.js';
@@ -35,7 +37,7 @@ export const levelOf = (f) => f.cubes + 1;
 export const VEHICLE_KILLS = 5;
 export const VEHICLE_TIME = 40;
 const VEHICLE_HP = 0.35; // vita del veicolo rispetto al boss della Doppia Sopravvivenza
-const PAD_R = 1.1;
+export const VEHICLE_CALL = 5; // secondi di attesa dopo averlo chiamato
 const CASTLE_Z = 9; // righe della piazza, mura comprese
 const SHIELD = 2.5; // secondi senza danni appena rientrati
 const SPRINT = 6; // secondi di corsa veloce appena rientrati: il campo è lungo
@@ -86,7 +88,7 @@ export class TeamMatch extends Match {
     this.coaches = [0, 1].map((team) => new Coach(this, team)); // chi sta in quale corsia e dove serve aiuto (teamBots.js)
     this.fighters.forEach((f, i) => {
       const team = i < half ? 0 : 1;
-      Object.assign(f, { team, slot: i % half, lane: LANES[i % half], deaths: 0, assists: 0, hitters: new Map(), towers: 0, streak: 0, ticket: false, waiting: 0, shield: 0, boss: null, vehicle: 0, saved: null });
+      Object.assign(f, { team, slot: i % half, lane: LANES[i % half], deaths: 0, assists: 0, hitters: new Map(), towers: 0, streak: 0, ticket: false, calling: null, waiting: 0, shield: 0, boss: null, vehicle: 0, saved: null });
       this.toPiazza(f);
       f.brain = f.isPlayer && !f.auto ? null : new TeamBrain(this, f);
     });
@@ -304,7 +306,24 @@ export class TeamMatch extends Match {
   // ------------------------------------------------------------------ veicoli
 
   freeVehicles() {
-    return BOSSES.filter((b) => !this.fighters.some((f) => f.boss === b));
+    return BOSSES.filter((b) => !this.fighters.some((f) => f.boss === b || f.calling?.boss === b));
+  }
+
+  // Chiede il veicolo a cui ha diritto. false: non può, o sono tutti occupati.
+  callVehicle(f) {
+    if (this.over || !f.alive || !f.ticket || f.boss || f.calling) return false;
+    const free = this.freeVehicles();
+    if (!free.length) return false;
+    f.calling = { boss: free[Math.floor(this.rng() * free.length)], time: 0 };
+    this.on('calling', { f, boss: f.calling.boss });
+    return true;
+  }
+
+  callOff(f) {
+    if (!f.calling) return;
+    const { boss } = f.calling;
+    f.calling = null;
+    this.on('callOff', { f, boss });
   }
 
   updateVehicle(f, dt) {
@@ -318,18 +337,14 @@ export class TeamMatch extends Match {
       if (f.vehicle <= 0) this.unmount(f, false);
       return;
     }
-    if (!f.ticket) return;
-    const pad = this.map.garages[f.team];
-    if (Math.hypot(f.x - pad.x, f.z - pad.z) < PAD_R) this.mount(f);
+    if (f.calling && (f.calling.time += dt) >= VEHICLE_CALL) this.mount(f);
   }
 
   mount(f) {
-    const free = this.freeVehicles();
-    if (!free.length) return;
-    const boss = free[Math.floor(this.rng() * free.length)];
+    const { boss } = f.calling;
     const hp = Math.round(boss.kit.hp * VEHICLE_HP);
     f.saved = { kit: f.kit, hp: f.hp, maxHp: f.maxHp };
-    Object.assign(f, { ticket: false, boss, kit: boss.kit, big: boss.big, flying: Boolean(boss.flying), hp, maxHp: hp, vehicle: VEHICLE_TIME, charge: 0.5, ammo: 3, dash: null, slash: null });
+    Object.assign(f, { ticket: false, calling: null, boss, kit: boss.kit, big: boss.big, flying: Boolean(boss.flying), hp, maxHp: hp, vehicle: VEHICLE_TIME, charge: 0.5, ammo: 3, dash: null, slash: null });
     this.on('mount', { f, boss });
   }
 
@@ -404,6 +419,7 @@ export class TeamMatch extends Match {
     const helpers = recent.map(([e]) => e).filter((e) => e !== killer);
     for (const e of helpers) e.assists += 1;
     f.hitters.clear();
+    this.callOff(f);
     f.alive = false;
     f.hp = 0;
     f.deaths += 1;

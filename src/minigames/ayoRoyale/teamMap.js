@@ -27,7 +27,6 @@ const BUILDINGS = [
   { kind: 'cannon', line: 3, side: 0, x: MID - 7, z: 6 }, { kind: 'cannon', line: 3, side: 1, x: MID + 7, z: 6 },
   { kind: 'core', line: 3, side: 0, x: MID, z: 2.5, w: 4, h: 3 },
 ];
-const GARAGE = { x: MID + 5, z: 4 }; // la piattaforma dei veicoli
 const WAIT = [[-4.5, 4.5], [-3, 5.5], [-1.5, 6.2], [1.5, 6.2], [3, 5.5]].map(([x, z]) => [MID + x, z]); // dove aspetta chi è stato eliminato
 
 const flip = (o) => ({ ...o, x: N - o.x, z: N - o.z });
@@ -106,7 +105,6 @@ export function generateTeamMap(seed) {
   const waits = both({ x: 0, z: 0 }).map((_, team) => WAIT.map(([x, z]) => (team ? { x, z } : { x, z: N - z })));
   return {
     seed, size: N, tiles, layout, buildings, barriers, crates, waits,
-    garages: both(GARAGE),
     spawns: waits.flat(),
     center: { x: N / 2, z: N / 2 },
   };

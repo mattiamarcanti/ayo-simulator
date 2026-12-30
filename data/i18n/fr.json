@@ -822,7 +822,6 @@
     "ANCORA PROTETTA": "ENCORE PROTÉGÉE",
     "Prima le torri davanti": "D'abord les tours de devant",
     "VEICOLO PRONTO!": "VÉHICULE PRÊT!",
-    "Segui le frecce verdi fino alla piattaforma": "Suis les flèches vertes jusqu'à la plateforme",
     "Più vita e più danni, finché dura": "Plus de vie et de dégâts, tant que ça dure",
     "{x} arriva {y}": "{x} arrive {y}",
     "sul Robottone": "dans le Mégarobot",
@@ -866,7 +865,6 @@
     "torri e cannoni sparano a chi entra nel loro cerchio: meglio andarci in più di uno": "tours et canons tirent sur qui entre dans leur cercle: mieux vaut y aller à plusieurs",
     "non torna da sola. Se finisce, aspetti nella piazza e poi rientri": "elle ne revient pas toute seule. À zéro, tu attends sur la place puis tu reviens",
     "VEICOLI": "VÉHICULES",
-    "ogni {n} eliminazioni ne ritiri uno sulla piattaforma del castello": "toutes les {n} éliminations, tu en prends un sur la plateforme du château",
     "i Cubi Potenza ti restano anche se vieni eliminato": "tu gardes les Cubes de Puissance même si tu es éliminé",
     "CONTRO": "CONTRE",
     "SINISTRA": "GAUCHE",
@@ -878,9 +876,6 @@
     "TORNI IN GIOCO TRA": "RETOUR DANS",
     "VEICOLI OCCUPATI": "VÉHICULES OCCUPÉS",
     "Aspetta il prossimo": "Attends le prochain",
-    "VEICOLO PRONTO": "VÉHICULE PRÊT",
-    "Prendilo appena rientri": "Prends-le à ton retour",
-    "Piattaforma a {n} passi": "Plateforme à {n} pas",
     "Torre": "Tour",
     "Cannone": "Canon",
     "Palazzo": "Palais",
@@ -970,5 +965,11 @@
     "Abbatti le torri e distruggi il castello nemico": "Abats les tours et détruis le château ennemi",
     "500 Ayocoins se vinci, 150 se perdi, più i bonus": "500 Ayocoins si tu gagnes, 150 si tu perds, + bonus",
     "La Super resta carica": "La Super reste chargée",
-    "Errore nel caricamento": "Erreur de chargement"
+    "Errore nel caricamento": "Erreur de chargement",
+    "Tocca il pulsante verde": "Touche le bouton vert",
+    "VEICOLO IN ARRIVO!": "VÉHICULE EN ROUTE !",
+    "Si monta attorno a te: resisti!": "Il se monte autour de toi : tiens bon !",
+    "VEICOLO": "VÉHICULE",
+    "ogni {n} eliminazioni ne chiami uno col pulsante verde, dovunque sei": "toutes les {n} éliminations, tu en appelles un avec le bouton vert, où que tu sois",
+    "IN USO": "PRIS"
 }

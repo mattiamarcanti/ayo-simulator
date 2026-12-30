@@ -822,7 +822,6 @@
     "ANCORA PROTETTA": "AÚN PROTEGIDA",
     "Prima le torri davanti": "Primero las torres de delante",
     "VEICOLO PRONTO!": "¡VEHÍCULO LISTO!",
-    "Segui le frecce verdi fino alla piattaforma": "Sigue las flechas verdes hasta la plataforma",
     "Più vita e più danni, finché dura": "Más vida y más daño mientras dure",
     "{x} arriva {y}": "{x} llega {y}",
     "sul Robottone": "en el Robotazo",
@@ -866,7 +865,6 @@
     "torri e cannoni sparano a chi entra nel loro cerchio: meglio andarci in più di uno": "torres y cañones disparan a quien entra en su círculo: mejor no ir solo",
     "non torna da sola. Se finisce, aspetti nella piazza e poi rientri": "no vuelve sola. Si se acaba, esperas en la plaza y luego regresas",
     "VEICOLI": "VEHÍCULOS",
-    "ogni {n} eliminazioni ne ritiri uno sulla piattaforma del castello": "cada {n} eliminaciones recoges uno en la plataforma del castillo",
     "i Cubi Potenza ti restano anche se vieni eliminato": "conservas los Cubos de Poder aunque te eliminen",
     "CONTRO": "CONTRA",
     "SINISTRA": "IZQUIERDA",
@@ -878,9 +876,6 @@
     "TORNI IN GIOCO TRA": "VUELVES EN",
     "VEICOLI OCCUPATI": "VEHÍCULOS OCUPADOS",
     "Aspetta il prossimo": "Espera al siguiente",
-    "VEICOLO PRONTO": "VEHÍCULO LISTO",
-    "Prendilo appena rientri": "Cógelo al volver",
-    "Piattaforma a {n} passi": "Plataforma a {n} pasos",
     "Torre": "Torre",
     "Cannone": "Cañón",
     "Palazzo": "Palacio",
@@ -970,5 +965,11 @@
     "Abbatti le torri e distruggi il castello nemico": "Derriba las torres y destruye el castillo enemigo",
     "500 Ayocoins se vinci, 150 se perdi, più i bonus": "500 Ayocoins si ganas, 150 si pierdes, más los extras",
     "La Super resta carica": "La Súper sigue cargada",
-    "Errore nel caricamento": "Error al cargar"
+    "Errore nel caricamento": "Error al cargar",
+    "Tocca il pulsante verde": "Toca el botón verde",
+    "VEICOLO IN ARRIVO!": "¡VEHÍCULO EN CAMINO!",
+    "Si monta attorno a te: resisti!": "Se monta a tu alrededor: ¡aguanta!",
+    "VEICOLO": "VEHÍCULO",
+    "ogni {n} eliminazioni ne chiami uno col pulsante verde, dovunque sei": "cada {n} eliminaciones llamas a uno con el botón verde, estés donde estés",
+    "IN USO": "EN USO"
 }

@@ -1,5 +1,5 @@
 // Battaglia a Squadre: il campo in 3D, oltre a quello che disegna già Arena: mura e piazza dei castelli, torri, cannoni,
-// Palazzo, barriere e piattaforma dei veicoli. Tutto disegnato nel codice (Builder di bossView.js).
+// Palazzo e barriere. Tutto disegnato nel codice (Builder di bossView.js).
 import { getThree } from '../ayoVolley/three.js';
 import { C } from '../ayoKart/particles.js';
 import { mergeAll } from '../ayoKart/world.js';
@@ -26,12 +26,10 @@ export class TeamWorld {
     this.b = new Builder();
     this.stone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05 });
     this.glow = TEAM_COLORS.map((color) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.1, roughness: 0.3, flatShading: true }));
-    this.gold = new THREE.MeshStandardMaterial({ color: GOLD, emissive: '#ff9a00', emissiveIntensity: 0.6, roughness: 0.35 });
     this.buildWalls();
     this.buildPiazzas();
     this.buildStructures();
     this.buildBarriers();
-    this.buildGarages();
   }
 
   geometry() {
@@ -276,34 +274,6 @@ export class TeamWorld {
     });
   }
 
-  // ------------------------------------------------------------------ piattaforma dei veicoli
-
-  buildGarages() {
-    const { THREE, b } = this;
-    this.pads = this.match.map.garages.map((p, team) => {
-      const group = new THREE.Group();
-      group.position.set(p.x, 0, p.z);
-      this.scene.add(group);
-      b.tube(1.15, 1.25, 0.1, 0, 0.05, 0, INK, 'y', { sides: 24 }).tube(0.95, 0.95, 0.03, 0, 0.115, 0, '#4a5570', 'y', { sides: 24 });
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        b.box(0.26, 0.03, 0.14, Math.sin(a) * 1.05, 0.115, Math.cos(a) * 1.05, i % 2 ? GOLD : INK, [0, a, 0]);
-      }
-      this.mesh(this.geometry(), this.stone, group);
-      // ingranaggio che gira
-      const parts = [new THREE.TorusGeometry(0.3, 0.12, 8, 18)];
-      for (let i = 0; i < 8; i++) parts.push(new THREE.BoxGeometry(0.16, 0.18, 0.18).translate(0, 0.45, 0).rotateZ((i / 8) * Math.PI * 2));
-      const gear = this.mesh(mergeAll(THREE, parts.map((g) => {
-        const out = g.toNonIndexed();
-        out.deleteAttribute('uv');
-        return out;
-      })), this.gold, group);
-      const beam = this.mesh(new THREE.CylinderGeometry(0.95, 0.95, 3.4, 24, 1, true).translate(0, 1.7, 0), new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }), group, false);
-      beam.renderOrder = 4;
-      return { team, gear, beam };
-    });
-  }
-
   // ------------------------------------------------------------------ cosa succede
 
   view(s) {
@@ -380,14 +350,6 @@ export class TeamWorld {
       w.floor.material.opacity = 0.45 * (1 - w.gone);
       if (!w.g.gate) w.posts.position.y = -1.8 * w.gone;
       if (w.gone >= 1) w.field.visible = w.floor.visible = false;
-    }
-    for (const p of this.pads) {
-      const mine = viewer.team === p.team && viewer.ticket;
-      p.gear.rotation.y = this.time * 1.5;
-      p.gear.position.y = 0.95 + Math.sin(this.time * 2.4) * 0.1;
-      p.gear.scale.setScalar(mine ? 1.35 : 0.8);
-      p.beam.visible = Boolean(mine);
-      p.beam.material.opacity = 0.24 + Math.sin(this.time * 5) * 0.08;
     }
   }
 }

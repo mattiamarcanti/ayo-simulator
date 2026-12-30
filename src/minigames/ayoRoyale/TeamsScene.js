@@ -13,11 +13,12 @@ import { TEAMS, teamTotal } from './modes.js';
 import { TeamHud } from './teamHud.js';
 import { TEAM_SIZE, generateTeamMap } from './teamMap.js';
 import { TEAM_COLORS, TeamWorld } from './teamView.js';
-import { TeamMatch, levelOf } from './teams.js';
+import { TeamMatch, VEHICLE_CALL, levelOf } from './teams.js';
+import { VehicleBuild } from './vehicleBuild.js';
 
 const RED = '#ff6a75';
 const COLUMNS = [['LIV.', 32], ['ELIM.', 40], ['MORTI', 44], ['ASSIST', 52]]; // tabella finale: titolo e larghezza
-const EDGE = 0.1; // bravura in più per i compagni e in meno per gli avversari: un aiuto a chi gioca (richiesta dell'autore)
+const EDGE = -0.1; // bravura in più per i compagni e in meno per gli avversari; sotto zero gli avversari sono più bravi (l'autore vinceva troppo spesso)
 const SEE_DEATH = 1.3; // secondi in cui, eliminati, si guarda ancora dove è successo
 // colpi di torri e cannoni, da preparare prima della partita
 const STRUCT_KIT = { attack: { kind: 'orb' }, super: { kind: 'cannonball' } };
@@ -91,9 +92,12 @@ export class TeamsScene extends AyoRoyaleScene {
     this.effects.friendly = (owner) => owner.team === this.me.team;
     this.world = new TeamWorld(this.arena, this.match);
     this.machines = createMachines();
+    this.build = new VehicleBuild(this.arena, this.machines);
+    this.stage.swapReady = () => this.me.alive && this.me.ticket && !this.me.calling;
     this.events.once('shutdown', () => {
+      this.build.dispose();
       this.machines.forEach((m) => m.dispose());
-      this.machines = this.world = null;
+      this.machines = this.build = this.world = null;
     });
   }
 
@@ -105,14 +109,49 @@ export class TeamsScene extends AyoRoyaleScene {
       group.position.set(x, -9, z);
       this.arena.scene.add(group);
     }
+    for (const o of this.build.preview) {
+      o.position.set(x, -9, z);
+      this.arena.scene.add(o);
+    }
     return () => {
       cool();
+      for (const o of this.build.preview) {
+        o.removeFromParent();
+        o.position.set(0, 0, 0);
+      }
       for (const { group } of this.machines.values()) {
         group.removeFromParent();
         group.visible = false;
         group.position.set(0, 0, 0);
       }
     };
+  }
+
+  // ------------------------------------------------------------------ veicolo
+
+  // Pulsante verde: il veicolo si monta attorno ad Ayo, dovunque sia.
+  swap() {
+    const { me, match } = this;
+    if (this.state !== 'play' || this.paused || !me.ticket || me.calling || !me.alive) return;
+    if (match.callVehicle(me)) return;
+    this.hud.message('VEICOLI OCCUPATI', COLORS.white, 1.2, 'Aspetta il prossimo');
+    playSfx('bump');
+  }
+
+  key(code) {
+    if (code === 'KeyQ' || code === 'KeyE') this.swap();
+    super.key(code);
+  }
+
+  afterStep(dt) {
+    if (this.state === 'over' && this.stateTime > 3.2) this.showEnd();
+    const { calling } = this.me;
+    // un colpo di chiave al secondo, sempre più acuto
+    if (calling && Math.floor(calling.time) !== this.buildBeat) {
+      this.buildBeat = Math.floor(calling.time);
+      if (this.buildBeat < VEHICLE_CALL) playSfx('wrench', this.buildBeat);
+    }
+    this.build.update(dt, (f) => (f.calling?.time ?? 0) / VEHICLE_CALL);
   }
 
   // ------------------------------------------------------------------ cosa succede nella partita
@@ -144,15 +183,27 @@ export class TeamsScene extends AyoRoyaleScene {
         return;
       case 'ticket':
         if (e.f !== me) return;
-        hud.message('VEICOLO PRONTO!', COLORS.grassLight, 3.5, 'Segui le frecce verdi fino alla piattaforma');
+        hud.message('VEICOLO PRONTO!', COLORS.grassLight, 3, 'Tocca il pulsante verde');
         hud.vehiclePop = 1;
         playSfx('superReady');
         return;
+      case 'calling':
+        this.build.start(this.views[e.f.index], e.boss.id, e.f === me ? '#4dff7c' : TEAM_COLORS[e.f.team]);
+        if (e.f !== me) return;
+        this.buildBeat = -1;
+        hud.message('VEICOLO IN ARRIVO!', COLORS.grassLight, 1.8, 'Si monta attorno a te: resisti!');
+        return;
+      case 'callOff':
+        this.build.stop(e.boss.id);
+        effects.debris(e.f.x, e.f.z, '#8b98ae', 10);
+        return;
       case 'mount':
+        this.build.stop(e.boss.id);
         this.views[e.f.index].ride(this.machines.get(e.boss.id));
         effects.emerge(e.f.x, e.f.z, e.f.big);
         if (e.f === me) {
           this.vehicles += 1;
+          this.arena.shake = 0.5;
           hud.message(e.boss.name.toUpperCase(), COLORS.gold, 1.8, 'Più vita e più danni, finché dura');
           playSfx('powerup');
         } else if (e.f.team !== me.team) {
@@ -258,10 +309,6 @@ export class TeamsScene extends AyoRoyaleScene {
     }
     hud.message(won ? 'VITTORIA!' : 'SCONFITTA', won ? COLORS.gold : RED, 3, why === 'time' ? 'Tempo scaduto' : won ? 'Il castello rosso è caduto' : 'Il vostro castello è caduto');
     playSfx(won ? 'oneup' : 'gameover');
-  }
-
-  afterStep() {
-    if (this.state === 'over' && this.stateTime > 3.2) this.showEnd();
   }
 
   // ------------------------------------------------------------------ fine partita

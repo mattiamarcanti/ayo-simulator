@@ -23,7 +23,7 @@ const FIGURES = {
   figure_manga: { legs: '#f4f4f8', body: '#6a35c8', arms: '#f0b98a', head: '#f0b98a', hair: '#28d0c0' },
 };
 
-const linear = (hex) => {
+export const linear = (hex) => {
   const c = new (getThree().Color)(hex);
   return [c.r * 1.4, c.g * 1.4, c.b * 1.4];
 };

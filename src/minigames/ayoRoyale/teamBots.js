@@ -167,15 +167,8 @@ export class TeamBrain extends BotBrain {
     const foe = this.chooseTarget();
     const dFoe = foe ? dist(foe, f) : Infinity;
 
-    if (f.ticket) {
-      const pad = m.map.garages[f.team];
-      if ((dist(f, pad) < 16 || f.hp < f.maxHp * 0.6 || !this.pushing) && m.freeVehicles().length && !(dFoe < 4)) {
-        this.setTarget(foe);
-        this.mode = 'garage';
-        this.goTo(pad.x, pad.z);
-        return;
-      }
-    }
+    // il veicolo si chiama quando serve: c'è qualcuno da combattere o una torre da attaccare
+    if (f.ticket && (foe || this.pushing)) m.callVehicle(f);
 
     const own = this.toDefend();
     const { post } = this;

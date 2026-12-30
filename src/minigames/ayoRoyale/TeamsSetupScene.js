@@ -35,7 +35,7 @@ export class TeamsSetupScene extends RoyaleSetupScene {
       ['TORRI', '#ffcd75', 'ne cade una e si apre un altro pezzo del campo. Quando cadono tutte e 6 si apre il castello'],
       ['ATTENTO', '#ff6a75', 'torri e cannoni sparano a chi entra nel loro cerchio: meglio andarci in più di uno'],
       ['VITA', '#a7f070', 'non torna da sola. Se finisce, aspetti nella piazza e poi rientri'],
-      ['VEICOLI', '#ff9a3a', `ogni ${VEHICLE_KILLS} eliminazioni ne ritiri uno sulla piattaforma del castello`],
+      ['VEICOLI', '#ff9a3a', `ogni ${VEHICLE_KILLS} eliminazioni ne chiami uno col pulsante verde, dovunque sei`],
       ['CASSE', '#d9a0ff', 'i Cubi Potenza ti restano anche se vieni eliminato'],
     ];
   }
