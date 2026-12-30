@@ -2,6 +2,7 @@
 // torri e castello, mappa piccola, freccia verso l'obiettivo, attesa nella piazza, veicolo. Sotto al punteggio le facce
 // delle due squadre: chi è vivo, chi è eliminato (e tra quanto torna) e il livello. In alto a destra i propri numeri.
 import { COLORS } from '../../config.js';
+import { tr } from '../../i18n.js';
 import { textWidth } from '../../ui/text.js';
 import { Hud } from './hud.js';
 import { SurvivalHud } from './survivalHud.js';
@@ -160,7 +161,9 @@ export class TeamHud extends Hud {
     }
     c.fillStyle = COLORS.ink;
     c.fillRect(x, y + 26, w, 11);
-    this.text(`LV${levelOf(f)}`, x + w / 2 + 0.5, y + 32, { color: f.alive ? COLORS.white : COLORS.mist, outline: 0 });
+    const level = tr(`LV${levelOf(f)}`);
+    // con due cifre non ci sta: solo il numero
+    this.text(textWidth(level, 8) > w ? String(levelOf(f)) : level, x + w / 2 + 0.5, y + 32, { color: f.alive ? COLORS.white : COLORS.mist, outline: 0 });
   }
 
   // I propri numeri, in alto a destra (gli avvisi delle eliminazioni stanno sotto: feedY): faccia di Ayo ed

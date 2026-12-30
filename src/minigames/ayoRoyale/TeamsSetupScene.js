@@ -9,7 +9,7 @@ import { TEAM_COLORS } from './teamView.js';
 import { LANES, VEHICLE_KILLS } from './teams.js';
 import { pickTeams } from './TeamsScene.js';
 
-// Come stanno in fila le facce: chi gioca a sinistra, il jolly in mezzo, chi gioca a destra.
+// Come stanno in fila le facce: chi gioca a nord-ovest, il jolly in mezzo, chi gioca a sud-est.
 const ORDER = LANES.map((lane, i) => i).sort((a, b) => LANES[a] - LANES[b]);
 
 export class TeamsSetupScene extends RoyaleSetupScene {
@@ -31,7 +31,7 @@ export class TeamsSetupScene extends RoyaleSetupScene {
 
   get help() {
     return [
-      ['RUOLI', '#7fb0ff', 'due a sinistra, due a destra. Ayo è il jolly: segui la freccia e vai dove serve'],
+      ['RUOLI', '#7fb0ff', 'due a nord-ovest, due a sud-est, Ayo è il jolly: segui la freccia. Alla fine nord-ovest attacca, sud-est difende'],
       ['TORRI', '#ffcd75', 'ne cade una e si apre un altro pezzo del campo. Quando cadono tutte e 6 si apre il castello'],
       ['ATTENTO', '#ff6a75', 'torri e cannoni sparano a chi entra nel loro cerchio: meglio andarci in più di uno'],
       ['VITA', '#a7f070', 'non torna da sola. Se finisce, aspetti nella piazza e poi rientri'],
@@ -59,7 +59,7 @@ export class TeamsSetupScene extends RoyaleSetupScene {
           // un riquadro per ruolo, col nome sotto
           const n = LANES.filter((lane) => lane === LANES[i]).length;
           g.fillStyle(hex(TEAM_COLORS[team]), 0.35).fillRoundedRect(x + 1, y, cell * n - 2, face + 22, 6);
-          pixelText(this, x + (cell * n) / 2, y + face + 13, ['SINISTRA', 'JOLLY', 'DESTRA'][LANES[i] + 1], { size: TEXT_SIZE.small, maxWidth: cell * n - 6 }).setOrigin(0.5);
+          pixelText(this, x + (cell * n) / 2, y + face + 13, ['NORD-OVEST', 'JOLLY', 'SUD-EST'][LANES[i] + 1], { size: TEXT_SIZE.small, maxWidth: cell * n - 6 }).setOrigin(0.5);
         }
         this.face(x + cell / 2, y + 4 + face / 2, face, this.ids[team * TEAM_SIZE + i], { fill: hex(COLORS.slate), border: team || i ? null : COLORS.gold });
       });

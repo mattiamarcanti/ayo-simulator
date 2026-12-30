@@ -20,8 +20,8 @@ export const BUSH_SIGHT = 2.6; // da più vicino di così si vede anche chi è i
 const REVEAL = 0.8; // chi attacca o viene colpito si vede per un attimo anche nel cespuglio
 const REGEN_DELAY = 3; // secondi senza combattere prima di recuperare vita
 const REGEN = 0.13; // parte della vita recuperata ogni secondo
-const CUBE_HP = 400;
-const CUBE_DMG = 0.1;
+export const CUBE_HP = 400;
+export const CUBE_DMG = 0.1;
 const CRATE_HP = 2600;
 const SLASH_GAP = 1.1; // con la katana: a che distanza ci si ferma dal nemico
 const FIRE_GAP = 0.38; // tempo minimo tra un attacco e l'altro
@@ -356,7 +356,7 @@ export class Match {
     let best = null;
     let low = Infinity;
     for (const e of this.targets) {
-      if (!this.foe(f, e) || !this.canSee(f, e)) continue;
+      if (!this.foe(f, e) || !this.canSee(f, e) || e.shield > 0) continue;
       const d = Math.hypot(e.x - f.x, e.z - f.z);
       if (d > spec.range || !this.clearShot(f.x, f.z, e.x, e.z)) continue;
       const a = Math.atan2(e.z - f.z, e.x - f.x) - dir;

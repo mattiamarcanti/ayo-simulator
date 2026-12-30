@@ -1,11 +1,17 @@
 // Battaglia a Squadre: i personaggi del computer, compagni e avversari. Strada, mira, schivate e movimenti sono quelli di
-// BotBrain; qui si decide cosa fare. Ogni squadra ha dei ruoli (f.lane, idea dell'autore): due giocano a sinistra (-1), due
-// a destra (1) e uno è il jolly (0), che va dove serve; nella squadra azzurra il jolly è Ayo, cioè chi gioca.
+// BotBrain; qui si decide cosa fare. Ogni squadra ha dei ruoli (f.lane, idea dell'autore): due giocano a nord-ovest (-1, la
+// corsia a sinistra), due a sud-est (1, a destra) e uno è il jolly (0), che va dove serve; nella squadra azzurra il jolly è
+// Ayo, cioè chi gioca.
 // - Coach guarda le due corsie di una squadra: qual è la prossima torre da attaccare, quale va difesa, quanti sono di qua e
 //   di là, e dove serve il jolly. Lo usa anche la freccia di teamHud.js, per dire a chi gioca dove andare.
 // - Ognuno resta nella sua corsia (leash) e combatte lì. Cambia solo se la sua corsia è finita o se attaccano il castello.
 // - Sotto una torre si va quando in quella corsia si è in più degli altri; in meno, si torna alla propria torre.
 // - Chi è preso di mira dalla torre e ha poca vita fa un passo fuori, così la torre passa a un compagno.
+// - Fase finale (`finale` di teams.js, richiesta dell'autore): la coppia dalla parte del castello avversario attacca
+//   (nord-ovest per gli azzurri, sud-est per i rossi), l'altra difende (`guard`), il jolly aiuta chi ne ha bisogno.
+// - Nessuno resta mai fermo (richiesta dell'autore): chi non ha di meglio da fare aiuta l'altra corsia, raccoglie cubi e
+//   casse o gira attorno al suo posto (`useful`, `patrol`). E se per qualunque motivo non si muove e non attacca, `watch`
+//   se ne accorge, lascia perdere quello che stava facendo (`skip`) e lo fa spostare.
 import { BotBrain } from './bots.js';
 
 const SIGHT = 9;
@@ -13,6 +19,8 @@ const MAX_ON_PLAYER = 2;
 const PLAN_TIME = 0.4; // ogni quanto la squadra riguarda le corsie
 const STAY = 5; // secondi prima che il jolly possa cambiare corsia (se non c'è da difendere)
 const FRONT = 11; // raggio attorno a una torre in cui si contano i presenti
+const STILL = 1; // secondi fermo senza attaccare prima che `watch` intervenga
+const SKIP = 6; // per quanto lascia perdere una cosa che non riesce a raggiungere
 const LEASH = 5; // caselle oltre la metà del campo a cui chi è in corsia non insegue nessuno
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -26,6 +34,13 @@ export class Coach {
     this.lanes = [-1, 1].map((side) => ({ side, goal: null, home: null, friends: 0, foes: 0, threat: 0, done: false }));
     this.help = this.lanes[0]; // la corsia in cui serve il jolly
     this.since = -9;
+    this.front = null; // fase finale: la corsia in cui si attacca
+    this.guard = null; // e la struttura da difendere
+  }
+
+  // Fase finale: chi attacca e chi difende.
+  attacks(f) {
+    return f.lane === (this.team ? 1 : -1);
   }
 
   lane(side) {
@@ -34,7 +49,7 @@ export class Coach {
 
   update() {
     const { m, team } = this;
-    if (m.time - this.time < PLAN_TIME) return this;
+    if (m.time - this.time < PLAN_TIME && (this.guard || !m.finale)) return this;
     this.time = m.time;
     const mid = m.size / 2;
     const near = (s, t) => (s ? m.fighters.filter((e) => e.alive && e.team === t && dist(e, s) < FRONT).length : 0);
@@ -56,7 +71,17 @@ export class Coach {
       this.help = best;
       this.since = m.time;
     }
+    if (m.finale) this.plan(near);
     return this;
+  }
+
+  // Fase finale: si attacca tutti la stessa torre, finché cade; si difende la struttura con più avversari attorno.
+  plan(near) {
+    const { m, team } = this;
+    if (!this.front?.goal) this.front = this.lanes.filter((l) => l.goal).sort((a, b) => a.goal.hp - b.goal.hp)[0] ?? null;
+    const own = m.structures.filter((s) => s.team === team && s.alive && s.isOpen);
+    const score = (s) => near(s, 1 - team) * 3 + (m.time - s.lastHit < 3 ? 4 : 0) + (1 - s.hp / s.maxHp) + (s === this.guard ? 1 : 0) + (s.kind === 'core' ? 0.5 : 0);
+    this.guard = own.sort((a, b) => score(b) - score(a))[0] ?? m.core(team);
   }
 
   // Castello avversario aperto: non ci sono più corsie, si va tutti lì. Il cannone più vicino, o il Palazzo.
@@ -73,7 +98,7 @@ export class Coach {
     this.update();
     const l = this.help;
     if (l.threat > 0) return { s: l.home, defend: true };
-    return { s: this.castle(f) ?? l.goal ?? this.lanes.find((o) => o.goal)?.goal ?? null, defend: false };
+    return { s: this.castle(f) ?? this.front?.goal ?? l.goal ?? this.lanes.find((o) => o.goal)?.goal ?? null, defend: false };
   }
 }
 
@@ -87,6 +112,10 @@ export class TeamBrain extends BotBrain {
     this.target = this.goal = this.way = this.crate = null;
     this.pushing = false;
     this.side = (this.m.rng() - 0.5) * 3; // ognuno aspetta in un punto un po' diverso
+    this.beat = null; // dove sta andando mentre gira attorno al suo posto: { x, z, until }
+    this.skip = new Map(); // cose da lasciar perdere -> fino a quando
+    this.loose = 0; // si sta spostando dopo essere rimasto fermo, fino a quel momento
+    this.still = { x: 0, z: 0, time: this.m.time }; // l'ultima volta che si è mosso o ha attaccato
   }
 
   get coach() {
@@ -96,6 +125,7 @@ export class TeamBrain extends BotBrain {
   // La corsia di cui si occupa adesso: la sua, o l'altra se la sua è finita; il jolly quella dove serve.
   get post() {
     const { coach, f } = this;
+    if (coach.front && (f.lane || !coach.help.threat)) return coach.front;
     if (!f.lane) return coach.help;
     const mine = coach.lane(f.lane);
     if (!mine.done || mine.threat) return mine;
@@ -107,6 +137,7 @@ export class TeamBrain extends BotBrain {
     const { m, f } = this;
     if (!m.teams[f.team].raid) return null;
     const core = m.core(f.team);
+    if (m.finale && this.coach.attacks(f)) return core.hp < core.maxHp * 0.25 ? core : null; // ci pensano gli altri
     const enemies = m.fighters.filter((e) => e.alive && e.team !== f.team && dist(e, core) < 13).length;
     const closer = m.fighters.filter((o) => o !== f && o.alive && o.team === f.team && dist(o, core) < dist(f, core)).length;
     return closer <= enemies || core.hp < core.maxHp * 0.5 ? core : null;
@@ -117,7 +148,7 @@ export class TeamBrain extends BotBrain {
     let best = null;
     let low = Infinity;
     for (const e of m.fighters) {
-      if (!m.foe(f, e) || !m.canSee(f, e) || e.shield > 0) continue;
+      if (!m.foe(f, e) || !m.canSee(f, e) || e.shield > 0 || this.skipped(e)) continue;
       const d = dist(e, f);
       if (d > SIGHT || (d > 4 && f.lane && this.strays(e))) continue;
       let score = d + this.appeal(e) + (this.under(e.x, e.z) ? 2.5 : 0);
@@ -133,7 +164,7 @@ export class TeamBrain extends BotBrain {
   // Inseguirlo porterebbe fuori dalla sua corsia?
   strays(e) {
     const { m, f, post } = this;
-    if (m.teams[f.team].raid || post.goal === null) return false;
+    if (m.finale || m.teams[f.team].raid || post.goal === null) return false;
     return (e.x - m.size / 2) * post.side < -LEASH;
   }
 
@@ -155,11 +186,70 @@ export class TeamBrain extends BotBrain {
     return dist(t, f) - t.big <= far && (over || m.clearShot(f.x, f.z, t.x, t.z));
   }
 
+  // false: non ci si arriva.
   engage(t) {
+    if (this.reach(t)) this.goal = null;
+    else if (!this.go(t, Boolean(t.structure))) return false;
     this.setTarget(t);
     this.mode = 'fight';
-    if (this.reach(t)) this.goal = null;
-    else this.goTo(t.x, t.z, Boolean(t.structure));
+    return true;
+  }
+
+  // Verso una cosa (cubo, cassa, avversario, struttura). Se è irraggiungibile, es. dietro una barriera, la si lascia perdere.
+  go(o, near = false) {
+    if (this.goTo(o.x, o.z, near)) return true;
+    this.skip.set(o, this.m.time + SKIP);
+    this.goal = null;
+    return false;
+  }
+
+  skipped(o) {
+    return (this.skip.get(o) ?? 0) > this.m.time;
+  }
+
+  // La cosa più vicina di una lista, tra quelle che si possono raggiungere, e ci va. false: nessuna.
+  fetch(list, max, near = false) {
+    const o = this.nearest(list.filter((e) => !this.skipped(e)), max);
+    return o && this.go(o, near) ? o : null;
+  }
+
+  // Gira attorno a un punto, senza fermarsi.
+  patrol(at, r = 3.5) {
+    const { m, f } = this;
+    const b = this.beat;
+    if (b && m.time < b.until && dist(b, f) > 0.9 && dist(b, at) < r + 2 && this.goTo(b.x, b.z)) return;
+    this.beat = null;
+    for (let i = 0; i < 6; i++) {
+      const a = m.rng() * Math.PI * 2;
+      const d = r * (0.35 + m.rng() * 0.65);
+      const [x, z] = m.freeSpot(at.x + Math.cos(a) * d, at.z + Math.sin(a) * d, f);
+      if (Math.hypot(x - f.x, z - f.z) < 1.2 || this.under(x, z, 0.4) || !this.goTo(x, z)) continue;
+      this.beat = { x, z, until: m.time + 4 };
+      return;
+    }
+    this.goal = null;
+  }
+
+  // È fermo e non sta attaccando? Quello che stava facendo non funziona: lo lascia perdere e si sposta.
+  watch() {
+    const { m, f, still } = this;
+    if (dist(f, still) > 0.8 || f.attackTime < 0.1 || f.stun > 0 || !f.alive) {
+      this.still = { x: f.x, z: f.z, time: m.time };
+      return;
+    }
+    // chi combatte può essere solo a corto di colpi
+    if (m.time - still.time < (this.mode === 'fight' && !this.goal ? STILL * 2 : STILL)) return;
+    for (const o of [this.crate, this.target, this.cube]) if (o) this.skip.set(o, m.time + SKIP);
+    this.crate = this.cube = this.beat = null;
+    this.setTarget(null);
+    this.loose = m.time + 1;
+    this.still = { x: f.x, z: f.z, time: m.time };
+    this.thinkIn = 0;
+  }
+
+  update(dt) {
+    super.update(dt);
+    this.watch();
   }
 
   think() {
@@ -169,6 +259,13 @@ export class TeamBrain extends BotBrain {
 
     // il veicolo si chiama quando serve: c'è qualcuno da combattere o una torre da attaccare
     if (f.ticket && (foe || this.pushing)) m.callVehicle(f);
+
+    if (m.time < this.loose) {
+      this.setTarget(foe);
+      this.mode = 'loose';
+      this.patrol(f, 4);
+      return;
+    }
 
     const own = this.toDefend();
     const { post } = this;
@@ -181,7 +278,7 @@ export class TeamBrain extends BotBrain {
     const bold = Boolean(f.boss) || m.assault || (goal && goal.hp < goal.maxHp * 0.2);
     if (!goal || weak) this.pushing = false;
     else if (this.pushing) this.pushing = bold || (friends >= 2 && friends + 1 >= foes) || !foes;
-    else this.pushing = bold || (friends >= 2 && friends > foes);
+    else this.pushing = bold || (friends >= 2 && (friends > foes || (m.finale && friends === foes))) || (!foes && f.cubes >= 6 && f.hp > f.maxHp * 0.6); // da solo solo se è forte e non c'è nessuno
 
     const tower = this.under(f.x, f.z, 0.3);
     // la torre ce l'ha con lui e un altro colpo farebbe male: fuori un attimo, tocca a un compagno
@@ -197,15 +294,17 @@ export class TeamBrain extends BotBrain {
     }
 
     if (own && (!foe || dist(own, f) > 9)) {
-      this.setTarget(foe);
-      this.mode = 'defend';
-      this.goTo(own.x, own.z, true);
+      this.protect(own, foe);
+      return;
+    }
+    if (m.finale && f.lane && !this.coach.attacks(f)) {
+      this.protect(this.coach.guard, foe);
       return;
     }
     // in meno degli altri, o con la torre della corsia attaccata: si gioca vicino alla propria torre
     const here = (team) => m.fighters.filter((e) => e.alive && e.team === team && dist(e, f) < 9 && m.canSee(f, e)).length;
     const { home } = post;
-    if (home && !f.boss && !this.pushing && !m.assault && dist(f, home) > 5 && (post.threat > 0 || here(1 - f.team) > here(f.team))) {
+    if (home && !m.finale && !f.boss && !this.pushing && !m.assault && dist(f, home) > 5 && (post.threat > 0 || here(1 - f.team) > here(f.team))) {
       this.setTarget(foe);
       this.mode = 'hold';
       this.goTo(home.x, home.z, true);
@@ -214,45 +313,75 @@ export class TeamBrain extends BotBrain {
     // un nemico vicino viene prima della torre
     if (foe && (dFoe < 4.5 || !this.pushing || foe.hp < foe.maxHp * 0.3)) {
       const danger = this.under(foe.x, foe.z);
-      if (!danger || this.pushing || this.reach(foe)) {
-        this.engage(foe);
-        return;
-      }
+      if ((!danger || this.pushing || this.reach(foe)) && this.engage(foe)) return;
     }
-    const cube = this.nearest(m.cubes, 6);
-    if (cube && f.cubes < 8 && !this.under(cube.x, cube.z)) {
-      this.setTarget(foe);
-      this.mode = 'cube';
-      this.goTo(cube.x, cube.z);
-      return;
-    }
-    if (this.pushing) {
-      this.engage(goal);
-      return;
-    }
-    if (f.cubes < 5) {
-      const crate = this.crate?.alive ? this.crate : this.nearest(m.crates.filter((c) => c.alive && (c.x - m.size / 2) * post.side > -3 && !this.under(c.x, c.z, 1) && (f.team ? c.z < m.size / 2 + 3 : c.z > m.size / 2 - 3)), 9);
-      if (crate) {
-        this.setTarget(foe);
-        this.mode = 'crate';
-        this.crate = crate;
-        if (dist(crate, f) < f.kit.attack.range * 0.7 && m.clearShot(f.x, f.z, crate.x, crate.z, crate)) this.goal = null;
-        else this.goTo(crate.x, crate.z, true);
-        return;
-      }
-    }
-    // aspetta gli altri appena fuori dal raggio
+    if (this.collect(foe, 6)) return;
+    if (this.pushing && this.engage(goal)) return;
     this.setTarget(foe);
+    if (this.useful(foe)) return;
+    // aspetta gli altri appena fuori dal raggio, senza stare fermo
     this.mode = 'gather';
     if (!goal) {
-      this.goal = null;
+      this.patrol(home ?? m.core(f.team), 5);
       return;
     }
     const back = f.team ? -1 : 1;
-    const r = (goal.shot?.range ?? 5) + 1.6;
-    const [x, z] = m.freeSpot(goal.x + this.side, goal.z + back * r, f);
-    if (Math.hypot(x - f.x, z - f.z) > 1) this.goTo(x, z);
-    else this.goal = null;
+    this.patrol({ x: goal.x + this.side, z: goal.z + back * ((goal.shot?.range ?? 5) + 3) });
+  }
+
+  // Un cubo lì vicino, se serve.
+  collect(foe, max) {
+    const { m, f } = this;
+    if (!m.wantsCube(f)) return false;
+    const cube = this.fetch(m.cubes.filter((c) => !this.under(c.x, c.z)), max);
+    if (!cube) return false;
+    this.cube = cube;
+    this.setTarget(foe);
+    this.mode = 'cube';
+    return true;
+  }
+
+  // Non è il momento di attaccare: cosa c'è di utile da fare? L'altra corsia in pericolo, un cubo più lontano, una cassa.
+  useful(foe) {
+    const { m, f, post } = this;
+    const other = this.coach.lane(-post.side);
+    if (!m.finale && f.lane && other.threat > 0 && !post.threat && !post.foes && dist(other.home, f) < 30 && this.go(other.home, true)) {
+      this.mode = 'help';
+      return true;
+    }
+    if (this.collect(foe, 11)) return true;
+    const mine = (z) => (f.team ? z < m.size / 2 + 3 : z > m.size / 2 - 3);
+    return this.openCrate(m.crates.filter((c) => (m.finale || (c.x - m.size / 2) * post.side > -5) && mine(c.z)), 13);
+  }
+
+  openCrate(list, max) {
+    const { m, f } = this;
+    if (!m.wantsCube(f)) return false;
+    if (!this.crate?.alive || this.skipped(this.crate)) this.crate = this.nearest(list.filter((c) => c.alive && !this.skipped(c) && !this.under(c.x, c.z, 1)), max);
+    const { crate } = this;
+    if (!crate) return false;
+    if (dist(crate, f) < f.kit.attack.range * 0.7 && m.clearShot(f.x, f.z, crate.x, crate.z, crate)) this.goal = null;
+    else if (!this.go(crate, true)) return false;
+    this.mode = 'crate';
+    return true;
+  }
+
+  // Difende una struttura della sua squadra: contro chi è lì, poi chi si avvicina; se non c'è nessuno raccoglie cubi e
+  // casse nella sua metà e le gira attorno.
+  protect(s, foe) {
+    const { m, f } = this;
+    const mine = (o) => (f.team ? o.z < m.size / 2 : o.z > m.size / 2);
+    const close = (o) => dist(o, s) < 14 || mine(o);
+    if (foe && (close(foe) || dist(foe, f) < 5) && !this.under(foe.x, foe.z) && this.engage(foe)) return;
+    this.setTarget(foe);
+    this.mode = 'defend';
+    const coming = m.fighters.filter((e) => m.foe(f, e) && m.canSee(f, e) && !(e.shield > 0) && close(e)).sort((a, b) => dist(a, s) - dist(b, s))[0];
+    if (coming && !this.skipped(coming) && this.go(coming)) return;
+    if (dist(s, f) > 16 && this.go(s, true)) return;
+    if (this.collect(foe, 11) || this.openCrate(m.crates.filter((c) => mine(c) && dist(c, s) < 18), 14)) return;
+    this.mode = 'defend';
+    const front = (f.team ? 1 : -1) * (s.kind === 'core' ? 5 : 2.5); // dalla parte da cui arrivano
+    this.patrol({ x: s.x, z: s.z + front }, 5);
   }
 
   steer() {

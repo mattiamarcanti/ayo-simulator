@@ -300,10 +300,11 @@ export class FighterView {
     this.turn.position.y = this.machine ? 0 : hop * (1 - this.lie);
     this.turn.rotation.y = this.yaw;
     if (f.isPlayer) {
-      // a terra: sdraiato a pancia in su; appena rialzato lampeggia (non può essere colpito)
+      // a terra: sdraiato a pancia in su; appena rialzato lampeggia (non può essere colpito;
+      // mentre gli si monta attorno il veicolo no: si vede già da quello)
       this.rider.rotation.x = -this.lie * Math.PI * 0.5;
       this.rider.position.set(0, this.lie * 0.22, this.lie * 0.9);
-      this.rider.visible = !(f.shield > 0 && Math.sin(this.time * 26) > 0.35);
+      this.rider.visible = !(f.shield > 0 && !f.calling && Math.sin(this.time * 26) > 0.35);
     }
     const steer = Math.max(-1, Math.min(1, d * 2.5));
     this.machine?.update(dt, { f, phase: this.phase, run: this.run, time: this.time, superTime: this.superTime, steer });

@@ -330,7 +330,7 @@ export class BotBrain {
   // ------------------------------------------------------------------ strada
 
   // Verso (x, z) passando intorno ai muri: strada più corta sulla griglia, e si punta al punto più lontano
-  // raggiungibile in linea retta. near: basta arrivare accanto (casse).
+  // raggiungibile in linea retta. near: basta arrivare accanto (casse). false: da qui non ci si arriva.
   goTo(x, z, near = false) {
     const { m, f } = this;
     const { size } = m;
@@ -338,7 +338,7 @@ export class BotBrain {
     this.path = [];
     if (m.flies(f)) {
       this.way = { x, z }; // dritto, sopra a tutto
-      return;
+      return true;
     }
     const sx = Math.floor(f.x);
     const sz = Math.floor(f.z);
@@ -348,7 +348,7 @@ export class BotBrain {
     const start = sz * size + sx;
     if (start === goal) {
       this.way = { x, z };
-      return;
+      return true;
     }
     if (from.length < size * size) [from, queue] = [new Int32Array(size * size), new Int32Array(size * size)];
     from.fill(-1);
@@ -381,7 +381,7 @@ export class BotBrain {
     }
     if (found < 0) {
       this.way = { x, z };
-      return;
+      return false;
     }
     const path = [];
     for (let k = found; k !== start; k = from[k]) path.push(k);
@@ -395,6 +395,7 @@ export class BotBrain {
       way = { x: px, z: pz };
     }
     this.way = way ?? { x, z };
+    return true;
   }
 
   // Si può andare dritti fino a (x, z) senza toccare muri coi fianchi?

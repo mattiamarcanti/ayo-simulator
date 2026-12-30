@@ -150,7 +150,7 @@ export class Hud {
     let y = Math.round(p.y);
     this.text(f.name, p.x, y - 19, { color: mine ? COLORS.grassLight : '#ff9aa4' });
     this.text(String(Math.ceil(f.hp)), p.x, y - 8);
-    this.bar(x, y, w, 6, f.hp / f.maxHp, mine ? '#4fdf6a' : '#ff4a55');
+    this.bar(x, y, w, 6, f.hp / f.maxHp, mine ? (f.isPlayer && f.calling ? '#7fe9ff' : '#4fdf6a') : '#ff4a55');
     if (f === me) {
       // i tre colpi: quello che si sta ricaricando è più scuro
       y += 10;

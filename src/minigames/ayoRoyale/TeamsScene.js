@@ -86,6 +86,7 @@ export class TeamsScene extends AyoRoyaleScene {
     this.deathSpot = null;
     this.vehicles = 0;
     this.toldShield = -9;
+    this.finaleIn = 0; // secondi prima di annunciare la fase finale
     this.world = null;
     super.create();
     if (!this.arena) return; // sta ancora caricando
@@ -144,6 +145,11 @@ export class TeamsScene extends AyoRoyaleScene {
   }
 
   afterStep(dt) {
+    // dopo la scritta della torre appena caduta
+    if (this.finaleIn > 0 && (this.finaleIn -= dt) <= 0 && this.state === 'play') {
+      this.hud.message('FASE FINALE!', COLORS.gold, 3, 'Nord-ovest attacca, sud-est difende');
+      playSfx('alarm');
+    }
     if (this.state === 'over' && this.stateTime > 3.2) this.showEnd();
     const { calling } = this.me;
     // un colpo di chiave al secondo, sempre più acuto
@@ -191,7 +197,9 @@ export class TeamsScene extends AyoRoyaleScene {
         this.build.start(this.views[e.f.index], e.boss.id, e.f === me ? '#4dff7c' : TEAM_COLORS[e.f.team]);
         if (e.f !== me) return;
         this.buildBeat = -1;
-        hud.message('VEICOLO IN ARRIVO!', COLORS.grassLight, 1.8, 'Si monta attorno a te: resisti!');
+        hud.message('VEICOLO IN ARRIVO!', COLORS.grassLight, 2.4, 'Vita al massimo: nessuno può ferirti!');
+        effects.heal(e.f);
+        playSfx('powerup');
         return;
       case 'callOff':
         this.build.stop(e.boss.id);
@@ -232,6 +240,12 @@ export class TeamsScene extends AyoRoyaleScene {
         if (e.team !== me.team) return;
         hud.message('CASTELLO ATTACCATO!', RED, 2, 'Torna a difendere il Palazzo');
         playSfx('alarm');
+        return;
+      case 'finale':
+        this.finaleIn = 2.4;
+        return;
+      case 'maxLevel':
+        if (e.f === me) hud.message('LIVELLO MASSIMO!', '#c58cff', 2, 'Ora i cubi viola ti danno vita');
         return;
       case 'assault':
         hud.message('ASSALTO FINALE!', '#ff9a3a', 3, 'Torri e castelli si rompono più in fretta');

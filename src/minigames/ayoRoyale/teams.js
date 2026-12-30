@@ -7,36 +7,47 @@
 // - Il cerchio di una struttura (`range`) vale nei due sensi: da fuori non ti colpisce e non la colpisci (`far` in
 //   shielded). Prima si abbattevano quasi sempre da lontano, senza rischiare niente. Chi ha ancora il lucchetto non spara.
 // - Castello attaccato (`raid` di teams): cannoni o Palazzo colpiti da poco, o avversari nella piazza.
-// - Ruoli (LANES): due giocano a sinistra, due a destra e il jolly va dove serve (teamBots.js). Il jolly è Ayo.
+// - Ruoli (LANES): due a nord-ovest, due a sud-est e il jolly che va dove serve (teamBots.js). Il jolly è Ayo.
 // - Il vantaggio conta: l'assalto finale è graduale. Prima buttava giù tutto in pochi secondi e vinceva chi capitava.
 // - Le barriere fermano solo gli avversari: ogni metà si apre quando cade la torre che ha davanti.
 // - Qui la vita non torna da sola, ma tutti i colpi fanno meno male (HIT). Chi è eliminato aspetta nella piazza del suo
 //   castello (`waiting`) e poi rientra. I Cubi Potenza restano anche dopo l'eliminazione.
 // - Ogni VEHICLE_KILLS eliminazioni si ha diritto a un veicolo (`ticket`), uno di quelli dei boss: si chiama da dove si è
-//   (callVehicle), si monta attorno a chi l'ha chiamato in VEHICLE_CALL secondi (`calling`) e dura VEHICLE_TIME. Chi viene
-//   eliminato mentre aspetta lo richiama quando rientra. Il veicolo ha la sua vita: se si rompe, chi guida resta in piedi con
-//   la vita che aveva.
+//   (callVehicle), si monta attorno a chi l'ha chiamato in VEHICLE_CALL secondi (`calling`) e dura VEHICLE_TIME. Ad Ayo, solo
+//   a lui, chiamandolo la vita torna al massimo, e finché si monta fa danni ma non ne riceve (`shield`; richiesta dell'autore).
+//   Gli altri, se vengono eliminati mentre aspettano, lo richiamano quando rientrano. Il veicolo ha la sua vita: se si rompe,
+//   chi guida resta in piedi con la vita che aveva.
 // - Assist: chi ha colpito un avversario negli ultimi ASSIST secondi prima che lo eliminasse un altro della squadra.
-// - Livello (levelOf): 1 più i Cubi Potenza presi, fino a MAX_CUBES + 1. Si vede in alto e accanto alla vita.
+// - Livello (levelOf): 1 più i Cubi Potenza presi, fino a MAX_LEVEL. Fino al 9 ogni cubo vale come nella Sopravvivenza, poi la
+//   metà (cubesValue). Al livello massimo i cubi danno vita (CUBE_HEAL). Contano anche per la vita e i danni del veicolo.
+// - Fase finale (`finale`): quando a una delle due squadre restano al massimo FINALE torri. Una coppia attacca e l'altra
+//   difende (teamBots.js).
 // - Da ASSAULT in poi torri e castelli si rompono sempre più in fretta, così la partita finisce.
 //
-// Eventi in più rispetto a Match: shielded, structHit, structDown, open, respawn, ticket, calling, callOff, mount, unmount,
+// Eventi in più rispetto a Match: finale, maxLevel, shielded, structHit, structDown, open, respawn, ticket, calling, callOff, mount, unmount,
 // assault, raid.
 import { BOSSES } from './bosses.js';
 import { T } from './map.js';
-import { Match, blastR } from './match.js';
+import { CUBE_DMG, CUBE_HP, Match, blastR } from './match.js';
 import { Coach, TeamBrain } from './teamBots.js';
 
 export const HIT = 0.22; // danni tra personaggi, rispetto alla Sopravvivenza
 // Ayo guidato da chi gioca conta un po' di più degli altri: così si vince per merito suo (richiesta dell'autore).
 export const PLAYER = { taken: 0.7, dealt: 1.4 };
 const HIT_STRUCT = 0.55; // danni dei personaggi a torri e castello
-export const MAX_CUBES = 8;
+export const MAX_LEVEL = 20;
+const MAX_CUBES = MAX_LEVEL - 1;
+const FULL_CUBES = 8; // i primi valgono interi, quelli dopo la metà
+const cubesValue = (f) => Math.min(f.cubes, FULL_CUBES) + Math.max(0, f.cubes - FULL_CUBES) / 2;
+const CUBE_HEAL = 0.15; // vita data da un cubo a chi è al livello massimo, in parte della sua vita piena
+export const FINALE = 2; // torri rimaste a una squadra quando comincia la fase finale
+const FINALE_DAMAGE = 1.6; // da lì torri e castelli si rompono più in fretta: se no, con chi li difende, non finirebbe più
 const ASSIST = 8;
 export const levelOf = (f) => f.cubes + 1;
 export const VEHICLE_KILLS = 5;
 export const VEHICLE_TIME = 40;
 const VEHICLE_HP = 0.35; // vita del veicolo rispetto al boss della Doppia Sopravvivenza
+const VEHICLE_LEVEL = 0.5; // quanto il livello di chi guida conta anche per i danni del veicolo
 export const VEHICLE_CALL = 5; // secondi di attesa dopo averlo chiamato
 const CASTLE_Z = 9; // righe della piazza, mura comprese
 const SHIELD = 2.5; // secondi senza danni appena rientrati
@@ -57,7 +68,8 @@ const STRUCTS = {
   core: { name: 'Palazzo', hp: 22000, big: 1.7 },
 };
 
-// Ruoli: -1 corsia sinistra, 1 corsia destra, 0 jolly. Ayo è il primo della sua squadra, quindi il jolly è chi gioca.
+// Ruoli: -1 nord-ovest (la corsia a sinistra), 1 sud-est (a destra), 0 jolly. Ayo è il primo della sua squadra, quindi il
+// jolly è chi gioca.
 export const LANES = [0, -1, -1, 1, 1];
 
 export const respawnTime = (time) => Math.min(16, 5 + time / 30);
@@ -84,7 +96,7 @@ export class TeamMatch extends Match {
     this.barrierGrid = new Map();
     for (const b of this.barriers) for (let x = b.x0; x < b.x1; x++) this.barrierGrid.set(b.z * this.size + x, b);
     this.teams = [0, 1].map((id) => ({ id, kills: 0, towers: 0, structures: 0, raid: false, raidTime: -99 }));
-    this.assault = false;
+    this.assault = this.finale = false;
     this.coaches = [0, 1].map((team) => new Coach(this, team)); // chi sta in quale corsia e dove serve aiuto (teamBots.js)
     this.fighters.forEach((f, i) => {
       const team = i < half ? 0 : 1;
@@ -143,7 +155,8 @@ export class TeamMatch extends Match {
   }
 
   power(f) {
-    return f.structure || f.boss ? 1 : super.power(f);
+    if (f.structure) return 1;
+    return 1 + cubesValue(f) * CUBE_DMG * (f.boss ? VEHICLE_LEVEL : 1);
   }
 
   addCharge(f, dmg) {
@@ -152,17 +165,23 @@ export class TeamMatch extends Match {
   }
 
   gainCube(f) {
-    if (f.cubes >= MAX_CUBES) return;
-    if (!f.boss) {
-      super.gainCube(f);
+    if (f.cubes >= MAX_CUBES) {
+      f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * CUBE_HEAL));
+      this.on('heal', { f });
       return;
     }
-    // la vita in più è di chi guida, non del veicolo
-    const { hp, maxHp } = f;
-    super.gainCube(f);
-    f.saved.hp += f.hp - hp;
-    f.saved.maxHp += f.maxHp - maxHp;
-    Object.assign(f, { hp, maxHp });
+    const before = cubesValue(f);
+    f.cubes += 1;
+    const more = (cubesValue(f) - before) * CUBE_HP;
+    const who = f.boss ? f.saved : f; // sul veicolo la vita in più è di chi guida
+    who.maxHp += more;
+    who.hp += more;
+    if (f.cubes === MAX_CUBES) this.on('maxLevel', { f });
+  }
+
+  // Un cubo gli serve? (teamBots.js)
+  wantsCube(f) {
+    return f.cubes < MAX_CUBES || f.hp < f.maxHp * 0.85;
   }
 
   harm(by, f) {
@@ -202,6 +221,10 @@ export class TeamMatch extends Match {
       b.open = b.gate ? this.towersLeft(b.team) === 0
         : !this.structures.find((s) => s.team === b.team && s.kind === 'tower' && s.line === b.line && s.side === b.side).alive;
       if (b.open && !silent) this.on('open', { barrier: b });
+    }
+    if (!this.finale && Math.min(this.towersLeft(0), this.towersLeft(1)) <= FINALE) {
+      this.finale = true;
+      this.on('finale');
     }
   }
 
@@ -315,6 +338,10 @@ export class TeamMatch extends Match {
     const free = this.freeVehicles();
     if (!free.length) return false;
     f.calling = { boss: free[Math.floor(this.rng() * free.length)], time: 0 };
+    if (f.isPlayer) {
+      f.hp = f.maxHp;
+      f.shield = VEHICLE_CALL + 0.1; // un attimo in più: fino a quando è salito
+    }
     this.on('calling', { f, boss: f.calling.boss });
     return true;
   }
@@ -342,7 +369,7 @@ export class TeamMatch extends Match {
 
   mount(f) {
     const { boss } = f.calling;
-    const hp = Math.round(boss.kit.hp * VEHICLE_HP);
+    const hp = Math.round(boss.kit.hp * VEHICLE_HP) + cubesValue(f) * CUBE_HP;
     f.saved = { kit: f.kit, hp: f.hp, maxHp: f.maxHp };
     Object.assign(f, { ticket: false, calling: null, boss, kit: boss.kit, big: boss.big, flying: Boolean(boss.flying), hp, maxHp: hp, vehicle: VEHICLE_TIME, charge: 0.5, ammo: 3, dash: null, slash: null });
     this.on('mount', { f, boss });
@@ -385,7 +412,7 @@ export class TeamMatch extends Match {
       return;
     }
     const late = Math.max(0, this.time - ASSAULT);
-    const dmg = Math.min(s.hp, Math.round(amount * this.harm(by, s) * (this.assault ? 1.15 + late / 120 : 1)));
+    const dmg = Math.min(s.hp, Math.round(amount * this.harm(by, s) * (this.finale ? FINALE_DAMAGE : 1) * (this.assault ? 1.15 + late / 120 : 1)));
     s.hp -= dmg;
     s.lastHit = this.time;
     by.damage += dmg;
