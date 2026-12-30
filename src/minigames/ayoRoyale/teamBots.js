@@ -8,7 +8,8 @@
 // - Sotto una torre si va quando in quella corsia si è in più degli altri; in meno, si torna alla propria torre.
 // - Chi è preso di mira dalla torre e ha poca vita fa un passo fuori, così la torre passa a un compagno.
 // - Fase finale (`finale` di teams.js, richiesta dell'autore): la coppia dalla parte del castello avversario attacca
-//   (nord-ovest per gli azzurri, sud-est per i rossi), l'altra difende (`guard`), il jolly aiuta chi ne ha bisogno.
+//   (-1 per gli azzurri, 1 per i rossi: per tutti il loro nord-ovest, TeamsSetupScene.js), l'altra difende (`guard`), il
+//   jolly aiuta chi ne ha bisogno.
 // - I ruoli tengono conto di chi è eliminato (`recall`, richiesta dell'autore): se chi doveva difendere non c'è e gli avversari
 //   si avvicinano, qualcun altro lascia il suo posto e torna a difendere (`cover`).
 // - Nessuno resta mai fermo (richiesta dell'autore): chi non ha di meglio da fare aiuta l'altra corsia, raccoglie cubi e

@@ -9,8 +9,11 @@ import { TEAM_COLORS } from './teamView.js';
 import { LANES, VEHICLE_KILLS } from './teams.js';
 import { pickTeams } from './TeamsScene.js';
 
-// Come stanno in fila le facce: chi gioca a nord-ovest, il jolly in mezzo, chi gioca a sud-est.
+// Come stanno in fila le facce: la corsia a sinistra, il jolly in mezzo, la corsia a destra. Così ognuno ha sotto di sé gli
+// avversari che incontra. I nomi sono quelli visti dal castello di ogni squadra (richiesta dell'autore): la corsia a sinistra
+// è il nord-ovest degli azzurri e il sud-est dei rossi, che guardano il campo dall'altra parte.
 const ORDER = LANES.map((lane, i) => i).sort((a, b) => LANES[a] - LANES[b]);
+const ROLES = ['NORD-OVEST', 'JOLLY', 'SUD-EST'];
 
 export class TeamsSetupScene extends RoyaleSetupScene {
   constructor() {
@@ -59,7 +62,7 @@ export class TeamsSetupScene extends RoyaleSetupScene {
           // un riquadro per ruolo, col nome sotto
           const n = LANES.filter((lane) => lane === LANES[i]).length;
           g.fillStyle(hex(TEAM_COLORS[team]), 0.35).fillRoundedRect(x + 1, y, cell * n - 2, face + 22, 6);
-          pixelText(this, x + (cell * n) / 2, y + face + 13, ['NORD-OVEST', 'JOLLY', 'SUD-EST'][LANES[i] + 1], { size: TEXT_SIZE.small, maxWidth: cell * n - 6 }).setOrigin(0.5);
+          pixelText(this, x + (cell * n) / 2, y + face + 13, ROLES[(team ? -LANES[i] : LANES[i]) + 1], { size: TEXT_SIZE.small, maxWidth: cell * n - 6 }).setOrigin(0.5);
         }
         this.face(x + cell / 2, y + 4 + face / 2, face, this.ids[team * TEAM_SIZE + i], { fill: hex(COLORS.slate), border: team || i ? null : COLORS.gold });
       });

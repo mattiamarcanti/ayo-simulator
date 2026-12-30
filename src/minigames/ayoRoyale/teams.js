@@ -69,8 +69,8 @@ const STRUCTS = {
   core: { name: 'Palazzo', hp: 35000, big: 1.7 },
 };
 
-// Ruoli: -1 nord-ovest (la corsia a sinistra), 1 sud-est (a destra), 0 jolly. Ayo è il primo della sua squadra, quindi il
-// jolly è chi gioca.
+// Ruoli: -1 la corsia a sinistra (nord-ovest), 1 quella a destra (sud-est), 0 jolly; nei testi i rossi hanno i
+// nomi scambiati. Ayo è il primo della sua squadra, quindi il jolly è chi gioca.
 export const LANES = [0, -1, -1, 1, 1];
 
 export const respawnTime = (time) => Math.min(16, 5 + time / 30);
