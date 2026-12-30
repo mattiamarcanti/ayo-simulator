@@ -20,7 +20,7 @@
 //   chi guida resta in piedi con la vita che aveva.
 // - Assist: chi ha colpito un avversario negli ultimi ASSIST secondi prima che lo eliminasse un altro della squadra.
 // - Livello (levelOf): 1 più i Cubi Potenza presi, fino a MAX_LEVEL. Fino al 9 ogni cubo vale come nella Sopravvivenza, poi la
-//   metà (cubesValue). Al livello massimo i cubi danno vita (CUBE_HEAL). Contano anche per la vita e i danni del veicolo.
+//   metà (cubesValue). Al livello massimo non servono più: restano a terra per i compagni. Contano anche per la vita e i danni del veicolo.
 // - Fase finale (`finale`): quando a una delle due squadre restano al massimo FINALE torri. Una coppia attacca e l'altra
 //   difende (teamBots.js).
 // - Da ASSAULT in poi torri e castelli si rompono sempre più in fretta, così la partita finisce.
@@ -40,7 +40,6 @@ export const MAX_LEVEL = 20;
 const MAX_CUBES = MAX_LEVEL - 1;
 const FULL_CUBES = 8; // i primi valgono interi, quelli dopo la metà
 const cubesValue = (f) => Math.min(f.cubes, FULL_CUBES) + Math.max(0, f.cubes - FULL_CUBES) / 2;
-const CUBE_HEAL = 0.15; // vita data da un cubo a chi è al livello massimo, in parte della sua vita piena
 export const FINALE = 2; // torri rimaste a una squadra quando comincia la fase finale
 const FINALE_DAMAGE = 1.6; // da lì torri e castelli si rompono più in fretta: se no, con chi li difende, non finirebbe più
 const ASSIST = 8;
@@ -167,11 +166,6 @@ export class TeamMatch extends Match {
   }
 
   gainCube(f) {
-    if (f.cubes >= MAX_CUBES) {
-      f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * CUBE_HEAL));
-      this.on('heal', { f });
-      return;
-    }
     const before = cubesValue(f);
     f.cubes += 1;
     const more = (cubesValue(f) - before) * CUBE_HP;
@@ -181,9 +175,13 @@ export class TeamMatch extends Match {
     if (f.cubes === MAX_CUBES) this.on('maxLevel', { f });
   }
 
-  // Un cubo gli serve? (teamBots.js)
+  // Al livello massimo un cubo non serve più: non lo si raccoglie, resta per gli altri.
   wantsCube(f) {
-    return f.cubes < MAX_CUBES || f.hp < f.maxHp * 0.85;
+    return f.cubes < MAX_CUBES;
+  }
+
+  get pickers() {
+    return super.pickers.filter((f) => this.wantsCube(f));
   }
 
   harm(by, f) {

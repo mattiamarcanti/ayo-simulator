@@ -253,7 +253,7 @@ export class TeamsScene extends AyoRoyaleScene {
         this.finaleIn = 2.4;
         return;
       case 'maxLevel':
-        if (e.f === me) hud.message('LIVELLO MASSIMO!', '#c58cff', 2, 'Ora i cubi viola ti danno vita');
+        if (e.f === me) hud.message('LIVELLO MASSIMO!', '#c58cff', 2);
         return;
       case 'assault':
         hud.message('ASSALTO FINALE!', '#ff9a3a', 3, 'Torri e castelli si rompono più in fretta');

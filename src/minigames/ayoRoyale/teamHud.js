@@ -264,18 +264,20 @@ export class TeamHud extends Hud {
     this.text(label, x, at.y - Math.sin(at.a) * 24, { color });
   }
 
-  // Lo schermetto dei compagni che attaccano: cornice, nome della struttura e vita che le resta. L'immagine è sotto, nella tela
-  // del 3D; se il telefono fatica ci sono le facce.
+  // Lo schermetto dei compagni che attaccano, o del proprio Palazzo attaccato (cornice rossa): cornice, nome della struttura e
+  // vita che le resta. L'immagine è sotto, nella tela del 3D; se il telefono fatica ci sono le facce di chi attacca.
   drawWatch({ arena, faces, playing }) {
     const { c, stage, watch } = this;
     if (!playing || !watch?.open || !watch.s) return;
-    const { s, allies } = watch;
+    const { s, shown } = watch;
+    const mine = watch.mine(s);
     const { x, y } = watch.place(stage);
     const { w, h } = WATCH;
     if (arena.slow) {
       c.fillStyle = PANEL;
       c.fillRect(x, y, w, h);
-      allies.forEach((f, i) => this.face(faces.get(f), x + w / 2 + (i - (allies.length - 1) / 2) * 32, y + h / 2));
+      const step = Math.min(32, (w - 8) / shown.length);
+      shown.forEach((f, i) => this.face(faces.get(f), x + w / 2 + (i - (shown.length - 1) / 2) * step, y + h / 2));
     }
     c.fillStyle = COLORS.ink;
     c.fillRect(x, y + h, w, 21);
@@ -283,9 +285,10 @@ export class TeamHud extends Hud {
     c.strokeStyle = COLORS.ink;
     c.strokeRect(x - 2.5, y - 2.5, w + 5, h + 25);
     c.lineWidth = 2;
-    c.strokeStyle = TEAM_COLORS[0];
+    c.strokeStyle = TEAM_COLORS[mine ? 1 : 0];
     c.strokeRect(x - 1, y - 1, w + 2, h + 22);
-    this.text(s.alive ? s.name.toUpperCase() : 'DISTRUTTA!', x + w / 2, y + h + 6, { color: s.alive ? SOFT[1] : COLORS.gold, outline: 0 });
+    const name = mine ? 'IL TUO PALAZZO' : s.name.toUpperCase();
+    this.text(s.alive ? name : 'DISTRUTTA!', x + w / 2, y + h + 6, { color: s.alive ? SOFT[1] : COLORS.gold, outline: 0 });
     this.bar(x + 6, y + h + 13, w - 12, 4, s.hp / s.maxHp, TEAM_COLORS[s.team]);
   }
 
