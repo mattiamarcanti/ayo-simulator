@@ -6,7 +6,7 @@ import { pixelText } from '../../ui/text.js';
 import { RoyaleSetupScene } from './RoyaleSetupScene.js';
 import { TEAM_SIZE } from './teamMap.js';
 import { TEAM_COLORS } from './teamView.js';
-import { LANES, VEHICLE_KILLS } from './teams.js';
+import { LANES, RECALL, VEHICLE_KILLS } from './teams.js';
 import { pickTeams } from './TeamsScene.js';
 
 // Come stanno in fila le facce: la corsia a sinistra, il jolly in mezzo, la corsia a destra. Così ognuno ha sotto di sé gli
@@ -37,7 +37,7 @@ export class TeamsSetupScene extends RoyaleSetupScene {
       ['RUOLI', '#7fb0ff', 'due a nord-ovest, due a sud-est, Ayo è il jolly: segui la freccia. Alla fine nord-ovest attacca, sud-est difende'],
       ['TORRI', '#ffcd75', 'ne cade una e si apre un altro pezzo del campo. Quando cadono tutte e 6 si apre il castello'],
       ['ATTENTO', '#ff6a75', 'torri e cannoni sparano a chi entra nel loro cerchio: meglio andarci in più di uno'],
-      ['VITA', '#a7f070', 'non torna da sola. Se finisce, aspetti nella piazza e poi rientri'],
+      ['VITA', '#a7f070', `torna solo nel castello: tocca BASE e resta fermo ${RECALL} secondi`],
       ['VEICOLI', '#ff9a3a', `ogni ${VEHICLE_KILLS} eliminazioni ne chiami uno col pulsante verde, dovunque sei`],
       ['CASSE', '#d9a0ff', 'i Cubi Potenza ti restano anche se vieni eliminato'],
     ];

@@ -568,6 +568,35 @@ export class Effects {
     }
   }
 
+  // Una scintilla verde che sale: la vita che torna nella piazza.
+  mend(f) {
+    const a = Math.random() * 6.28;
+    this.arena.particles.spark({ x: f.x + Math.cos(a) * 0.45, y: 0.2 + Math.random() * 0.5, z: f.z + Math.sin(a) * 0.45, vy: 1.8, life: 0.8, size: 0.24, color: linear(COLORS.heal) });
+  }
+
+  // Sta tornando alla base: un cerchio di luci a terra che si stringe e una spirale che sale. u: a che punto è (0-1).
+  recall(f, u, dt, color) {
+    const P = this.arena.particles;
+    const paint = linear(color);
+    for (let n = dt * (50 + u * 60); n > 0; n--) {
+      if (n < 1 && Math.random() > n) break;
+      const a = Math.random() * 6.28;
+      const r = 1.15 - u * 0.35;
+      P.spark({ x: f.x + Math.cos(a) * r, y: 0.08, z: f.z + Math.sin(a) * r, vy: 0.3 + u * 2.6, life: 0.55, size: 0.24, color: paint });
+      const s = this.arena.time * 7 + (Math.random() < 0.5 ? 0 : Math.PI);
+      P.spark({ x: f.x + Math.cos(s) * 0.7, y: Math.random() * 2 * u + 0.1, z: f.z + Math.sin(s) * 0.7, vy: 1.6, life: 0.45, size: 0.3, color: linear('#ffffff') });
+    }
+  }
+
+  // Colonna di luce dove si sparisce e dove si ricompare.
+  beam(x, z, color) {
+    for (let i = 0; i < 46; i++) {
+      const a = Math.random() * 6.28;
+      const r = Math.random() * 0.7;
+      this.arena.particles.spark({ x: x + Math.cos(a) * r, y: Math.random() * 1.5, z: z + Math.sin(a) * r, vy: 4 + Math.random() * 6, life: 0.7, size: 0.34, color: linear(i % 3 ? color : '#ffffff') });
+    }
+  }
+
   // Eliminato: sparisce in una nuvoletta di stelline.
   poof(x, z) {
     const P = this.arena.particles;

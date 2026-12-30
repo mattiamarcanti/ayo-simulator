@@ -14,7 +14,7 @@ import { TeamHud } from './teamHud.js';
 import { TEAM_SIZE, generateTeamMap } from './teamMap.js';
 import { TEAM_COLORS, TeamWorld } from './teamView.js';
 import { TeamWatch } from './teamWatch.js';
-import { TeamMatch, VEHICLE_CALL, levelOf } from './teams.js';
+import { RECALL, TeamMatch, VEHICLE_CALL, levelOf } from './teams.js';
 import { VehicleBuild } from './vehicleBuild.js';
 
 const RED = '#ff6a75';
@@ -86,21 +86,23 @@ export class TeamsScene extends AyoRoyaleScene {
     this.endFocus = null;
     this.deathSpot = null;
     this.vehicles = 0;
+    this.recallBeat = -1;
     this.toldShield = -9;
     this.finaleIn = 0; // secondi prima di annunciare la fase finale
-    this.world = this.watch = null;
+    this.world = this.teamWatch = null;
     super.create();
     if (!this.arena) return; // sta ancora caricando
     this.effects.friendly = (owner) => owner.team === this.me.team;
     this.world = new TeamWorld(this.arena, this.match);
-    this.watch = this.hud.watch = new TeamWatch(this.arena, this.match, this.me);
+    this.teamWatch = this.hud.watch = new TeamWatch(this.arena, this.match, this.me);
     this.machines = createMachines();
     this.build = new VehicleBuild(this.arena, this.machines);
+    this.stage.homeReady = () => this.match.canRecall(this.me) || Boolean(this.me.recall);
     this.stage.swapReady = () => this.me.alive && this.me.ticket && !this.me.calling;
     this.events.once('shutdown', () => {
       this.build.dispose();
       this.machines.forEach((m) => m.dispose());
-      this.machines = this.build = this.world = this.watch = null;
+      this.machines = this.build = this.world = this.teamWatch = null;
     });
   }
 
@@ -141,8 +143,17 @@ export class TeamsScene extends AyoRoyaleScene {
     playSfx('bump');
   }
 
+  // Pulsante BASE (sul computer il tasto B): si torna al castello, dove la vita risale. Ritoccandolo si annulla.
+  goHome() {
+    const { me, match } = this;
+    if (this.state !== 'play' || this.paused) return;
+    if (me.recall) match.stopRecall(me, 'cancel');
+    else match.startRecall(me);
+  }
+
   key(code) {
     if (code === 'KeyQ' || code === 'KeyE') this.swap();
+    if (code === 'KeyB') this.goHome();
     super.key(code);
   }
 
@@ -153,12 +164,23 @@ export class TeamsScene extends AyoRoyaleScene {
       playSfx('alarm');
     }
     if (this.state === 'over' && this.stateTime > 3.2) this.showEnd();
-    this.watch.update(dt, this.state === 'play');
-    const { calling } = this.me;
+    this.teamWatch.update(dt, this.state === 'play');
+    const { me } = this;
+    const { calling } = me;
     // un colpo di chiave al secondo, sempre più acuto
     if (calling && Math.floor(calling.time) !== this.buildBeat) {
       this.buildBeat = Math.floor(calling.time);
       if (this.buildBeat < VEHICLE_CALL) playSfx('wrench', this.buildBeat);
+    }
+    // chi sta tornando alla base si alza in una spirale di luci; nella piazza chi si cura ha le scintille verdi
+    for (const f of this.match.fighters) {
+      if (!f.alive || !this.arena.near(f, 16, 12)) continue;
+      if (f.recall) this.effects.recall(f, f.recall.time / RECALL, dt, TEAM_COLORS[f.team]);
+      else if (f.hp < f.maxHp && !f.boss && f.calm > 2 && this.match.inBase(f) && Math.random() < dt * 14) this.effects.mend(f);
+    }
+    if (me.recall && Math.floor(me.recall.time) !== this.recallBeat) {
+      this.recallBeat = Math.floor(me.recall.time);
+      playSfx('recall', this.recallBeat);
     }
     this.build.update(dt, (f) => (f.calling?.time ?? 0) / VEHICLE_CALL);
   }
@@ -234,6 +256,22 @@ export class TeamsScene extends AyoRoyaleScene {
         if (e.f !== me) return;
         this.stage.enabled = this.state === 'play';
         hud.message('DI NUOVO IN CAMPO!', COLORS.grassLight, 1.1);
+        playSfx('powerup');
+        return;
+      case 'recall':
+        if (e.f === me) this.recallBeat = -1;
+        return;
+      case 'recallStop':
+        if (e.f !== me || e.why === 'cancel' || e.why === 'vehicle') return;
+        hud.message('RITORNO INTERROTTO', COLORS.white, 1.3, e.why === 'hit' ? 'Ti hanno colpito' : 'Resta fermo, senza attaccare');
+        playSfx('bump');
+        return;
+      case 'home':
+        effects.beam(e.from.x, e.from.z, TEAM_COLORS[e.f.team]);
+        effects.beam(e.f.x, e.f.z, TEAM_COLORS[e.f.team]);
+        if (e.f !== me) return;
+        this.arena.follow(me.x, me.z, 0, true);
+        hud.message('SEI ALLA BASE', COLORS.grassLight, 1.6, 'Qui recuperi vita');
         playSfx('powerup');
         return;
       case 'crateBack':

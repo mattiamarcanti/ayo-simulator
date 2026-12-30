@@ -18,6 +18,10 @@
 //   a lui, chiamandolo la vita torna al massimo, e finché si monta fa danni ma non ne riceve (`shield`; richiesta dell'autore).
 //   Gli altri, se vengono eliminati mentre aspettano, lo richiamano quando rientrano. Il veicolo ha la sua vita: se si rompe,
 //   chi guida resta in piedi con la vita che aveva.
+// - Ritorno alla base (richiesta dell'autore, come in League of Legends): startRecall, poi RECALL secondi fermi (`recall`) e si è
+//   nella piazza. Muoversi, attaccare o essere colpiti lo interrompe. Nella piazza della propria squadra la vita torna da sola
+//   (BASE_HEAL), ma non mentre si combatte (BASE_CALM): se no il castello non cadrebbe mai. Chi riparte corre per SPRINT secondi.
+//   Tempi: là 8 secondi per tornare e partite di mezz'ora, qui circa 7 minuti; e 4 secondi è meno di qualunque eliminazione.
 // - Assist: chi ha colpito un avversario negli ultimi ASSIST secondi prima che lo eliminasse un altro della squadra.
 // - Livello (levelOf): 1 più i Cubi Potenza presi, fino a MAX_LEVEL. Fino al 9 ogni cubo vale come nella Sopravvivenza, poi la
 //   metà (cubesValue). Al livello massimo non servono più: restano a terra per i compagni. Contano anche per la vita e i danni del veicolo.
@@ -26,7 +30,7 @@
 // - Da ASSAULT in poi torri e castelli si rompono sempre più in fretta, così la partita finisce.
 //
 // Eventi in più rispetto a Match: finale, maxLevel, shielded, structHit, structDown, open, respawn, ticket, calling, callOff, mount, unmount,
-// assault, raid, approach.
+// assault, raid, approach, recall, recallStop, home.
 import { BOSSES } from './bosses.js';
 import { T } from './map.js';
 import { CUBE_DMG, CUBE_HP, Match, blastR } from './match.js';
@@ -49,6 +53,10 @@ export const VEHICLE_TIME = 40;
 const VEHICLE_HP = 0.35; // vita del veicolo rispetto al boss della Doppia Sopravvivenza
 const VEHICLE_LEVEL = 0.5; // quanto il livello di chi guida conta anche per i danni del veicolo
 export const VEHICLE_CALL = 5; // secondi di attesa dopo averlo chiamato
+export const RECALL = 4; // secondi fermi per tornare alla base
+const RECALL_GRACE = 0.5; // all'inizio il movimento non lo interrompe: il pollice è ancora sul joystick
+const BASE_HEAL = 0.2; // vita che torna al secondo nella propria piazza
+const BASE_CALM = 2; // secondi senza combattere prima che cominci
 const CASTLE_Z = 9; // righe della piazza, mura comprese
 const SHIELD = 2.5; // secondi senza danni appena rientrati
 const SPRINT = 6; // secondi di corsa veloce appena rientrati: il campo è lungo
@@ -101,7 +109,7 @@ export class TeamMatch extends Match {
     this.coaches = [0, 1].map((team) => new Coach(this, team)); // chi sta in quale corsia e dove serve aiuto (teamBots.js)
     this.fighters.forEach((f, i) => {
       const team = i < half ? 0 : 1;
-      Object.assign(f, { team, slot: i % half, lane: LANES[i % half], deaths: 0, assists: 0, hitters: new Map(), towers: 0, streak: 0, ticket: false, calling: null, waiting: 0, shield: 0, boss: null, vehicle: 0, saved: null });
+      Object.assign(f, { team, slot: i % half, lane: LANES[i % half], deaths: 0, assists: 0, hitters: new Map(), towers: 0, streak: 0, ticket: false, calling: null, recall: null, rested: false, waiting: 0, shield: 0, boss: null, vehicle: 0, saved: null });
       this.toPiazza(f);
       f.brain = f.isPlayer && !f.auto ? null : new TeamBrain(this, f);
     });
@@ -264,7 +272,10 @@ export class TeamMatch extends Match {
       if (f.waiting > 0) {
         f.waiting -= dt;
         if (f.waiting <= 0) this.respawn(f);
-      } else if (f.alive) this.updateVehicle(f, dt);
+      } else if (f.alive) {
+        this.updateVehicle(f, dt);
+        this.updateBase(f, dt);
+      }
     }
     for (const s of this.structures) if (s.alive && s.isOpen && s.shot) this.updateStructure(s, dt);
     for (const c of this.crates) {
@@ -342,6 +353,7 @@ export class TeamMatch extends Match {
     if (this.over || !f.alive || !f.ticket || f.boss || f.calling) return false;
     const free = this.freeVehicles();
     if (!free.length) return false;
+    this.stopRecall(f, 'vehicle');
     f.calling = { boss: free[Math.floor(this.rng() * free.length)], time: 0 };
     if (f.isPlayer) {
       f.hp = f.maxHp;
@@ -388,6 +400,67 @@ export class TeamMatch extends Match {
     this.on('unmount', { f, boss, broken });
   }
 
+  // ------------------------------------------------------------------ ritorno alla base
+
+  // È nella piazza della sua squadra?
+  inBase(f) {
+    return f.team ? f.z < CASTLE_Z - 1 : f.z > this.size - CASTLE_Z + 1;
+  }
+
+  canRecall(f) {
+    return !this.over && f.alive && !f.boss && !f.calling && !f.recall && !(f.stun > 0) && !f.slash && !f.dash && !this.inBase(f);
+  }
+
+  startRecall(f) {
+    if (!this.canRecall(f)) return false;
+    f.recall = { time: 0 };
+    this.on('recall', { f });
+    return true;
+  }
+
+  // why: 'move', 'attack', 'hit', 'vehicle' o 'cancel'.
+  stopRecall(f, why) {
+    if (!f.recall) return;
+    f.recall = null;
+    this.on('recallStop', { f, why });
+  }
+
+  use(f, ...rest) {
+    this.stopRecall(f, 'attack');
+    super.use(f, ...rest);
+  }
+
+  updateFighter(f, dt) {
+    super.updateFighter(f, dt);
+    // un pezzo della vita ogni passo, senza scritte: la barra sale
+    if (!f.boss && f.hp < f.maxHp && f.calm > BASE_CALM && this.inBase(f)) f.hp = Math.min(f.maxHp, f.hp + f.maxHp * BASE_HEAL * dt);
+  }
+
+  // Il movimento si ferma mentre si torna alla base.
+  move(f, dt) {
+    if (f.recall) {
+      if (f.recall.time > RECALL_GRACE && Math.hypot(f.moveX, f.moveZ) > 0.2) this.stopRecall(f, 'move');
+      else f.moveX = f.moveZ = 0;
+    }
+    super.move(f, dt);
+  }
+
+  updateBase(f, dt) {
+    if (f.recall && (f.recall.time += dt) >= RECALL) {
+      const from = { x: f.x, z: f.z };
+      f.recall = null;
+      this.toPiazza(f);
+      f.rested = true;
+      f.brain?.reset?.();
+      this.on('home', { f, from });
+    }
+    // la corsa per tornare in campo comincia quando si esce dalla piazza
+    if (!f.rested) return;
+    if (f.calm < BASE_CALM && f.attackTime < 1) f.rested = false;
+    else f.haste = Math.max(f.haste, SPRINT);
+    if (!this.inBase(f)) f.rested = false;
+  }
+
   // ------------------------------------------------------------------ danni
 
   hurt(f, amount, by, options = {}) {
@@ -399,6 +472,8 @@ export class TeamMatch extends Match {
     const { stun, slow } = f;
     if (by && !by.structure) f.hitters.set(by, this.time);
     super.hurt(f, amount * (by ? this.harm(by, f) : 1), by, options);
+    if (f.alive) this.stopRecall(f, 'hit');
+    else f.recall = null;
     if (f.boss) {
       f.stun = Math.max(stun, Math.min(f.stun, (options.spec?.stun ?? 0) * 0.3));
       f.slow = Math.max(slow, Math.min(f.slow, (options.spec?.slow ?? 0) * 0.5));

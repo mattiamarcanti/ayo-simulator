@@ -135,6 +135,7 @@ const SOUNDS = {
   slash: () => { noise(0.12, { volume: 0.3, from: 9000, to: 1800 }); tone(2600, 0.14, { to: 1500, type: 'triangle', volume: 0.12 }); }, // colpo di katana
   superReady: () => notes([784, 988, 1175, 1568], 0.06, { volume: 0.18 }),
   alarm: () => notes([196, 147, 196, 147, 196, 147], 0.16, { type: 'sawtooth', volume: 0.2 }), // arriva un boss
+  recall: (n = 0) => tone(392 * 1.189 ** n, 0.5, { type: 'sine', volume: 0.16 }), // si torna alla base (n: il secondo)
   wrench: (n = 0) => { noise(0.04, { volume: 0.3, from: 6000, to: 1500 }); tone(520 * 1.122 ** (n * 2), 0.14, { type: 'triangle', volume: 0.25 }); }, // un pezzo del veicolo montato (n: quale)
   cube: () => { tone(660, 0.08, { type: 'triangle', volume: 0.28 }); tone(990, 0.16, { type: 'triangle', volume: 0.28, delay: 0.07 }); },
   elimination: () => notes([523, 784, 1047], 0.08, { volume: 0.2 }),

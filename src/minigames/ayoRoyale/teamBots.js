@@ -25,6 +25,7 @@ const FRONT = 11; // raggio attorno a una torre in cui si contano i presenti
 const COMING = 15; // da quanto lontano da una struttura gli avversari contano come in arrivo
 const BACK = 3; // chi rientra entro questi secondi conta come presente
 const STILL = 1; // secondi fermo senza attaccare prima che `watch` intervenga
+const LOW = 0.35; // con meno vita di così torna alla base a recuperarla
 const SKIP = 6; // per quanto lascia perdere una cosa che non riesce a raggiungere
 const LEASH = 5; // caselle oltre la metà del campo a cui chi è in corsia non insegue nessuno
 
@@ -281,7 +282,7 @@ export class TeamBrain extends BotBrain {
   // È fermo e non sta attaccando? Quello che stava facendo non funziona: lo lascia perdere e si sposta.
   watch() {
     const { m, f, still } = this;
-    if (dist(f, still) > 0.8 || f.attackTime < 0.1 || f.stun > 0 || !f.alive) {
+    if (f.recall || this.mode === 'heal' || dist(f, still) > 0.8 || f.attackTime < 0.1 || f.stun > 0 || !f.alive) {
       this.still = { x: f.x, z: f.z, time: m.time };
       return;
     }
@@ -314,6 +315,8 @@ export class TeamBrain extends BotBrain {
       this.patrol(f, 4);
       return;
     }
+
+    if (this.rest(foe, dFoe)) return;
 
     const own = this.toDefend();
     const cover = this.coach.cover.get(f); // torna a difendere al posto di chi è eliminato
@@ -382,6 +385,35 @@ export class TeamBrain extends BotBrain {
     this.patrol({ x: goal.x + this.side, z: goal.z + back * ((goal.shot?.range ?? 5) + 3) });
   }
 
+  // Con poca vita torna alla base a recuperarla, se nessuno lo vede. Nella piazza aspetta di averla quasi tutta, a meno che
+  // non ci sia da difendere il castello.
+  rest(foe, dFoe) {
+    const { m, f } = this;
+    if (f.boss || f.calling) return false;
+    const seen = m.fighters.some((e) => m.foe(f, e) && e.alive && dist(e, f) < 10 && m.canSee(e, f));
+    if (f.recall) {
+      if (foe && dFoe < f.kit.attack.range) {
+        m.stopRecall(f, 'cancel'); // meglio difendersi
+        return false;
+      }
+      this.goal = null;
+      this.setTarget(null);
+      this.mode = 'recall';
+      return true;
+    }
+    if (m.inBase(f)) {
+      if (foe || f.hp > f.maxHp * 0.92 || m.teams[f.team].raid) return false;
+      this.goal = null;
+      this.setTarget(null);
+      this.mode = 'heal';
+      return true;
+    }
+    if (f.hp > f.maxHp * LOW || seen || f.calm < 1 || this.under(f.x, f.z, 1)) return false;
+    // vicino al castello, o se la squadra sta per buttare giù la struttura, non conviene
+    if (dist(f, m.core(f.team)) < 14 || (this.pushing && this.coach.front?.goal?.hp < this.coach.front?.goal?.maxHp * 0.15)) return false;
+    return m.startRecall(f);
+  }
+
   // Un cubo lì vicino, se serve.
   collect(foe, max) {
     const { m, f } = this;
@@ -439,6 +471,7 @@ export class TeamBrain extends BotBrain {
 
   steer() {
     super.steer();
+    if (this.f.recall || this.mode === 'heal') this.f.moveX = this.f.moveZ = 0;
     if (this.f.boss && this.f.attackTime < this.f.boss.root) this.f.moveX = this.f.moveZ = 0;
   }
 }

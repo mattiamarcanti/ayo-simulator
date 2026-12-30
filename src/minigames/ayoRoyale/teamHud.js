@@ -9,13 +9,15 @@ import { SurvivalHud } from './survivalHud.js';
 import { FIELD, N } from './teamMap.js';
 import { TEAM_COLORS } from './teamView.js';
 import { WATCH } from './teamWatch.js';
-import { SWAP_R } from './stage.js';
-import { ASSAULT, VEHICLE_CALL, VEHICLE_KILLS, VEHICLE_TIME, levelOf } from './teams.js';
+import { HOME_R, SWAP_R } from './stage.js';
+import { ASSAULT, RECALL, VEHICLE_CALL, VEHICLE_KILLS, VEHICLE_TIME, levelOf } from './teams.js';
 
 const SOFT = ['#8fbcff', '#ff9aa4'];
 const PANEL = 'rgba(26, 28, 44, 0.75)';
 const GREEN = '#6af08a';
 const TILE = 28; // una faccia in alto
+const OWN = { tower: 'LA TUA TORRE', cannon: 'IL TUO CANNONE', core: 'IL TUO PALAZZO' };
+const BLUE = '#7fc4ff';
 
 export class TeamHud extends Hud {
   constructor(stage) {
@@ -55,6 +57,7 @@ export class TeamHud extends Hud {
     this.vehiclePop = Math.max(0, this.vehiclePop - dt * 0.8);
     this.drawGoal(s);
     if (s.me.waiting > 0) this.drawWaiting(s.me);
+    this.drawHome(s);
     if (s.me.boss) this.drawVehicle(s.me);
     else if (s.me.ticket && s.me.alive) this.drawCall(s);
   }
@@ -264,7 +267,7 @@ export class TeamHud extends Hud {
     this.text(label, x, at.y - Math.sin(at.a) * 24, { color });
   }
 
-  // Lo schermetto dei compagni che attaccano, o del proprio Palazzo attaccato (cornice rossa): cornice, nome della struttura e
+  // Lo schermetto dei compagni che attaccano, o di una struttura della propria squadra attaccata (cornice rossa): cornice, nome della struttura e
   // vita che le resta. L'immagine è sotto, nella tela del 3D; se il telefono fatica ci sono le facce di chi attacca.
   drawWatch({ arena, faces, playing }) {
     const { c, stage, watch } = this;
@@ -287,8 +290,8 @@ export class TeamHud extends Hud {
     c.lineWidth = 2;
     c.strokeStyle = TEAM_COLORS[mine ? 1 : 0];
     c.strokeRect(x - 1, y - 1, w + 2, h + 22);
-    const name = mine ? 'IL TUO PALAZZO' : s.name.toUpperCase();
-    this.text(s.alive ? name : 'DISTRUTTA!', x + w / 2, y + h + 6, { color: s.alive ? SOFT[1] : COLORS.gold, outline: 0 });
+    const name = mine ? OWN[s.kind] : s.name.toUpperCase();
+    this.text(s.alive ? name : s.kind === 'tower' ? 'DISTRUTTA!' : 'DISTRUTTO!', x + w / 2, y + h + 6, { color: s.alive || mine ? SOFT[1] : COLORS.gold, outline: 0 });
     this.bar(x + 6, y + h + 13, w - 12, 4, s.hp / s.maxHp, TEAM_COLORS[s.team]);
   }
 
@@ -354,6 +357,50 @@ export class TeamHud extends Hud {
     c.stroke();
     this.gear(x, y, free ? this.time * 2 : 0);
     this.text(free ? 'VEICOLO' : 'IN USO', x, y + R + 9, { color: free ? GREEN : COLORS.mist });
+  }
+
+  // Pulsantino per tornare alla base (homeButton di stage.js). Con poca vita lampeggia. Mentre si torna: i secondi che mancano, qui
+  // e in una barra in basso. Nella piazza, finché la vita sale, lo dice.
+  drawHome({ match, me }) {
+    const { c, stage } = this;
+    const { x, y } = stage.homeButton;
+    const mid = stage.W / 2;
+    const low = stage.H - Math.max(stage.safe.bottom, 10) - 14;
+    if (me.alive && match.inBase(me)) {
+      if (!me.boss && !me.calling && me.hp < me.maxHp && me.calm > 1) this.text('RECUPERI VITA...', mid, low, { color: GREEN, alpha: 0.7 + Math.sin(this.time * 6) * 0.3 });
+      return;
+    }
+    if (me.recall) {
+      const u = me.recall.time / RECALL;
+      const left = String(Math.ceil(RECALL - me.recall.time));
+      this.circle(x, y, HOME_R + 2, '#1d3f73', 'rgba(26, 28, 44, 0.85)', 5);
+      c.beginPath();
+      c.arc(x, y, HOME_R + 2, -Math.PI / 2, -Math.PI / 2 + u * Math.PI * 2);
+      c.lineWidth = 4;
+      c.strokeStyle = BLUE;
+      c.stroke();
+      this.text(left, x, y + 1, { size: 16, outline: 4 });
+      this.text(`TORNI ALLA BASE ${left}`, mid, low - 11, { color: BLUE });
+      this.bar(Math.round(mid - 75), low, 150, 7, u, BLUE);
+      return;
+    }
+    if (!match.canRecall(me)) return;
+    const hurt = me.hp < me.maxHp * 0.4;
+    const beat = hurt ? 0.5 + Math.sin(this.time * 7) * 0.5 : 0;
+    const R = HOME_R * (1 + beat * 0.08);
+    this.circle(x, y, R, hurt ? (beat > 0.5 ? '#3f8cff' : '#2c68c4') : 'rgba(51, 72, 112, 0.85)', 'rgba(26, 28, 44, 0.8)', 4);
+    // la casetta
+    c.fillStyle = COLORS.white;
+    c.beginPath();
+    c.moveTo(x - 11, y);
+    c.lineTo(x, y - 10);
+    c.lineTo(x + 11, y);
+    c.closePath();
+    c.fill();
+    c.fillRect(x - 7, y - 1, 14, 9);
+    c.fillStyle = '#2c4a80';
+    c.fillRect(x - 2, y + 2, 4, 6);
+    this.text('BASE', x, y + R + 8, { color: hurt ? BLUE : COLORS.mist });
   }
 
   gear(x, y, turn) {

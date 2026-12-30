@@ -50,20 +50,22 @@ export class TeamWorld {
   buildWalls() {
     const { arena, THREE } = this;
     const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-    const low = arena.paint(box(1, 0.75, 1, 0, 0.375, 0));
+    const { paint } = arena.props;
+    const white = [0, 0, 100];
+    const low = paint(box(1, 0.75, 1, 0, 0.375, 0), white);
     // merli: due per casella, sui bordi
-    const high = arena.paint(mergeAll(THREE, [box(1, 1.3, 1, 0, 0.65, 0), box(0.34, 0.3, 0.34, -0.25, 1.45, 0.3), box(0.34, 0.3, 0.34, 0.25, 1.45, -0.3)].map((g) => {
+    const high = paint(mergeAll(THREE, [box(1, 1.3, 1, 0, 0.65, 0), box(0.34, 0.3, 0.34, -0.25, 1.45, 0.3), box(0.34, 0.3, 0.34, 0.25, 1.45, -0.3)].map((g) => {
       const out = g.toNonIndexed();
       out.deleteAttribute('uv');
       return out;
-    })));
+    })), white);
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
     const castle = (z) => z <= CASTLE.wall || z >= N - 1 - CASTLE.wall;
     const cells = arena.cells(T.KEEP);
     const opts = { turn: false, spread: 0, cast: true, receive: true };
-    arena.instances(low, mat, cells.filter(([, z]) => !castle(z)), [218, 10, 66], opts);
-    arena.instances(high, mat, cells.filter(([, z]) => z <= CASTLE.wall), [4, 34, 66], opts);
-    arena.instances(high.clone(), mat, cells.filter(([, z]) => z >= N - 1 - CASTLE.wall), [216, 38, 68], opts);
+    arena.instances([low], mat, cells.filter(([, z]) => !castle(z)), { ...opts, tint: [218, 10, 66] });
+    arena.instances([high], mat, cells.filter(([, z]) => z <= CASTLE.wall), { ...opts, tint: [4, 34, 66] });
+    arena.instances([high.clone()], mat, cells.filter(([, z]) => z >= N - 1 - CASTLE.wall), { ...opts, tint: [216, 38, 68] });
   }
 
   // Lastre di pietra e, in mezzo, lo stemma della squadra.

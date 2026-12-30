@@ -1,9 +1,10 @@
 // Battaglia a Squadre: lo schermetto in alto a destra (idea dell'autore). Mentre Ayo è altrove, fa vedere dal vivo i compagni
-// che stanno attaccando una torre o il castello degli avversari, con la vita che resta a quella struttura. Fa vedere anche il
-// Palazzo della sua squadra quando lo colpiscono gli avversari (richiesta dell'autore), e questo viene prima di tutto.
+// che stanno attaccando una torre o il castello degli avversari, con la vita che resta a quella struttura. Fa vedere anche torri,
+// cannoni e Palazzo della sua squadra quando li colpiscono gli avversari (richiesta dell'autore): il Palazzo viene prima di tutto,
+// poi le altre strutture da difendere, poi gli attacchi dei compagni.
 // - TeamWatch sceglie cosa mostrare (`s`), lo apre e lo chiude (`open`, da 0 a 1) e lo disegna: la stessa scena 3D, con una
 //   seconda telecamera, in un angolo della tela. Cornice, nome e barra li disegna teamHud.js (drawWatch).
-// - Non compare se Ayo è già lì, o (ma non per il suo Palazzo) sotto un'altra struttura avversaria.
+// - Non compare se Ayo è già lì, o (ma non per le sue) sotto un'altra struttura avversaria.
 // - Se il telefono fatica (arena.slow) la seconda ripresa non si fa: al suo posto ci sono le facce di chi attacca.
 export const WATCH = { w: 138, h: 84 }; // misure della ripresa, in pixel della vista
 
@@ -11,7 +12,7 @@ const HERE = 13; // da qui Ayo la vede già da sé, o quasi
 const RECENT = 2.5; // secondi dall'ultimo colpo perché conti come attaccata
 const LINGER = 1.6; // resta aperto ancora un attimo dopo
 const TILES = 9.6; // caselle inquadrate in altezza
-const HOME = 10; // il proprio Palazzo conta più di qualunque attacco dei compagni
+const RANK = { core: 20, cannon: 10, tower: 10 }; // le strutture della propria squadra contano più di qualunque attacco dei compagni
 const UP = 1; // un po' più in alto: le torri sono alte
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -27,15 +28,19 @@ export class TeamWatch {
     this.look = { x: 0, z: 0 };
   }
 
-  // Il Palazzo della squadra di Ayo.
+  // È della squadra di Ayo?
   mine(s) {
-    return s.team === this.me.team && s.kind === 'core';
+    return s.team === this.me.team;
   }
 
-  // Chi sta sotto una struttura che viene colpita adesso: i compagni, o gli avversari se è il Palazzo di Ayo.
+  rank(s) {
+    return this.mine(s) ? RANK[s.kind] : 0;
+  }
+
+  // Chi sta sotto una struttura che viene colpita adesso: i compagni, o gli avversari se è della squadra di Ayo.
   attackers(s) {
     const { match, me } = this;
-    if ((s.team === me.team && !this.mine(s)) || !s.isOpen || !s.alive || match.time - s.lastHit > RECENT) return [];
+    if (!s.isOpen || !s.alive || match.time - s.lastHit > RECENT) return [];
     return match.fighters.filter((f) => f !== me && f.team !== s.team && f.alive && match.inRing(f, s));
   }
 
@@ -55,11 +60,11 @@ export class TeamWatch {
       for (const s of match.structures) {
         const n = this.attackers(s).length;
         // si resta sulla stessa, se no salterebbe da una all'altra
-        const score = n + (s === this.s ? 2 : 0) + (this.mine(s) ? HOME : 0);
+        const score = n + (s === this.s ? 2 : 0) + this.rank(s);
         if (n && !this.busy(s) && score > most) [best, most] = [s, score];
       }
     }
-    if (best && (best === this.s || match.time > this.until || !this.s || this.mine(best))) {
+    if (best && (best === this.s || match.time > this.until || !this.s || this.rank(best) > this.rank(this.s))) {
       if (best !== this.s) this.aim(best, 1);
       this.s = best;
       this.until = match.time + LINGER;

@@ -5,7 +5,7 @@
 // veloce spara da solo al nemico più vicino); pulsante giallo = Super, che si carica colpendo i nemici.
 //
 // Le regole stanno in match.js (senza grafica), i bot in bots.js, la mappa in map.js, gli attacchi in kits.js,
-// gli ambienti in themes.js, il mondo 3D in arena.js, i personaggi in fighterView.js, i colpi in effects.js,
+// gli scenari in themes.js, il mondo 3D in arena.js, i personaggi in fighterView.js, i colpi in effects.js,
 // le scritte e i comandi in hud.js. Questa scena li mette insieme; Phaser qui fa solo da orologio.
 // La Doppia Sopravvivenza (DoubleScene.js) e la Battaglia a Squadre (TeamsScene.js) sono sottoclassi: cambiano le parti in "cosa cambia da una modalità all'altra".
 import { playMusic } from '../../audio/music.js';
@@ -133,11 +133,11 @@ export class AyoRoyaleScene extends Phaser.Scene {
         .catch(() => bar.fail('Errore nel caricamento'));
       return;
     }
-    // un seme diverso da quello della mappa: con lo stesso, disposizione e ambiente uscivano sempre in coppia
+    // un seme diverso da quello della mappa: con lo stesso, disposizione e scenario uscivano sempre in coppia
     const r = makeRng(this.seed + 7919);
     const map = this.makeMap();
     this.theme = pickTheme(r);
-    this.mapName = `${map.layout.name} ${this.theme.name}`;
+    this.mapName = `${map.layout.name}, ${this.theme.name}`;
     const equipped = getEquipped();
     this.effects = null; // onEvent non fa niente finché non è pronto tutto
     this.match = this.makeMatch(map);
@@ -152,6 +152,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
         resize: () => this.arena?.resize(this.stage.W, this.stage.H),
         key: (code) => this.key(code),
         ...(this.swap && { swap: () => this.swap() }),
+        ...(this.goHome && { home: () => this.goHome() }),
       },
     });
     this.stage.superReady = () => this.me.charge >= 1;
@@ -605,7 +606,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
     this.world?.update(dt, me); // torri e castelli della Battaglia a Squadre
     arena.update(dt, match);
     arena.render();
-    this.watch?.render(stage); // la seconda ripresa della Battaglia a Squadre
+    this.teamWatch?.render(stage); // la seconda ripresa della Battaglia a Squadre
     this.hud.draw(dt, {
       match, me: this.me, viewer: v, arena, faces: this.faces, world: this.world,
       playing: this.state === 'play' || this.state === 'countdown',

@@ -19,6 +19,7 @@ const DEAD = 13; // pixel: sotto non si sta mirando (rilasciando qui dopo aver m
 const SUPER_DEAD = 22; // sul pulsante della Super di più: un tocco un po' mosso resta un tocco
 export const STICK_R = 50; // raggio dei joystick
 export const SUPER_R = 31;
+export const HOME_R = 19; // BASE (Battaglia a Squadre)
 export const SWAP_R = 27; // CAMBIO (Doppia Sopravvivenza) e veicolo (Battaglia a Squadre)
 
 const CSS = `
@@ -87,7 +88,8 @@ ${scriptCss('.royale-ui')}
 const STOPPED = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mousemove', 'mouseup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'contextmenu'];
 
 export class Stage {
-  // on: { attack(aim), super(aim), resize(), key(code), swap() (facoltativo: pulsante CAMBIO o del veicolo) }; aim = { dir, power (0-1) }, { auto: true } o
+  // on: { attack(aim), super(aim), resize(), key(code), swap() (facoltativo: pulsante CAMBIO o del veicolo),
+  // home() (facoltativo: pulsante BASE) }; aim = { dir, power (0-1) }, { auto: true } o
   // { point: { x, y } } (mouse).
   constructor({ canvas, on }) {
     this.on = on;
@@ -117,6 +119,7 @@ export class Stage {
     this.keys = new Set();
     this.superReady = () => false;
     this.swapReady = () => true; // il pulsante on.swap c'è? (quello del veicolo solo quando è pronto)
+    this.homeReady = () => true;
     this.listen();
     this.layout();
   }
@@ -148,6 +151,7 @@ export class Stage {
     this.aimHome = { x: this.W - Math.max(this.safe.right, 14) - 84 * small, y: this.H - Math.max(this.safe.bottom, 12) - 84 * small };
     this.superHome = { x: this.aimHome.x - 104 * small, y: this.aimHome.y + 32 * small };
     this.swapHome = { x: this.aimHome.x - 86 * small, y: this.aimHome.y - 58 * small };
+    this.homeButton = { x: this.aimHome.x + 26 * small, y: this.aimHome.y - 92 * small };
   }
 
   // Dal punto dello schermo a quello della vista.
@@ -205,6 +209,10 @@ export class Stage {
     const p = this.local(e);
     if (this.on.swap && this.swapReady() && Math.hypot(p.x - this.swapHome.x, p.y - this.swapHome.y) < SWAP_R + 6) {
       this.on.swap();
+      return;
+    }
+    if (this.on.home && this.homeReady() && Math.hypot(p.x - this.homeButton.x, p.y - this.homeButton.y) < HOME_R + 6) {
+      this.on.home();
       return;
     }
     if (e.pointerType === 'mouse') {
