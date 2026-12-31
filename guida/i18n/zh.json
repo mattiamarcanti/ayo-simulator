@@ -499,5 +499,7 @@
     "Personaggio": "角色",
     "Livello": "等级",
     "Italiano, inglese, spagnolo, francese, arabo e cinese": "意大利语、英语、西班牙语、法语、阿拉伯语和中文",
-    "Tocca <b>Cambia</b> e scegli la lingua del gioco: italiano, inglese, spagnolo, francese, arabo o cinese. Cambiano anche questa guida (che ha la sua scelta della lingua in alto) e le notifiche automatiche. La scelta vale solo per il telefono che stai usando.": "点击<b>更改</b>，选择游戏语言：意大利语、英语、西班牙语、法语、阿拉伯语或中文。本指南（顶部也可以单独选择语言）和自动通知也会随之切换。该设置只对你正在使用的手机有效。"
+    "Tocca <b>Cambia</b> e scegli la lingua del gioco: italiano, inglese, spagnolo, francese, arabo o cinese. Cambiano anche questa guida (che ha la sua scelta della lingua in alto) e le notifiche automatiche. La scelta vale solo per il telefono che stai usando.": "点击<b>更改</b>，选择游戏语言：意大利语、英语、西班牙语、法语、阿拉伯语或中文。本指南（顶部也可以单独选择语言）和自动通知也会随之切换。该设置只对你正在使用的手机有效。",
+    "Tempo di gioco": "游戏时间",
+    "<b>Vedi</b> apre l'elenco di tutti i giocatori, da chi ha giocato di più: per ognuno il tempo passato col gioco aperto sullo schermo (non quando è in sottofondo) e le partite effettuate, cioè quelle finite. La tua riga ha il bordo dorato. Il tempo giocato prima che arrivasse questo elenco è una stima. Serve internet.": "<b>查看</b>打开所有玩家的列表，玩得最多的排在最前：显示每个人游戏在屏幕上打开的时间（在后台时不算）和已玩局数，即已完成的对局。你的那一行有金色边框。此列表推出之前的游戏时间为估算值。需要联网。"
 }

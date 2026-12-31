@@ -811,5 +811,14 @@
     "Tuta Grigia": "Chándal Gris",
     "Tuta Nera": "Chándal Negro",
     "Vanity Fair": "Vanity Fair",
-    "Home": "Inicio"
+    "Home": "Inicio",
+    "Tempo di gioco": "Tiempo de juego",
+    "Tutti i giocatori": "Todos los jugadores",
+    "Vedi": "Ver",
+    "Tempo col gioco aperto e partite effettuate": "Tiempo con el juego abierto y partidas jugadas",
+    "1 partita": "1 partida",
+    "{n} partite": "{n} partidas",
+    "Meno di 1 min": "Menos de 1 min",
+    "{n} min": "{n} min",
+    "{n} h {n2} min": "{n} h {n2} min"
 }

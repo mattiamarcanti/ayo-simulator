@@ -811,5 +811,14 @@
     "Tuta Grigia": "Grey Tracksuit",
     "Tuta Nera": "Black Tracksuit",
     "Vanity Fair": "Vanity Fair",
-    "Home": "Home"
+    "Home": "Home",
+    "Tempo di gioco": "Play time",
+    "Tutti i giocatori": "All players",
+    "Vedi": "View",
+    "Tempo col gioco aperto e partite effettuate": "Time with the game open and matches played",
+    "1 partita": "1 match",
+    "{n} partite": "{n} matches",
+    "Meno di 1 min": "Less than 1 min",
+    "{n} min": "{n} min",
+    "{n} h {n2} min": "{n} h {n2} min"
 }

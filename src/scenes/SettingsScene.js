@@ -1,16 +1,16 @@
 // Impostazioni: account online (nome, recupero dei progressi con il codice chiesto all'admin, stato del
-// salvataggio online), guida (sito esterno, GUIDE_URL), suono, notifiche (cloud/push.js) e area riservata (pannello dell'admin, ADMIN_URL). Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
+// salvataggio online), tempo di gioco e partite di tutti i giocatori, guida (sito esterno, GUIDE_URL), suono, notifiche (cloud/push.js) e area riservata (pannello dell'admin, ADMIN_URL). Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
 // cambia qualcosa la scena si ricostruisce.
 import { ADMIN_URL, COLORS, GUIDE_URL, PUSH_REWARD_TEXT, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
-import { flush, getPlayer, isCloudEnabled, syncStatus, track } from '../cloud/cloud.js';
+import { cloudMessage, flush, getPlayer, isCloudEnabled, syncStatus, track, usageTimes } from '../cloud/cloud.js';
 import { disablePush, enablePush, pushMessage, pushStatus } from '../cloud/push.js';
 import { fetchGameInfo, formatInfoDate } from '../gameInfo.js';
 import { LANGUAGES, getLanguage, setLanguage } from '../i18n.js';
 import { canClaimPushReward, isSoundOn, setSound } from '../save.js';
 import { nameStep, recoverStep, renameStep } from '../ui/accountForms.js';
 import { PixelButton } from '../ui/Button.js';
-import { button, openPanel, title } from '../ui/htmlPanel.js';
+import { button, openPanel, para, playerRows, title } from '../ui/htmlPanel.js';
 import { iconKey } from '../ui/icons.js';
 import { createGtaBanner } from '../ui/gtaBanner.js';
 import { getSafeArea } from '../ui/safeArea.js';
@@ -207,7 +207,8 @@ export class SettingsScene extends Phaser.Scene {
     return this.section('GIOCO', y, (top) => {
       const guideBottom = this.row(top, null, 'Guida e info', 'Vai al sito', () => this.openGuide());
       this.guideBottom = guideBottom;
-      const languageBottom = this.row(guideBottom + 14, 'LINGUA', LANGUAGES.find((l) => l.id === getLanguage()).name, 'Cambia', () => this.openLanguages());
+      const usageBottom = this.row(guideBottom + 14, 'TEMPO DI GIOCO', 'Tutti i giocatori', 'Vedi', () => this.openUsage());
+      const languageBottom = this.row(usageBottom + 14, 'LINGUA', LANGUAGES.find((l) => l.id === getLanguage()).name, 'Cambia', () => this.openLanguages());
       const on = isSoundOn();
       const soundBottom = this.row(languageBottom + 14, 'SUONO', on ? 'Acceso' : 'Spento', on ? 'Spegni' : 'Accendi', () => {
         setSound(!isSoundOn());
@@ -226,6 +227,30 @@ export class SettingsScene extends Phaser.Scene {
         this.pushBottom = this.note(this.pushBottom + 8, text, COLORS.gold).bottom;
       }
       return this.row(this.pushBottom + 14, "PER L'ADMIN", 'Area riservata', 'Entra', () => window.open(ADMIN_URL, '_blank', 'noopener'));
+    });
+  }
+
+  // Quanto ha giocato ogni giocatore e quante partite ha finito, da chi ha giocato di più.
+  openUsage() {
+    this.openForm((panel) => {
+      const close = () => button('Chiudi', () => this.closeForm(false), 'link');
+      const load = async () => {
+        panel.set(title('Tempo di gioco'), para('Caricamento…'), close());
+        const result = await usageTimes();
+        if (this.panel !== panel) return; // chiuso nel frattempo
+        if (!result.ok) {
+          const retry = ['offline', 'error'].includes(result.error) ? button('Riprova', load) : null;
+          panel.set(title('Tempo di gioco'), para(cloudMessage(result.error)), retry, close());
+          return;
+        }
+        const rows = result.rows.map((row, i) => ({
+          name: `${i + 1}. ${row.player_name}`,
+          values: [playTime(row.active_s), row.games === 1 ? '1 partita' : `${thousands(row.games)} partite`],
+          me: row.is_me,
+        }));
+        panel.set(title('Tempo di gioco'), para('Tempo col gioco aperto e partite effettuate'), playerRows(rows), close());
+      };
+      load();
     });
   }
 
@@ -308,6 +333,17 @@ export class SettingsScene extends Phaser.Scene {
     fetchGameInfo().then(show);
     return bottom;
   }
+}
+
+// 12500 -> "12.500"
+const thousands = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+$)/g, '.');
+
+// Secondi -> "12 h 5 min", "40 min"
+function playTime(seconds) {
+  const minutes = Math.floor((Number(seconds) || 0) / 60);
+  if (minutes < 1) return 'Meno di 1 min';
+  if (minutes < 60) return `${minutes} min`;
+  return `${thousands(Math.floor(minutes / 60))} h ${minutes % 60} min`;
 }
 
 // Valore della riga COMMIT: la minor e il codice del commit, es. "v53-abc1234"

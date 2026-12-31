@@ -811,5 +811,14 @@
     "Tuta Grigia": "Survêt Gris",
     "Tuta Nera": "Survêt Noir",
     "Vanity Fair": "Vanity Fair",
-    "Home": "Accueil"
+    "Home": "Accueil",
+    "Tempo di gioco": "Temps de jeu",
+    "Tutti i giocatori": "Tous les joueurs",
+    "Vedi": "Voir",
+    "Tempo col gioco aperto e partite effettuate": "Temps passé avec le jeu ouvert et parties jouées",
+    "1 partita": "1 partie",
+    "{n} partite": "{n} parties",
+    "Meno di 1 min": "Moins d'1 min",
+    "{n} min": "{n} min",
+    "{n} h {n2} min": "{n} h {n2} min"
 }

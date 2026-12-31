@@ -157,6 +157,7 @@ create table public.sessions (
   device text check (char_length(device) <= 300),
   app_version text check (char_length(app_version) <= 40),
   playing text check (char_length(playing) <= 40),           -- minigioco della partita in corso (null = nessuna)
+  active_s int check (active_s >= 0),                        -- secondi col gioco sullo schermo, misurati dal telefono
   created_at timestamptz not null default now()
 );
 create index sessions_player_idx on public.sessions (player_id, started_at desc);
@@ -470,6 +471,23 @@ as $$
   limit least(greatest(coalesce(p_limit, 500), 1), 1000)
 $$;
 
+-- Tempo di gioco (secondi) e partite finite di tutti i giocatori, da chi ha giocato di più.
+-- Risponde solo a chi ha già un giocatore; is_me = la riga di chi chiede.
+create function public.usage_times()
+returns table (player_name text, active_s bigint, games int, is_me boolean)
+language sql stable security definer set search_path = ''
+as $$
+  select
+    p.name,
+    coalesce((select sum(s.active_s) from public.sessions s where s.player_id = p.id), 0)::bigint,
+    (select count(*) from public.game_runs g where g.player_id = p.id and g.completed)::int,
+    p.id = public.current_player_id()
+  from public.players p
+  where public.current_player_id() is not null
+  order by 2 desc, 3 desc, 1
+  limit 1000
+$$;
+
 
 -- ─── Viste per l'amministratore (dashboard di Supabase) ─────────────────────────────────────────
 
@@ -561,8 +579,8 @@ begin
 end
 $$;
 
--- sessioni: si possono cambiare solo l'ora dell'ultima attività e la partita in corso
-grant update (last_active_at, playing) on public.sessions to authenticated;
+-- sessioni: si possono cambiare solo l'ora dell'ultima attività, la partita in corso e il tempo di gioco
+grant update (last_active_at, playing, active_s) on public.sessions to authenticated;
 create policy "aggiorna le proprie" on public.sessions
   for update to authenticated
   using (player_id = (select public.current_player_id()))
@@ -575,6 +593,7 @@ revoke execute on function
   public.recover_player(text, text),
   public.leaderboard(text, int),
   public.aura_leaderboard(int),
+  public.usage_times(),
   public.ayodoku_times(int, text),
   public.kart_times(int)
 from public, anon;
@@ -584,6 +603,7 @@ grant execute on function
   public.recover_player(text, text),
   public.leaderboard(text, int),
   public.aura_leaderboard(int),
+  public.usage_times(),
   public.ayodoku_times(int, text),
   public.kart_times(int)
 to authenticated;
