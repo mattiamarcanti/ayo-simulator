@@ -560,18 +560,17 @@ export async function auraLeaderboard() {
   }
 }
 
-// Tempo di gioco e partite finite di tutti i giocatori, da chi ha giocato di più: { ok: true, rows: [{ player_name,
-// active_s, games, is_me }] } oppure { ok: false, error }. Prima manda il tempo di questo telefono.
-export async function usageTimes() {
-  if (!CLOUD_ENABLED) return { ok: false, error: 'disabled' };
-  if (!player) return { ok: false, error: 'no_player' };
+// Tempo di gioco e partite finite di questo giocatore: { seconds, games }, oppure null se non si possono leggere
+// (offline, nessun account). Prima manda il tempo di questo telefono. Quelli di tutti li vede solo l'admin.
+export async function ownUsage() {
+  if (!CLOUD_ENABLED || !player) return null;
   try {
     await flush();
-    const rows = await playerRpc('usage_times');
-    return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+    const row = (await playerRpc('usage_times'))?.find((r) => r.is_me);
+    return row ? { seconds: row.active_s, games: row.games } : null;
   } catch (error) {
-    if (!error?.offline) console.warn('[cloud] tempi di gioco non letti', error);
-    return failure(error);
+    if (!error?.offline) console.warn('[cloud] tempo di gioco non letto', error);
+    return null;
   }
 }
 

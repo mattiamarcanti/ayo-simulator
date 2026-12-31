@@ -813,11 +813,7 @@
     "Vanity Fair": "Vanity Fair",
     "Home": "الرئيسية",
     "Tempo di gioco": "وقت اللعب",
-    "Tutti i giocatori": "كل اللاعبين",
-    "Vedi": "عرض",
-    "Tempo col gioco aperto e partite effettuate": "مدة فتح اللعبة وعدد المباريات",
-    "1 partita": "مباراة واحدة",
-    "{n} partite": "المباريات: {n}",
+    "Partite effettuate": "المباريات التي لعبتها",
     "Meno di 1 min": "أقل من دقيقة",
     "{n} min": "{n} د",
     "{n} h {n2} min": "{n} س {n2} د"

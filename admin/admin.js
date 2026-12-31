@@ -725,8 +725,29 @@ function errorText(error) {
   return error?.message ?? String(error);
 }
 
+// Tempo col gioco sullo schermo (secondi) e partite finite di ogni giocatore; null se manca la migrazione 011.
+const readUsage = () => rpc('admin_usage').catch((error) => {
+  if (error?.code === 'PGRST202' || error?.status === 404) return null;
+  throw error;
+});
+
+function usageCard(usage) {
+  if (!usage) return h('div', { class: 'card' }, h('h2', {}, 'Tempo di utilizzo'), h('p', { class: 'muted' }, 'Manca la funzione nel database: esegui supabase/migrations/011_usage_private.sql.'));
+  const total = usage.reduce((sum, u) => sum + u.active_s, 0);
+  const games = usage.reduce((sum, u) => sum + u.games, 0);
+  return h('div', { class: 'card' }, h('h2', {}, 'Tempo di utilizzo'),
+    h('table', {},
+      h('tr', {}, h('th', {}, 'Giocatore'), h('th', { class: 'num' }, 'Tempo'), h('th', { class: 'num' }, 'Partite')),
+      h('tr', {}, h('td', {}, h('b', {}, 'Tutti')), h('td', { class: 'num nowrap' }, h('b', {}, duration(total * 1000))), h('td', { class: 'num' }, h('b', {}, fmt(games)))),
+      usage.map((u) => h('tr', {},
+        h('td', {}, h('a', { href: `#player/${u.player_id}` }, u.player_name)),
+        h('td', { class: 'num nowrap' }, duration(u.active_s * 1000)),
+        h('td', { class: 'num' }, fmt(u.games))))),
+    h('p', { class: 'small muted', style: 'margin:10px 0 0' }, 'Conta solo il gioco aperto sullo schermo, non in sottofondo. Il tempo prima del 31 dicembre 2026 è una stima.'));
+}
+
 async function viewOverview() {
-  const [o, players] = await Promise.all([rpc('admin_overview'), rpc('admin_players')]);
+  const [o, players, usage] = await Promise.all([rpc('admin_overview'), rpc('admin_players'), readUsage()]);
   const boards = await Promise.all(Object.keys(MINIGAMES).map((id) =>
     rpc('leaderboard', { p_minigame: id, p_limit: 10 }).then((rows) => [id, rows]).catch(() => [id, []])));
   const maxGames = Math.max(1, ...o.days.map((d) => d.games));
@@ -743,6 +764,7 @@ async function viewOverview() {
       stat(o.errors_7d, 'errori in 7 giorni', null, o.errors_7d ? 'bad' : null)),
     online.length ? h('div', { class: 'card' }, h('h2', {}, 'Online adesso'),
       h('div', { class: 'tags' }, online.map((p) => h('a', { class: 'tag', href: `#player/${p.id}` }, h('span', { class: 'dot on' }), p.name)))) : null,
+    usageCard(usage),
     h('div', { class: 'card' }, h('h2', {}, 'Ultimi 14 giorni'),
       h('table', {},
         h('tr', {}, h('th', {}, 'Giorno'), h('th', { class: 'num' }, 'Giocatori'), h('th', { class: 'num' }, 'Partite'), h('th', {}, '')),
@@ -763,7 +785,7 @@ async function viewOverview() {
 }
 
 function stat(value, label, sub = null, cls = null) {
-  return h('div', { class: 'stat' }, h('b', { class: cls }, fmt(value)), h('span', {}, label), sub ? h('div', { class: 'small muted' }, sub) : null);
+  return h('div', { class: 'stat' }, h('b', { class: cls }, typeof value === 'string' ? value : fmt(value)), h('span', {}, label), sub ? h('div', { class: 'small muted' }, sub) : null);
 }
 
 async function viewActivity() {
@@ -814,7 +836,7 @@ async function viewPlayers() {
 }
 
 async function viewPlayer(id) {
-  const p = await rpc('admin_player', { p_player: id });
+  const [p, usage] = await Promise.all([rpc('admin_player', { p_player: id }), readUsage()]);
   if (!p) return h('div', { class: 'card' }, h('p', {}, 'Giocatore non trovato (forse è stato cancellato).'), h('a', { href: '#players' }, '← Giocatori'));
   const save = p.save ?? {};
   const equipped = save.equipped ?? {};
@@ -851,6 +873,7 @@ async function viewPlayer(id) {
         stat(p.happiness, 'felicità /10', mood(p.happiness ?? 0)),
         stat(p.minigames.reduce((n, g) => n + g.games, 0), 'partite'),
         stat(p.sessions, 'accessi'),
+        usage ? stat(duration((usage.find((u) => u.player_id === id)?.active_s ?? 0) * 1000), 'tempo di utilizzo') : null,
         stat(p.coins_spent, 'Ayocoins spesi'),
         stat(p.handshakes, 'handshake'))),
 
