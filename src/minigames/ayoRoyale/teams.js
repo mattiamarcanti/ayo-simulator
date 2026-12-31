@@ -32,8 +32,8 @@
 //   metà (cubesValue). Al livello massimo non servono più: restano a terra per i compagni. Contano anche per la vita e i danni del veicolo.
 // - Fase finale (`finale`): quando a una delle due squadre restano al massimo FINALE torri. Una coppia attacca e l'altra
 //   difende (teamBots.js).
-// - Da ASSAULT in poi torri e castelli si rompono sempre più in fretta, e da LAST diventano sempre più fragili: niente fine a
-//   tempo, si vince solo distruggendo il Palazzo, ma prima o poi uno dei due cade (richiesta dell'autore).
+// - Da ASSAULT in poi torri e castelli si rompono un po' alla volta sempre più in fretta: niente fine a tempo, si vince solo
+//   distruggendo il Palazzo, ma prima o poi uno dei due cade (richiesta dell'autore).
 //   Da ALL_OUT (`allOut`) i personaggi del computer, di tutte e due le squadre, attaccano tutti e nessuno resta a difendere.
 //
 // Eventi in più rispetto a Match: finale, maxLevel, shielded, structHit, structDown, open, respawn, ticket, calling, callOff, mount, unmount,
@@ -55,9 +55,13 @@ export const FINALE = 2; // torri rimaste a una squadra quando comincia la fase 
 const FINALE_DAMAGE = 1.6; // da lì torri e castelli si rompono più in fretta: se no, con chi li difende, non finirebbe più
 const ASSIST = 8;
 export const levelOf = (f) => f.cubes + 1;
-export const VEHICLE_KILLS = 5;
-export const VEHICLE_TIME = 40;
-const VEHICLE_HP = 0.35; // vita del veicolo rispetto al boss della Doppia Sopravvivenza
+const STRUCT_CHARGE = 0.35; // quanto caricano la Super i colpi a torri e castello
+export const VEHICLE_KILLS = 8;
+export const VEHICLE_TIME = 30;
+const VEHICLE_HP = 0.3; // vita del veicolo rispetto al boss della Doppia Sopravvivenza
+const VEHICLE_DEALT = 0.8; // danni del veicolo ai personaggi e...
+const VEHICLE_STRUCT = 0.5; // ...a torri e castello: serve a combattere, non a buttare giù tutto da solo
+const VEHICLE_CHARGE = 14; // secondi per ricaricare la Super del veicolo senza colpire nessuno
 const VEHICLE_LEVEL = 0.5; // quanto il livello di chi guida conta anche per i danni del veicolo
 export const VEHICLE_CALL = 5; // secondi di attesa dopo averlo chiamato
 export const RECALL = 4; // secondi fermi per tornare alla base
@@ -69,13 +73,12 @@ const SHIELD = 2.5; // secondi senza danni appena rientrati
 const SPRINT = 6; // secondi di corsa veloce appena rientrati: il campo è lungo
 const CRATE_BACK = 40; // secondi prima che una cassa rotta torni
 export const ASSAULT = 300;
-const LAST = 480;
 const ALL_OUT = 540;
 
 // Torri: ogni quanto colpiscono (secondi) e quanta parte della vita massima tolgono al secondo: `first` appena entrati, `grow`
 // in più per ogni secondo dentro, al massimo `most`. cool: quanti secondi si recuperano in un secondo fuori; wait: l'attimo
 // per accorgersene; vehicle: quanto resistono i veicoli.
-const ZAP = { range: 6.5, every: 0.5, first: 0.03, grow: 0.01, most: 0.14, cool: 2.5, wait: 0.35, vehicle: 0.6 };
+const ZAP = { range: 6.5, every: 0.5, first: 0.03, grow: 0.01, most: 0.14, cool: 2.5, wait: 0.35, vehicle: 1 };
 const CANNON_SHOT = { type: 'lob', kind: 'cannonball', dmg: 480, range: 8, time: 0.95, area: 1.6, push: 4 };
 const CORE_RANGE = 7.5; // da quanto vicino si colpisce il Palazzo: sempre a tiro dei cannoni
 const RAID = 2.5; // secondi di allarme dopo l'ultimo colpo al castello
@@ -84,8 +87,8 @@ const RAID_AGAIN = 12; // e prima di ripetere la scritta
 // Più indietro è la torre, più è robusta (line 0, 1, 2).
 const STRUCTS = {
   tower: { name: 'Torre', hp: [10500, 11500, 12500], big: 0.75, armed: true, range: ZAP.range, every: ZAP.every },
-  cannon: { name: 'Cannone', hp: 8000, big: 0.7, armed: true, range: CANNON_SHOT.range, shot: CANNON_SHOT, every: 2, muzzle: 1.5 },
-  core: { name: 'Palazzo', hp: 35000, big: 1.7, range: CORE_RANGE },
+  cannon: { name: 'Cannone', hp: 35000, big: 0.7, armed: true, range: CANNON_SHOT.range, shot: CANNON_SHOT, every: 2, muzzle: 1.5 },
+  core: { name: 'Palazzo', hp: 150000, big: 1.7, range: CORE_RANGE },
 };
 
 // I colpi dei veicoli quando guida chi gioca: cadono prima, sono più larghi, precisi e veloci, e si ricaricano prima.
@@ -212,9 +215,10 @@ export class TeamMatch extends Match {
   }
 
   harm(by, f) {
-    if (f.structure) return HIT_STRUCT * (by.isPlayer ? PLAYER.dealt : 1);
+    const dealt = by.isPlayer ? PLAYER.dealt : 1;
+    if (f.structure) return HIT_STRUCT * dealt * (by.boss ? VEHICLE_STRUCT : 1);
     const mine = f.isPlayer ? PLAYER.taken : 1;
-    return by.structure ? mine : HIT * mine * (by.isPlayer ? PLAYER.dealt : 1);
+    return by.structure ? mine : HIT * mine * dealt * (by.boss ? VEHICLE_DEALT : 1);
   }
 
   push(f, dir, force = 0) {
@@ -416,7 +420,7 @@ export class TeamMatch extends Match {
   updateVehicle(f, dt) {
     if (f.boss) {
       f.vehicle -= dt;
-      f.charge = Math.min(1, f.charge + dt / 10);
+      f.charge = Math.min(1, f.charge + dt / VEHICLE_CHARGE);
       if (f.boss.crush && Math.hypot(f.vx, f.vz) > 0.3) {
         this.breakAround(f.x, f.z, f.boss.crush);
         for (const c of this.crates) if (c.alive && Math.hypot(c.x - f.x, c.z - f.z) < f.boss.crush + 0.6) this.hurtCrate(c, 9999, f);
@@ -536,7 +540,7 @@ export class TeamMatch extends Match {
 
   hurt(f, amount, by, options = {}) {
     if (f.structure) {
-      this.hurtStructure(f, amount, by);
+      this.hurtStructure(f, amount, by, options);
       return;
     }
     if (f.shield > 0) return;
@@ -551,7 +555,7 @@ export class TeamMatch extends Match {
     }
   }
 
-  hurtStructure(s, amount, by) {
+  hurtStructure(s, amount, by, { isSuper = false } = {}) {
     if (!s.alive || this.over) return;
     // un colpo partito da dentro vale anche se nel frattempo chi l'ha tirato è uscito
     const far = s.isOpen && this.time - (s.inside.get(by) ?? -9) > 1;
@@ -562,12 +566,13 @@ export class TeamMatch extends Match {
       }
       return;
     }
-    const late = this.assault ? 1.15 + (this.time - ASSAULT) / 120 + (Math.max(0, this.time - LAST) / 30) ** 2 : 1;
+    const late = this.assault ? 1.15 + (this.time - ASSAULT) / 120 : 1;
     const dmg = Math.min(s.hp, Math.round(amount * this.harm(by, s) * (this.finale ? FINALE_DAMAGE : 1) * late));
     s.hp -= dmg;
     s.lastHit = this.time;
     by.damage += dmg;
-    this.addCharge(by, dmg * 0.5);
+    // i colpi della Super non la ricaricano: se no, contro una struttura, se ne lanciava una dietro l'altra
+    if (!isSuper) super.addCharge(by, amount * STRUCT_CHARGE);
     this.on('structHit', { s, by, dmg });
     if (s.hp > 0) return;
     s.alive = false;

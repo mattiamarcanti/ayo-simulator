@@ -128,7 +128,7 @@ export class TeamHud extends Hud {
     c.fillRect(x - 1, y + 1, 2, 4);
   }
 
-  // Eliminazioni e torri rimaste delle due squadre, il tempo, e sotto le facce.
+  // Eliminazioni e torri rimaste delle due squadre (o la vita del Palazzo, finite le torri), il tempo, e sotto le facce.
   drawTop({ match, faces }) {
     const { c, stage } = this;
     const y = Math.max(stage.safe.top, 6) + 14;
@@ -141,6 +141,10 @@ export class TeamHud extends Hud {
       c.fillRect(team ? x + 104 : x - 142, y - 13, 38, 26);
       this.text(String(match.teams[team].kills), x + k * 123, y + 1, { size: 16, outline: 0 });
       const left = match.towersLeft(team);
+      if (!left) {
+        this.drawCore(match, team, x, y);
+        continue;
+      }
       for (let i = 0; i < 6; i++) {
         c.fillStyle = i < left ? TEAM_COLORS[team] : 'rgba(255, 255, 255, 0.16)';
         const px = Math.round(x + k * (92 - i * 11) - 4);
@@ -151,6 +155,31 @@ export class TeamHud extends Hud {
     const t = Math.floor(match.time);
     this.text(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, x, y + 1, { color: match.assault ? '#ff9a3a' : t > ASSAULT - 30 ? COLORS.gold : COLORS.white, outline: 0 });
     for (const f of match.fighters) this.drawMember(f, faces.get(f), x + (f.team ? 2 + f.slot * TILE : -2 - (f.slot + 1) * TILE), y + 15);
+  }
+
+  // La vita rimasta al Palazzo di una squadra che ha perso tutte le torri, al posto delle loro iconcine (richiesta
+  // dell'autore): si svuota verso il tempo, e il bordo lampeggia finché lo colpiscono.
+  drawCore(match, team, x, y) {
+    const { c } = this;
+    const s = match.core(team);
+    const w = 76;
+    const h = 16;
+    const left = Math.round(team ? x + 25 : x - 25 - w);
+    const full = Math.round(w * Math.max(0, s.hp / s.maxHp));
+    c.fillStyle = match.time - s.lastHit < 1 && Math.sin(this.time * 16) > 0 ? COLORS.white : COLORS.ink;
+    c.fillRect(left - 2, y - h / 2 - 2, w + 4, h + 4);
+    c.fillStyle = '#33374f';
+    c.fillRect(left, y - h / 2, w, h);
+    c.fillStyle = TEAM_COLORS[team];
+    c.fillRect(team ? left : left + w - full, y - h / 2, full, h);
+    // un piccolo castello, dal lato di fuori
+    const px = team ? left + w - 14 : left + 3;
+    c.fillStyle = COLORS.white;
+    c.fillRect(px, y - 2, 11, 7);
+    for (const d of [0, 4, 8]) c.fillRect(px + d, y - 5, 3, 3);
+    c.fillStyle = COLORS.ink;
+    c.fillRect(px + 4, y + 1, 3, 4);
+    this.text(Math.ceil(s.hp).toLocaleString('it-IT', { useGrouping: 'always' }), team ? left + 30.5 : left + w - 30.5, y + 1);
   }
 
   // Un giocatore in alto: faccia e livello; eliminato è grigio, col conto dei secondi che gli mancano; su un veicolo
@@ -239,9 +268,12 @@ export class TeamHud extends Hud {
     }
     for (const f of match.fighters) {
       if (!f.alive || f === me) continue;
-      // gli avversari solo se qualcuno della squadra li vede da vicino
-      if (f.team !== me.team && !match.fighters.some((o) => o.alive && o.team === me.team && Math.hypot(o.x - f.x, o.z - f.z) < 11 && match.canSee(o, f))) continue;
-      this.circle(px(f.x), pz(f.z), f.boss ? 3.5 : 2.3, SOFT[f.team]);
+      // gli avversari nella metà campo di Ayo si vedono sempre, anche nei cespugli (richiesta dell'autore); di là solo se
+      // qualcuno della squadra li vede da vicino
+      const home = me.team ? f.z < N / 2 : f.z > N / 2;
+      if (f.team !== me.team && !home && !match.fighters.some((o) => o.alive && o.team === me.team && Math.hypot(o.x - f.x, o.z - f.z) < 11 && match.canSee(o, f))) continue;
+      if (home && f.team !== me.team) this.circle(px(f.x), pz(f.z), f.boss ? 4 : 3, '#ff4d5e', COLORS.white, 1);
+      else this.circle(px(f.x), pz(f.z), f.boss ? 3.5 : 2.3, SOFT[f.team]);
     }
     this.circle(px(me.x), pz(me.z), 3.2, COLORS.white, COLORS.ink, 1.5);
   }
