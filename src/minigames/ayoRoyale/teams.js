@@ -26,7 +26,7 @@
 // - Ritorno alla base (richiesta dell'autore, come in League of Legends): startRecall, poi RECALL secondi fermi (`recall`) e si è
 //   nella piazza. Muoversi, attaccare o essere colpiti lo interrompe. Nella piazza della propria squadra la vita torna da sola
 //   (BASE_HEAL), ma non mentre si combatte (BASE_CALM): se no il castello non cadrebbe mai. Chi riparte corre per SPRINT secondi.
-//   Tempi: là 8 secondi per tornare e partite di mezz'ora, qui tra 6 e 10 minuti; e 4 secondi è meno di qualunque eliminazione.
+//   Tempi: là 8 secondi per tornare e partite di mezz'ora, qui tra 10 e 16 minuti; e 4 secondi è meno di qualunque eliminazione.
 // - Assist: chi ha colpito un avversario negli ultimi ASSIST secondi prima che lo eliminasse un altro della squadra.
 // - Livello (levelOf): 1 più i Cubi Potenza presi, fino a MAX_LEVEL. Fino al 9 ogni cubo vale come nella Sopravvivenza, poi la
 //   metà (cubesValue). Al livello massimo non servono più: restano a terra per i compagni. Contano anche per la vita e i danni del veicolo.
@@ -88,7 +88,7 @@ const RAID_AGAIN = 12; // e prima di ripetere la scritta
 const STRUCTS = {
   tower: { name: 'Torre', hp: [10500, 11500, 12500], big: 0.75, armed: true, range: ZAP.range, every: ZAP.every },
   cannon: { name: 'Cannone', hp: 35000, big: 0.7, armed: true, range: CANNON_SHOT.range, shot: CANNON_SHOT, every: 2, muzzle: 1.5 },
-  core: { name: 'Palazzo', hp: 150000, big: 1.7, range: CORE_RANGE },
+  core: { name: 'Palazzo', hp: 300000, big: 1.7, range: CORE_RANGE },
 };
 
 // I colpi dei veicoli quando guida chi gioca: cadono prima, sono più larghi, precisi e veloci, e si ricaricano prima.
