@@ -48,9 +48,9 @@ export class Coach {
     this.danger = null; // struttura con più avversari in arrivo che difensori: lì serve il jolly
   }
 
-  // Fase finale: chi attacca e chi difende.
+  // Fase finale: chi attacca e chi difende. Se la partita va per le lunghe (`allOut`) attaccano tutti.
   attacks(f) {
-    return f.lane === (this.team ? 1 : -1);
+    return this.m.allOut || f.lane === (this.team ? 1 : -1);
   }
 
   lane(side) {
@@ -92,6 +92,7 @@ export class Coach {
     const was = this.cover;
     this.cover = new Map();
     this.danger = null;
+    if (m.allOut) return;
     const alive = (t) => m.fighters.filter((f) => f.team === t && f.alive);
     const foesOf = (s) => alive(1 - team).filter((e) => dist(e, s) < COMING);
     // le strutture da tenere d'occhio, chi le difende di solito e chi può venire ad aiutare

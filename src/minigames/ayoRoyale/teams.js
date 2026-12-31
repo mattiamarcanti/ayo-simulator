@@ -26,16 +26,18 @@
 // - Ritorno alla base (richiesta dell'autore, come in League of Legends): startRecall, poi RECALL secondi fermi (`recall`) e si è
 //   nella piazza. Muoversi, attaccare o essere colpiti lo interrompe. Nella piazza della propria squadra la vita torna da sola
 //   (BASE_HEAL), ma non mentre si combatte (BASE_CALM): se no il castello non cadrebbe mai. Chi riparte corre per SPRINT secondi.
-//   Tempi: là 8 secondi per tornare e partite di mezz'ora, qui tra 6 e 9 minuti; e 4 secondi è meno di qualunque eliminazione.
+//   Tempi: là 8 secondi per tornare e partite di mezz'ora, qui tra 6 e 10 minuti; e 4 secondi è meno di qualunque eliminazione.
 // - Assist: chi ha colpito un avversario negli ultimi ASSIST secondi prima che lo eliminasse un altro della squadra.
 // - Livello (levelOf): 1 più i Cubi Potenza presi, fino a MAX_LEVEL. Fino al 9 ogni cubo vale come nella Sopravvivenza, poi la
 //   metà (cubesValue). Al livello massimo non servono più: restano a terra per i compagni. Contano anche per la vita e i danni del veicolo.
 // - Fase finale (`finale`): quando a una delle due squadre restano al massimo FINALE torri. Una coppia attacca e l'altra
 //   difende (teamBots.js).
-// - Da ASSAULT in poi torri e castelli si rompono sempre più in fretta, così la partita finisce.
+// - Da ASSAULT in poi torri e castelli si rompono sempre più in fretta, e da LAST diventano sempre più fragili: niente fine a
+//   tempo, si vince solo distruggendo il Palazzo, ma prima o poi uno dei due cade (richiesta dell'autore).
+//   Da ALL_OUT (`allOut`) i personaggi del computer, di tutte e due le squadre, attaccano tutti e nessuno resta a difendere.
 //
 // Eventi in più rispetto a Match: finale, maxLevel, shielded, structHit, structDown, open, respawn, ticket, calling, callOff, mount, unmount,
-// assault, raid, approach, recall, recallStop, home.
+// assault, allOut, raid, approach, recall, recallStop, home.
 import { BOSSES } from './bosses.js';
 import { T } from './map.js';
 import { CUBE_DMG, CUBE_HP, Match, blastR } from './match.js';
@@ -67,7 +69,8 @@ const SHIELD = 2.5; // secondi senza danni appena rientrati
 const SPRINT = 6; // secondi di corsa veloce appena rientrati: il campo è lungo
 const CRATE_BACK = 40; // secondi prima che una cassa rotta torni
 export const ASSAULT = 300;
-export const TIME_LIMIT = 540;
+const LAST = 480;
+const ALL_OUT = 540;
 
 // Torri: ogni quanto colpiscono (secondi) e quanta parte della vita massima tolgono al secondo: `first` appena entrati, `grow`
 // in più per ogni secondo dentro, al massimo `most`. cool: quanti secondi si recuperano in un secondo fuori; wait: l'attimo
@@ -121,7 +124,7 @@ export class TeamMatch extends Match {
     this.barrierGrid = new Map();
     for (const b of this.barriers) for (let x = b.x0; x < b.x1; x++) this.barrierGrid.set(b.z * this.size + x, b);
     this.teams = [0, 1].map((id) => ({ id, kills: 0, towers: 0, structures: 0, raid: false, raidTime: -99, near: false, nearTime: -99 }));
-    this.assault = this.finale = false;
+    this.assault = this.finale = this.allOut = false;
     this.coaches = [0, 1].map((team) => new Coach(this, team)); // chi sta in quale corsia e dove serve aiuto (teamBots.js)
     this.fighters.forEach((f, i) => {
       const team = i < half ? 0 : 1;
@@ -309,7 +312,10 @@ export class TeamMatch extends Match {
       this.assault = true;
       this.on('assault', {});
     }
-    if (this.time > TIME_LIMIT) this.end(this.leader(), 'time');
+    if (!this.allOut && this.time > ALL_OUT) {
+      this.allOut = true;
+      this.on('allOut', {});
+    }
   }
 
   // Il castello di una squadra è attaccato?
@@ -328,17 +334,10 @@ export class TeamMatch extends Match {
     t.near = !t.raid && this.time - t.nearTime < 1;
   }
 
-  // Chi è avanti: più torri distrutte, poi il Palazzo messo meglio, poi più eliminazioni.
-  leader() {
-    const [a, b] = this.teams;
-    const diff = a.structures - b.structures || this.core(0).hp - this.core(1).hp || a.kills - b.kills || 1;
-    return diff > 0 ? 0 : 1;
-  }
-
-  end(team, why) {
+  end(team) {
     this.over = true;
     this.winner = team;
-    this.on('end', { winner: team, why });
+    this.on('end', { winner: team });
   }
 
   // Il danno continuo delle torri. `target`: chi è dentro da più tempo (per il disegno e per il computer).
@@ -563,8 +562,8 @@ export class TeamMatch extends Match {
       }
       return;
     }
-    const late = Math.max(0, this.time - ASSAULT);
-    const dmg = Math.min(s.hp, Math.round(amount * this.harm(by, s) * (this.finale ? FINALE_DAMAGE : 1) * (this.assault ? 1.15 + late / 120 : 1)));
+    const late = this.assault ? 1.15 + (this.time - ASSAULT) / 120 + (Math.max(0, this.time - LAST) / 30) ** 2 : 1;
+    const dmg = Math.min(s.hp, Math.round(amount * this.harm(by, s) * (this.finale ? FINALE_DAMAGE : 1) * late));
     s.hp -= dmg;
     s.lastHit = this.time;
     by.damage += dmg;
@@ -578,7 +577,7 @@ export class TeamMatch extends Match {
     team.structures += 1;
     if (s.kind === 'tower') team.towers += 1;
     this.on('structDown', { s, by });
-    if (s.kind === 'core') this.end(by.team, 'core');
+    if (s.kind === 'core') this.end(by.team);
     else this.refreshOpen();
   }
 

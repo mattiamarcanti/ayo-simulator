@@ -302,6 +302,10 @@ export class TeamsScene extends AyoRoyaleScene {
         hud.message('ASSALTO FINALE!', '#ff9a3a', 3, 'Torri e castelli si rompono più in fretta');
         playSfx('alarm');
         return;
+      case 'allOut':
+        hud.message('TUTTI ALL\'ATTACCO!', '#ff9a3a', 3, 'Nessuno difende più: abbatti il Palazzo');
+        playSfx('alarm');
+        return;
       case 'end':
         this.onEnd(e);
         return;
@@ -369,7 +373,7 @@ export class TeamsScene extends AyoRoyaleScene {
     hud.message('ELIMINATO', RED, 1.5, struct ? (by.kind === 'tower' ? 'da una torre' : 'da un cannone') : by ? `da ${by.name}` : null);
   }
 
-  onEnd({ winner, why }) {
+  onEnd({ winner }) {
     const { hud, me, match } = this;
     const won = winner === me.team;
     this.setState('over');
@@ -384,7 +388,7 @@ export class TeamsScene extends AyoRoyaleScene {
       f.moveX = f.moveZ = 0;
       if (f.team === winner) this.views[f.index].cheer = true;
     }
-    hud.message(won ? 'VITTORIA!' : 'SCONFITTA', won ? COLORS.gold : RED, 3, why === 'time' ? 'Tempo scaduto' : won ? 'Il castello rosso è caduto' : 'Il vostro castello è caduto');
+    hud.message(won ? 'VITTORIA!' : 'SCONFITTA', won ? COLORS.gold : RED, 3, won ? 'Il castello rosso è caduto' : 'Il vostro castello è caduto');
     playSfx(won ? 'oneup' : 'gameover');
   }
 
