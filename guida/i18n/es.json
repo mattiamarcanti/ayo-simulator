@@ -544,5 +544,7 @@
     "Quante volte": "Cuántas veces",
     "Sempre": "Siempre",
     "Al massimo {n}": "Como mucho {n}",
-    "Com'è": "Cómo es"
+    "Com'è": "Cómo es",
+    "Tempo di gioco": "Tiempo de juego",
+    "<b>Vedi</b> apre l'elenco di tutti i giocatori, da chi ha giocato di più: per ognuno il tempo passato col gioco aperto sullo schermo (non quando è in sottofondo) e le partite effettuate, cioè quelle finite. La tua riga ha il bordo dorato. Il tempo giocato prima che arrivasse questo elenco è una stima. Serve internet.": "<b>Ver</b> abre la lista de todos los jugadores, empezando por quien más ha jugado: de cada uno, el tiempo con el juego abierto en pantalla (no cuando está en segundo plano) y las partidas jugadas, es decir, las terminadas. Tu fila tiene el borde dorado. El tiempo jugado antes de que existiera esta lista es una estimación. Hace falta internet."
 }

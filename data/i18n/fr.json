@@ -992,5 +992,14 @@
     "Vita al massimo: nessuno può ferirti!": "Vie au maximum : personne ne peut te blesser !",
     "VEICOLO": "VÉHICULE",
     "ogni {n} eliminazioni ne chiami uno col pulsante verde, dovunque sei": "toutes les {n} éliminations, tu en appelles un avec le bouton vert, où que tu sois",
-    "IN USO": "PRIS"
+    "IN USO": "PRIS",
+    "Tempo di gioco": "Temps de jeu",
+    "Tutti i giocatori": "Tous les joueurs",
+    "Vedi": "Voir",
+    "Tempo col gioco aperto e partite effettuate": "Temps passé avec le jeu ouvert et parties jouées",
+    "1 partita": "1 partie",
+    "{n} partite": "{n} parties",
+    "Meno di 1 min": "Moins d'1 min",
+    "{n} min": "{n} min",
+    "{n} h {n2} min": "{n} h {n2} min"
 }

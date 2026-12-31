@@ -992,5 +992,14 @@
     "Vita al massimo: nessuno può ferirti!": "生命全满：谁也伤不了你！",
     "VEICOLO": "载具",
     "ogni {n} eliminazioni ne chiami uno col pulsante verde, dovunque sei": "每淘汰{n}人，可在任意位置用绿色按钮召唤一台",
-    "IN USO": "使用中"
+    "IN USO": "使用中",
+    "Tempo di gioco": "游戏时间",
+    "Tutti i giocatori": "所有玩家",
+    "Vedi": "查看",
+    "Tempo col gioco aperto e partite effettuate": "打开游戏的时间和已玩局数",
+    "1 partita": "1局",
+    "{n} partite": "{n}局",
+    "Meno di 1 min": "不到1分钟",
+    "{n} min": "{n}分钟",
+    "{n} h {n2} min": "{n}小时{n2}分钟"
 }

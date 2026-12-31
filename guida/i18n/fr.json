@@ -544,5 +544,7 @@
     "Quante volte": "Combien de fois",
     "Sempre": "Toujours",
     "Al massimo {n}": "{n} au maximum",
-    "Com'è": "Comment il est"
+    "Com'è": "Comment il est",
+    "Tempo di gioco": "Temps de jeu",
+    "<b>Vedi</b> apre l'elenco di tutti i giocatori, da chi ha giocato di più: per ognuno il tempo passato col gioco aperto sullo schermo (non quando è in sottofondo) e le partite effettuate, cioè quelle finite. La tua riga ha il bordo dorato. Il tempo giocato prima che arrivasse questo elenco è una stima. Serve internet.": "<b>Voir</b> ouvre la liste de tous les joueurs, en commençant par celui qui a le plus joué : pour chacun, le temps passé avec le jeu ouvert à l'écran (pas en arrière-plan) et les parties jouées, c'est-à-dire terminées. Ta ligne a une bordure dorée. Le temps joué avant l'arrivée de cette liste est une estimation. Il faut internet."
 }

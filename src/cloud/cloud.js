@@ -33,9 +33,13 @@ const BATCH = 200; // righe per richiesta
 const FLUSH_MS = 30000;
 const SOON_MS = 4000; // invio poco dopo un'attività
 const STATE_MS = 4000; // il salvataggio parte qualche secondo dopo l'ultima modifica
+const MAX_USAGE = 200; // aperture del gioco col tempo ancora da mandare
 const MAX_ERRORS = 20; // errori JavaScript registrati al massimo per ogni apertura del gioco
 const PULL_MS = 30000; // tornando al gioco dopo almeno questo tempo si riguarda il salvataggio online
 const CHANGES_MS = 60000; // ogni quanto, al massimo, si chiede se l'admin ha cambiato qualcosa
+const USAGE_KEY = 'ayo-simulator-usage'; // tempo di gioco da mandare: { id della sessione: secondi }
+const USAGE_TICK_MS = 5000;
+const USAGE_MAX_STEP_MS = 15000; // un salto più lungo tra due conteggi = telefono sospeso, non gioco
 const APPLIED_KEY = 'ayo-simulator-admin-changes'; // modifiche dell'admin già applicate (per non rifarle)
 // schermate che si possono ricostruire se arriva un salvataggio più recente da un altro dispositivo
 const SAFE_SCENES = ['Home', 'Minigames', 'Shop', 'Wardrobe', 'Characters', 'Settings', 'Leaderboard'];
@@ -91,6 +95,11 @@ let lastScene = null;
 let run = null; // partita in corso: { minigameId, sceneKey, startedAt }
 let playing = null; // minigioco (o modalità) della partita sullo schermo, null altrove: lo vedono gli altri nella Classifica
 let playingColumn = true; // false se il database non ha ancora la colonna sessions.playing (migrazione 009)
+let usageMs = 0; // tempo col gioco sullo schermo in questa apertura
+let usageAt = 0; // ultimo conteggio
+let usageVisible = false; // il gioco era sullo schermo all'ultimo conteggio
+let usageSent = -1; // secondi già arrivati al database
+let usageColumn = true; // false se il database non ha ancora la colonna sessions.active_s (migrazione 010)
 let linked = false; // questo telefono è collegato al giocatore (verificato in questa apertura)
 let stateDirty = true; // il salvataggio va mandato (all'avvio sempre)
 let flushing = null;
@@ -133,9 +142,12 @@ export function initCloud(list = []) {
     app_version: null,
   }, false);
 
+  countUsage();
+  setInterval(countUsage, USAGE_TICK_MS);
   setInterval(() => flush(), FLUSH_MS);
   addEventListener('online', () => flush());
   document.addEventListener('visibilitychange', () => {
+    countUsage();
     if (document.visibilityState === 'hidden') {
       flush();
     } else if (Date.now() - lastPull > PULL_MS) {
@@ -149,6 +161,22 @@ export function initCloud(list = []) {
   addEventListener('error', (event) => trackError(event.message, event.filename, event.lineno));
   addEventListener('unhandledrejection', (event) => trackError(String(event.reason?.message ?? event.reason), null, null));
   scheduleFlush(1500);
+}
+
+// Tempo di gioco: conta solo quando il gioco è sullo schermo. Resta nel telefono (USAGE_KEY) finché non arriva al
+// database, così conta anche quello giocato offline e poi chiuso.
+function countUsage() {
+  const now = Date.now();
+  if (usageVisible) usageMs += Math.min(Math.max(now - usageAt, 0), USAGE_MAX_STEP_MS);
+  usageAt = now;
+  const counted = usageVisible;
+  usageVisible = document.visibilityState === 'visible';
+  if (!counted) return;
+  const usage = read(USAGE_KEY, {});
+  usage[sessionId] = Math.round(usageMs / 1000);
+  const ids = Object.keys(usage);
+  if (ids.length > MAX_USAGE) delete usage[ids[0]];
+  write(USAGE_KEY, usage);
 }
 
 function trackError(message, source, line) {
@@ -311,6 +339,7 @@ async function doFlush() {
     await sendOutbox();
     if (stateDirty) await pushState();
     await touchSession();
+    await sendUsage();
     lastSync = new Date();
     lastError = null;
     return true;
@@ -480,6 +509,30 @@ async function touchSession() {
   }
 }
 
+// Tempo di gioco di questa apertura e di quelle prima rimaste da mandare (es. giocate offline).
+async function sendUsage() {
+  if (!usageColumn) return;
+  countUsage();
+  for (const [id, seconds] of Object.entries(read(USAGE_KEY, {}))) {
+    if (id === sessionId && seconds === usageSent) continue;
+    if (outbox.some((e) => e.table === 'sessions' && e.row.id === id)) continue; // la sessione non c'è ancora
+    try {
+      await api.updateRows('sessions', `id=eq.${id}`, { active_s: seconds });
+    } catch (error) {
+      if (error.code !== 'PGRST204' && error.code !== '42703') throw error;
+      usageColumn = false; // migrazione 010 non ancora eseguita: il tempo resta nel telefono, si riprova alla prossima apertura
+      return;
+    }
+    if (id === sessionId) {
+      usageSent = seconds;
+    } else {
+      const usage = read(USAGE_KEY, {});
+      delete usage[id];
+      write(USAGE_KEY, usage);
+    }
+  }
+}
+
 // Stato per le Impostazioni: { pending: attività in coda, lastSync: Date o null, problem: 'offline' | 'error' | null }
 export const syncStatus = () => ({ pending: outbox.length, lastSync, problem: lastError });
 
@@ -503,6 +556,21 @@ export async function auraLeaderboard() {
     return { ok: true, rows: Array.isArray(rows) ? rows : [] };
   } catch (error) {
     if (!error?.offline) console.warn('[cloud] classifica non letta', error);
+    return failure(error);
+  }
+}
+
+// Tempo di gioco e partite finite di tutti i giocatori, da chi ha giocato di più: { ok: true, rows: [{ player_name,
+// active_s, games, is_me }] } oppure { ok: false, error }. Prima manda il tempo di questo telefono.
+export async function usageTimes() {
+  if (!CLOUD_ENABLED) return { ok: false, error: 'disabled' };
+  if (!player) return { ok: false, error: 'no_player' };
+  try {
+    await flush();
+    const rows = await playerRpc('usage_times');
+    return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+  } catch (error) {
+    if (!error?.offline) console.warn('[cloud] tempi di gioco non letti', error);
     return failure(error);
   }
 }

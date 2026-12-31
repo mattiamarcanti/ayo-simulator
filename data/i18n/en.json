@@ -992,5 +992,14 @@
     "Vita al massimo: nessuno può ferirti!": "Full health: nobody can hurt you!",
     "VEICOLO": "VEHICLE",
     "ogni {n} eliminazioni ne chiami uno col pulsante verde, dovunque sei": "every {n} kills you can call one with the green button, wherever you are",
-    "IN USO": "IN USE"
+    "IN USO": "IN USE",
+    "Tempo di gioco": "Play time",
+    "Tutti i giocatori": "All players",
+    "Vedi": "View",
+    "Tempo col gioco aperto e partite effettuate": "Time with the game open and matches played",
+    "1 partita": "1 match",
+    "{n} partite": "{n} matches",
+    "Meno di 1 min": "Less than 1 min",
+    "{n} min": "{n} min",
+    "{n} h {n2} min": "{n} h {n2} min"
 }
