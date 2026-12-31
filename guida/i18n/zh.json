@@ -546,5 +546,5 @@
     "Al massimo {n}": "最多{n}次",
     "Com'è": "介绍",
     "Tempo di gioco": "游戏时间",
-    "<b>Vedi</b> apre l'elenco di tutti i giocatori, da chi ha giocato di più: per ognuno il tempo passato col gioco aperto sullo schermo (non quando è in sottofondo) e le partite effettuate, cioè quelle finite. La tua riga ha il bordo dorato. Il tempo giocato prima che arrivasse questo elenco è una stima. Serve internet.": "<b>查看</b>打开所有玩家的列表，玩得最多的排在最前：显示每个人游戏在屏幕上打开的时间（在后台时不算）和已玩局数，即已完成的对局。你的那一行有金色边框。此列表推出之前的游戏时间为估算值。需要联网。"
+    "Nella sezione Account vedi quanto tempo hai passato col gioco aperto sullo schermo (non quando è in sottofondo) e quante partite hai finito, su tutti i tuoi dispositivi. Li vedi solo tu e l'admin, non gli altri giocatori. Il tempo giocato prima che arrivasse questo conteggio è una stima. Serve internet.": "在账号部分可以看到你在所有设备上让游戏在屏幕上打开的时间（在后台时不算）以及已完成的局数。只有你和管理员能看到，其他玩家看不到。此计数推出之前的游戏时间为估算值。需要联网。"
 }

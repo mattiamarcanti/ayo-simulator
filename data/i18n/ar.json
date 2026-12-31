@@ -994,11 +994,7 @@
     "ogni {n} eliminazioni ne chiami uno col pulsante verde, dovunque sei": "كل {n} إقصاءات تستدعي واحدة بالزر الأخضر أينما كنت",
     "IN USO": "مشغولة",
     "Tempo di gioco": "وقت اللعب",
-    "Tutti i giocatori": "كل اللاعبين",
-    "Vedi": "عرض",
-    "Tempo col gioco aperto e partite effettuate": "مدة فتح اللعبة وعدد المباريات",
-    "1 partita": "مباراة واحدة",
-    "{n} partite": "المباريات: {n}",
+    "Partite effettuate": "المباريات التي لعبتها",
     "Meno di 1 min": "أقل من دقيقة",
     "{n} min": "{n} د",
     "{n} h {n2} min": "{n} س {n2} د"

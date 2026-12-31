@@ -1,16 +1,16 @@
 // Impostazioni: account online (nome, recupero dei progressi con il codice chiesto all'admin, stato del
-// salvataggio online), tempo di gioco e partite di tutti i giocatori, guida (sito esterno, GUIDE_URL), suono, notifiche (cloud/push.js) e area riservata (pannello dell'admin, ADMIN_URL). Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
+// salvataggio online), tempo di gioco e partite del giocatore, guida (sito esterno, GUIDE_URL), suono, notifiche (cloud/push.js) e area riservata (pannello dell'admin, ADMIN_URL). Le parti in cui si scrive si aprono in un pannello HTML (accountForms.js); quando
 // cambia qualcosa la scena si ricostruisce.
 import { ADMIN_URL, COLORS, GUIDE_URL, PUSH_REWARD_TEXT, TEXT_SIZE } from '../config.js';
 import { playSfx } from '../audio/sfx.js';
-import { cloudMessage, flush, getPlayer, isCloudEnabled, syncStatus, track, usageTimes } from '../cloud/cloud.js';
+import { flush, getPlayer, isCloudEnabled, ownUsage, syncStatus, track } from '../cloud/cloud.js';
 import { disablePush, enablePush, pushMessage, pushStatus } from '../cloud/push.js';
 import { fetchGameInfo, formatInfoDate } from '../gameInfo.js';
 import { LANGUAGES, getLanguage, setLanguage } from '../i18n.js';
 import { canClaimPushReward, isSoundOn, setSound } from '../save.js';
 import { nameStep, recoverStep, renameStep } from '../ui/accountForms.js';
 import { PixelButton } from '../ui/Button.js';
-import { button, openPanel, para, playerRows, title } from '../ui/htmlPanel.js';
+import { button, openPanel, title } from '../ui/htmlPanel.js';
 import { iconKey } from '../ui/icons.js';
 import { createGtaBanner } from '../ui/gtaBanner.js';
 import { getSafeArea } from '../ui/safeArea.js';
@@ -27,7 +27,8 @@ const LABEL_GAP = 18; // titolo della sezione sopra il riquadro
 const SECTION_GAP = 24;
 const SIDE_BUTTON_W = 104;
 const BUTTON_H = 48;
-const INFO_ROW_H = 20; // righe di "Informazioni sul gioco"
+const INFO_ROW_H = 20; // righe piccole con etichetta e valore
+let lastUsage = null; // ultimi { player, seconds, games } letti
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 export class SettingsScene extends Phaser.Scene {
@@ -163,6 +164,7 @@ export class SettingsScene extends Phaser.Scene {
         onDone: () => this.closeForm(true),
         onCancel: () => this.closeForm(false),
       })));
+      cy = this.drawUsage(cy + 14);
       cy = this.note(cy + 14, "Hai cambiato telefono? Chiedi il codice di recupero all'admin del gioco e tocca Recupera progressi.").bottom + 12;
       cy = this.wideButton(cy, 'Recupera progressi', () => this.openRecover()) + 12;
       const status = this.note(cy, this.statusText());
@@ -170,6 +172,29 @@ export class SettingsScene extends Phaser.Scene {
       this.time.addEvent({ delay: 1000, loop: true, callback: () => status.text.setText(this.statusText()) });
       return status.bottom;
     });
+  }
+
+  // Tempo di gioco e partite finite del giocatore (dal database: su tutti i suoi dispositivi).
+  drawUsage(y) {
+    const time = this.infoRow(y, 'TEMPO DI GIOCO');
+    const games = this.infoRow(y + INFO_ROW_H, 'PARTITE EFFETTUATE');
+    const show = (usage) => {
+      time.setText(usage ? playTime(usage.seconds) : '—');
+      games.setText(usage ? thousands(usage.games) : '—');
+    };
+    if (lastUsage?.player === getPlayer().id) show(lastUsage); // intanto gli ultimi letti
+    const player = getPlayer().id;
+    ownUsage().then((usage) => {
+      if (usage) lastUsage = { player, ...usage };
+      if (time.active && games.active && (usage || lastUsage?.player !== player)) show(usage);
+    });
+    return y + INFO_ROW_H + TEXT_SIZE.small;
+  }
+
+  // Riga piccola con l'etichetta a sinistra e il valore a destra (da riempire); restituisce il testo del valore.
+  infoRow(y, label) {
+    pixelText(this, this.left + PAD, y, label, { size: TEXT_SIZE.small, color: COLORS.mist });
+    return pixelText(this, this.right - PAD, y, '…', { size: TEXT_SIZE.small }).setOrigin(1, 0);
   }
 
   statusText() {
@@ -207,8 +232,7 @@ export class SettingsScene extends Phaser.Scene {
     return this.section('GIOCO', y, (top) => {
       const guideBottom = this.row(top, null, 'Guida e info', 'Vai al sito', () => this.openGuide());
       this.guideBottom = guideBottom;
-      const usageBottom = this.row(guideBottom + 14, 'TEMPO DI GIOCO', 'Tutti i giocatori', 'Vedi', () => this.openUsage());
-      const languageBottom = this.row(usageBottom + 14, 'LINGUA', LANGUAGES.find((l) => l.id === getLanguage()).name, 'Cambia', () => this.openLanguages());
+      const languageBottom = this.row(guideBottom + 14, 'LINGUA', LANGUAGES.find((l) => l.id === getLanguage()).name, 'Cambia', () => this.openLanguages());
       const on = isSoundOn();
       const soundBottom = this.row(languageBottom + 14, 'SUONO', on ? 'Acceso' : 'Spento', on ? 'Spegni' : 'Accendi', () => {
         setSound(!isSoundOn());
@@ -227,30 +251,6 @@ export class SettingsScene extends Phaser.Scene {
         this.pushBottom = this.note(this.pushBottom + 8, text, COLORS.gold).bottom;
       }
       return this.row(this.pushBottom + 14, "PER L'ADMIN", 'Area riservata', 'Entra', () => window.open(ADMIN_URL, '_blank', 'noopener'));
-    });
-  }
-
-  // Quanto ha giocato ogni giocatore e quante partite ha finito, da chi ha giocato di più.
-  openUsage() {
-    this.openForm((panel) => {
-      const close = () => button('Chiudi', () => this.closeForm(false), 'link');
-      const load = async () => {
-        panel.set(title('Tempo di gioco'), para('Caricamento…'), close());
-        const result = await usageTimes();
-        if (this.panel !== panel) return; // chiuso nel frattempo
-        if (!result.ok) {
-          const retry = ['offline', 'error'].includes(result.error) ? button('Riprova', load) : null;
-          panel.set(title('Tempo di gioco'), para(cloudMessage(result.error)), retry, close());
-          return;
-        }
-        const rows = result.rows.map((row, i) => ({
-          name: `${i + 1}. ${row.player_name}`,
-          values: [playTime(row.active_s), row.games === 1 ? '1 partita' : `${thousands(row.games)} partite`],
-          me: row.is_me,
-        }));
-        panel.set(title('Tempo di gioco'), para('Tempo col gioco aperto e partite effettuate'), playerRows(rows), close());
-      };
-      load();
     });
   }
 
@@ -317,8 +317,7 @@ export class SettingsScene extends Phaser.Scene {
     const bottom = this.section('INFORMAZIONI SUL GIOCO', y, (top) => {
       let cy = top;
       for (const [key, label] of [['version', 'VERSIONE'], ['commit', 'COMMIT'], ['date', 'AGGIORNAMENTO']]) {
-        pixelText(this, this.left + PAD, cy, label, { size: TEXT_SIZE.small, color: COLORS.mist });
-        values[key] = pixelText(this, this.right - PAD, cy, '…', { size: TEXT_SIZE.small }).setOrigin(1, 0);
+        values[key] = this.infoRow(cy, label);
         cy += INFO_ROW_H;
       }
       return cy - (INFO_ROW_H - TEXT_SIZE.small);

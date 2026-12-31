@@ -66,13 +66,6 @@ const CSS = `
 .ayo-panel button:disabled { opacity: 0.5; transform: none; box-shadow: 0 4px 0 ${COLORS.ink}; }
 .ayo-panel > :last-child { margin-bottom: 0; }
 .ayo-panel [hidden] { display: none !important; }
-.ayo-panel .rows { max-height: 50vh; margin: 0 0 12px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; text-align: start; }
-.ayo-panel .rows > div { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 8px; background: ${COLORS.ink}; border: 2px solid ${COLORS.ink}; border-radius: 6px; }
-.ayo-panel .rows > div.me { border-color: ${COLORS.gold}; }
-.ayo-panel .rows .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.ayo-panel .rows .values { flex: none; text-align: end; color: ${COLORS.gold}; }
-.ayo-panel .rows .values span { display: block; }
-.ayo-panel .rows .values span + span { color: ${COLORS.mist}; }
 ${scriptCss('.ayo-panel')}
 .ayo-panel button.language { font-size: 16px !important; line-height: 1.4; }
 `;
@@ -122,21 +115,6 @@ export function openPanel({ dim = false } = {}) {
 export const title = (text) => el('h2', { text });
 export const para = (text) => el('p', { text });
 export const errorLine = () => el('div', { className: 'error', role: 'alert' });
-
-// Elenco che scorre, una riga per giocatore: [{ name (mai tradotto), values: [testi], me (riga evidenziata) }].
-export function playerRows(list) {
-  const box = el('div', { className: 'rows' });
-  for (const { name, values, me } of list) {
-    const line = el('div', { className: me ? 'me' : undefined });
-    const label = el('span', { className: 'name', dir: 'auto' });
-    label.textContent = name;
-    const side = el('div', { className: 'values' });
-    side.append(...values.map((text) => el('span', { text })));
-    line.append(label, side);
-    box.append(line);
-  }
-  return box;
-}
 
 export function button(label, onClick, variant = '') {
   const node = el('button', { className: variant, text: label, type: 'button' });

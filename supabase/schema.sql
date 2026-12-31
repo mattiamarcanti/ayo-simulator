@@ -471,8 +471,7 @@ as $$
   limit least(greatest(coalesce(p_limit, 500), 1), 1000)
 $$;
 
--- Tempo di gioco (secondi) e partite finite di tutti i giocatori, da chi ha giocato di più.
--- Risponde solo a chi ha già un giocatore; is_me = la riga di chi chiede.
+-- Tempo di gioco (secondi) e partite finite del giocatore di questo telefono: una riga sola.
 create function public.usage_times()
 returns table (player_name text, active_s bigint, games int, is_me boolean)
 language sql stable security definer set search_path = ''
@@ -481,11 +480,9 @@ as $$
     p.name,
     coalesce((select sum(s.active_s) from public.sessions s where s.player_id = p.id), 0)::bigint,
     (select count(*) from public.game_runs g where g.player_id = p.id and g.completed)::int,
-    p.id = public.current_player_id()
+    true
   from public.players p
-  where public.current_player_id() is not null
-  order by 2 desc, 3 desc, 1
-  limit 1000
+  where p.id = public.current_player_id()
 $$;
 
 
@@ -733,6 +730,24 @@ begin
 end
 $$;
 
+-- Per l'admin: tempo di gioco e partite finite di tutti i giocatori, da chi ha giocato di più.
+create function public.admin_usage()
+returns table (player_id uuid, player_name text, active_s bigint, games int)
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  perform private.require_admin();
+  return query
+  select
+    p.id,
+    p.name,
+    coalesce((select sum(s.active_s) from public.sessions s where s.player_id = p.id), 0)::bigint,
+    (select count(*) from public.game_runs g where g.player_id = p.id and g.completed)::int
+  from public.players p
+  order by 3 desc, 4 desc, 2;
+end
+$$;
+
 -- Un giocatore: dati, salvataggio intero, dispositivi e totali per minigioco.
 create function public.admin_player(p_player uuid)
 returns jsonb
@@ -958,6 +973,7 @@ revoke execute on function
   public.admin_check(),
   public.admin_overview(),
   public.admin_players(),
+  public.admin_usage(),
   public.admin_player(uuid),
   public.admin_activity(uuid, text[], text[], timestamptz, int),
   public.admin_rename_player(uuid, text),
@@ -970,6 +986,7 @@ grant execute on function
   public.admin_check(),
   public.admin_overview(),
   public.admin_players(),
+  public.admin_usage(),
   public.admin_player(uuid),
   public.admin_activity(uuid, text[], text[], timestamptz, int),
   public.admin_rename_player(uuid, text),
