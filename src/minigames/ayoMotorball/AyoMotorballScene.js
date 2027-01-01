@@ -3,7 +3,7 @@
 //
 // Le regole stanno in match.js (senza grafica), la fisica in physics.js, la forma dello stadio in field.js, il computer in
 // bots.js, i premi in rules.js; il mondo 3D in stadium.js, le macchine in carModel.js, i comandi in controls.js, le scritte in
-// hud.js. Questa scena li mette insieme, muove la telecamera e fa vedere il replay dei gol; Phaser qui fa solo da orologio.
+// hud.js, la telecamera in camera.js. Questa scena li mette insieme e fa vedere il replay dei gol; Phaser qui fa solo da orologio.
 // La fisica va a passi fissi di 1/60 di secondo e il disegno sta in mezzo tra due passi, così è fluido a ogni velocità.
 import { playMusic } from '../../audio/music.js';
 import { playSfx } from '../../audio/sfx.js';
@@ -16,14 +16,16 @@ import { loadKartModels } from '../ayoKart/AyoKartScene.js';
 import { EngineSound } from '../ayoKart/engine.js';
 import { getRenderer } from '../ayoKart/world.js';
 import { getThree, isThreeLoaded } from '../ayoVolley/three.js';
+import { FollowCamera } from './camera.js';
 import { CarView, TEAMS } from './carModel.js';
 import { MotorStage } from './controls.js';
-import { GOAL, HX, HY, HZ } from './field.js';
+import { GOAL, HX, HZ } from './field.js';
 import { MotorHud } from './hud.js';
 import { pickOpponents } from './MotorballSetupScene.js';
 import { Match, STEP, isSupersonic } from './match.js';
 import { MINIGAME_ID, TEAM_SIZE, rating, total } from './rules.js';
-import { CAMERA_OUT, LOOKS, StadiumWorld } from './stadium.js';
+import { LOOKS, StadiumWorld } from './stadium.js';
+import { Guides, RIBBONS_PER_CAR, Ribbons, carRibbons } from './trails.js';
 
 export { MINIGAME_ID };
 
@@ -32,13 +34,11 @@ export { MINIGAME_ID };
 const SKILL = { base: 0.52, aura: 0.004, luck: 0.12 };
 const FOES = -0.1;
 
-const CAM = { back: 8.6, up: 3.5, fov: 64, fast: 72 };
 const REPLAY = { frames: 60 * 4.6, after: 0.55, speed: 0.8 }; // fotogrammi tenuti, secondi dopo il gol, velocità
 const PARTY = 2.3; // secondi di festa prima del replay
 const WARNINGS = { 60: 'UN MINUTO!', 30: '30 SECONDI!' };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const clockText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export class AyoMotorballScene extends Phaser.Scene {
@@ -99,6 +99,8 @@ export class AyoMotorballScene extends Phaser.Scene {
       return new CarView(this.world, car, { face, vrm: this.models.get(car.id) ?? null, slot: i % TEAM_SIZE });
     });
     this.mine = this.views[this.me.index];
+    this.ribbons = new Ribbons(this.world, this.views.length * RIBBONS_PER_CAR + 1);
+    this.guides = new Guides(this.world, this.views, this.match.cars.map((car) => (car === this.me ? '#ffd23f' : TEAMS[car.team].css)), this.me.index);
     this.hud = new MotorHud(this.stage);
     this.engine = new EngineSound('kart');
     this.state = 'intro';
@@ -115,7 +117,7 @@ export class AyoMotorballScene extends Phaser.Scene {
     this.music = null;
     this.lastFrame = 0;
     this.ballCam = true;
-    this.cam = { yaw: 0, tilt: 0, y: 0, fov: CAM.fov, shake: 0, fresh: true };
+    this.cam = new FollowCamera(getThree(), this.world.camera);
     this.beeps = 0;
     this.boostSound = 0;
     this.ballHidden = false;
@@ -196,12 +198,9 @@ export class AyoMotorballScene extends Phaser.Scene {
   // Il pollice muove la macchina rispetto alla telecamera.
   readInput() {
     const m = this.stage.readMove();
-    const held = this.stage.held;
-    const fx = Math.sin(this.cam.yaw);
-    const fz = Math.cos(this.cam.yaw);
+    const { held } = this.stage;
     const { input } = this.me;
-    input.x = -fx * m.z - fz * m.x;
-    input.z = -fz * m.z + fx * m.x;
+    this.cam.steer(m.x, m.z, input);
     input.jump = held.jump;
     input.boost = held.turbo;
   }
@@ -359,6 +358,8 @@ export class AyoMotorballScene extends Phaser.Scene {
     };
     this.hud.banner = null;
     this.setState('replay');
+    this.ribbons.clear();
+    this.world.confetti.visible = false;
     this.skipper = this.stage.add({ style: { position: 'absolute', inset: '0', pointerEvents: 'auto' }, onClick: () => this.endReplay() });
     this.pauseButton.style.display = 'none';
   }
@@ -368,6 +369,7 @@ export class AyoMotorballScene extends Phaser.Scene {
     this.skipper?.remove();
     this.skipper = null;
     this.replay = null;
+    this.ribbons.clear();
     this.frames = [];
     this.pauseButton.style.display = '';
     this.setState('play');
@@ -392,7 +394,11 @@ export class AyoMotorballScene extends Phaser.Scene {
     const k = r.at - i;
     const [a, b] = [this.frames[i], this.frames[Math.min(i + 1, this.frames.length - 1)]];
     const pace = (r.at - before) / 60;
-    this.views.forEach((v, n) => v.show(a.cars[n], b.cars[n], k, pace));
+    this.views.forEach((v, n) => {
+      v.show(a.cars[n], b.cars[n], k, pace);
+      this.streak(v, b.cars[n]);
+    });
+    this.guides.update(dt);
     const p = a.ball.map((v, n) => v + (b.ball[n] - v) * k);
     if (!b.hidden) r.ball = p;
     else if (!r.boom) {
@@ -403,6 +409,8 @@ export class AyoMotorballScene extends Phaser.Scene {
     }
     const ball = r.ball ?? p;
     world.showBall(ball[0], ball[1], ball[2], ball[3], ball[4], ball[5], pace, null, !b.hidden);
+    this.ballStreak(ball, !b.hidden);
+    this.ribbons.update(pace);
     // due inquadrature: da bordo campo, poi da dietro la rete
     const cam = world.camera;
     const cut = r.at > r.goalAt - 62;
@@ -414,10 +422,22 @@ export class AyoMotorballScene extends Phaser.Scene {
     else cam.position.set(r.side * (HX - 7), 6.5, clamp(ball[2] * 0.5 + r.s * 16, -HZ + 8, HZ - 8));
     r.look ??= new world.THREE.Vector3(ball[0], ball[1], ball[2]);
     r.look.lerp(new world.THREE.Vector3(ball[0], ball[1], ball[2]), Math.min(1, dt * 9));
-    this.applyShake(dt);
+    this.cam.jolt(dt);
     cam.lookAt(r.look);
-    this.setFov(cut ? 58 : 44);
+    // da bordo campo lo zoom segue l'azione, così le macchine non diventano mai minuscole
+    this.setFov(cut ? 58 : clamp((Math.atan(10 / cam.position.distanceTo(r.look)) * 360) / Math.PI, 24, 48));
     this.focus = r.look;
+  }
+
+  // Nastri di luce: dietro alle macchine (s: lo stato disegnato, vedi snap) e dietro al pallone veloce.
+  streak(view, s) {
+    if (view.root.visible) carRibbons(this.ribbons, view, s[10], s[14] > 0, TEAMS[view.car.team].glow);
+  }
+
+  ballStreak(b, visible) {
+    const speed = Math.hypot(b[3], b[4], b[5]);
+    const { r, g, b: blue } = this.world.ballTint;
+    this.ribbons.add(this.views.length * RIBBONS_PER_CAR, b[0], b[1], b[2], { width: 1.3, power: visible ? clamp((speed - 16) / 26, 0, 0.5) : 0, color: [r, g, blue], life: 0.42 });
   }
 
   // ------------------------------------------------------------------ telecamera
@@ -429,59 +449,12 @@ export class AyoMotorballScene extends Phaser.Scene {
     cam.updateProjectionMatrix();
   }
 
-  applyShake(dt) {
-    const c = this.cam;
-    c.shake = Math.max(0, c.shake - dt * 1.8);
-    const s = c.shake ** 2 * 0.7;
-    const p = this.world.camera.position;
-    p.x += (Math.random() - 0.5) * s;
-    p.y += (Math.random() - 0.5) * s;
-    p.z += (Math.random() - 0.5) * s;
-  }
-
-  // Dietro alla macchina di Ayo. Col pallone "agganciato" gira per averlo sempre davanti, e si abbassa se è in alto.
+  // Dietro alla macchina di Ayo, anche su pareti e soffitto (camera.js). Col pallone "agganciato" gira per averlo davanti.
   followCamera(dt, ball) {
-    const { me, cam, world } = this;
+    const { me, cam } = this;
     const { pos } = this.mine;
-    const c = world.camera;
-    const speed = Math.hypot(me.vx, me.vy, me.vz);
-    const dx = ball[0] - pos.x;
-    const dz = ball[2] - pos.z;
-    const d = Math.hypot(dx, dz);
-    let yaw = cam.yaw;
-    let tilt = 0;
-    let quick = 7;
-    if (this.ballCam && !this.ballHidden) {
-      // col pallone addosso non gira di scatto
-      yaw = Math.atan2(dx, dz);
-      quick = clamp((d - 1.5) * 1.1, 0.6, 8);
-      tilt = clamp(Math.atan2(ball[1] - pos.y - 1.5, Math.max(4, d)), -0.25, 1.05);
-    } else {
-      const h = Math.hypot(me.f[0], me.f[2]);
-      if (me.grounded && h > 0.35) yaw = Math.atan2(me.f[0], me.f[2]);
-      else if (Math.hypot(me.vx, me.vz) > 6) yaw = Math.atan2(me.vx, me.vz);
-      quick = 4.5;
-    }
-    const k = cam.fresh ? 1 : 1 - Math.exp(-quick * dt);
-    cam.yaw = turn(cam.yaw, yaw, k);
-    cam.tilt += (tilt - cam.tilt) * (cam.fresh ? 1 : 1 - Math.exp(-5 * dt));
-    cam.y += (pos.y - cam.y) * (cam.fresh ? 1 : 1 - Math.exp(-11 * dt));
-    const back = CAM.back * Math.cos(cam.tilt * 0.55);
-    const fx = Math.sin(cam.yaw);
-    const fz = Math.cos(cam.yaw);
-    const x = clamp(pos.x - fx * back, -HX - CAMERA_OUT, HX + CAMERA_OUT);
-    const z = clamp(pos.z - fz * back, -HZ - CAMERA_OUT, HZ + CAMERA_OUT);
-    const y = clamp(cam.y + CAM.up - Math.max(0, cam.tilt) * 2 - Math.sin(cam.tilt * 0.55) * CAM.back * 0.8, 0.9, HY + 4);
-    c.position.set(x, y, z);
-    // guarda avanti, un po' in giù; col pallone alto il muso della telecamera si alza, ma la macchina resta in vista
-    const down = Math.atan2(y - pos.y - 0.4, Math.max(3, Math.hypot(pos.x - x, pos.z - z)));
-    const pitch = clamp(cam.tilt * 0.72 - 0.15, -0.35, 0.4 - down);
-    this.applyShake(dt);
-    c.lookAt(c.position.x + fx * Math.cos(pitch), c.position.y + Math.sin(pitch), c.position.z + fz * Math.cos(pitch));
-    const fov = isSupersonic(me) ? CAM.fast : me.boosting ? CAM.fov + 4 : CAM.fov;
-    cam.fov += (fov - cam.fov) * (1 - Math.exp(-5 * dt));
+    cam.update(dt, me, pos, this.ballCam && !this.ballHidden ? ball : null, { supersonic: isSupersonic(me) });
     this.setFov(cam.fov);
-    cam.fresh = false;
     this.focus = pos;
   }
 
@@ -512,12 +485,18 @@ export class AyoMotorballScene extends Phaser.Scene {
     else {
       if (this.state !== 'intro') this.advance(dt);
       const k = this.acc / STEP;
-      views.forEach((v) => v.show(v.was, v.now, k, dt));
+      views.forEach((v) => {
+        v.show(v.was, v.now, k, dt);
+        this.streak(v, v.now);
+      });
       const b = this.ballNow.map((v, i) => this.ballWas[i] + (v - this.ballWas[i]) * k);
       world.showBall(b[0], b[1], b[2], b[3], b[4], b[5], match.phase === 'play' ? dt : 0, match.landing, !this.ballHidden);
+      this.ballStreak(b, !this.ballHidden);
       if (this.state === 'intro') this.orbit(40, 15, 0.14);
       else if (this.state === 'over' || this.state === 'standings') this.orbit(26, 9, 0.22, 0, 0);
       else this.followCamera(dt, b);
+      this.guides.update(dt, this.state === 'play' ? me : null);
+      this.ribbons.update(dt);
       if (this.state === 'intro') this.warmUp();
       if (this.state === 'goal' && this.stateTime > PARTY) this.startReplay();
       if (this.state === 'over' && this.stateTime > 3.2) this.showStandings();
@@ -539,6 +518,9 @@ export class AyoMotorballScene extends Phaser.Scene {
       const party = this.state === 'goal' || this.state === 'replay';
       world.setScreen(match.score, clock, party ? 'GOL!' : null, party ? TEAMS[match.goal?.team ?? 0].css : undefined);
     }
+    views.forEach((v, i) => world.lightGlass(i, v.pos.x, v.pos.y, v.pos.z, v.car === me ? '#ffd23f' : TEAMS[v.car.team].css, v.root.visible ? 1 : 0));
+    const at = world.ball.position;
+    world.lightGlass(views.length, at.x, at.y, at.z, world.ballTint, world.ball.visible ? 0.8 : 0);
     world.update(dt, this.focus, match.pads);
     world.render();
     world.camera.updateMatrixWorld();

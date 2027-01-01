@@ -24,7 +24,7 @@ const RED = { fill: 0x8e2a3a, border: '#ff5a5f' };
 
 const HELP = [
   ['STERZO', '#f4f4f4', 'pollice sinistro: la macchina va dove punti, e sale anche sulle pareti'],
-  ['TURBO', '#ffb01f', 'tienilo premuto. È lacca per mullet: si ricarica sulle piastre gialle e con le bombolette'],
+  ['TURBO', '#ffb01f', 'tienilo premuto. È lacca per mullet: si ricarica coi cristalli gialli e con le bombolette'],
   ['SALTO', '#5a9aff', 'due volte di fila col pollice in una direzione: capriola, il tiro più forte'],
   ['VOLO', '#6af08a', 'salta e tieni il turbo: il muso si alza verso il pallone'],
   ['SCONTRI', '#ff6a75', 'chi è colpito da un avversario a tutta velocità esplode e torna dopo un attimo'],

@@ -6,6 +6,7 @@ import { Hud } from '../ayoRoyale/hud.js';
 import { TEAMS } from './carModel.js';
 import { CAMERA_R, JUMP_R, TURBO_R } from './controls.js';
 import { GOAL, HX, HZ } from './field.js';
+import { CAR } from './physics.js';
 
 const MAP = { w: 62, h: 92 };
 const GOLD = COLORS.gold;
@@ -44,6 +45,7 @@ export class MotorHud extends Hud {
       this.drawButtons(dt, s);
       this.drawMap(s);
     }
+    this.drawSpeed(dt, s);
     this.drawScore(dt, s);
     this.drawMessages(dt);
     if (this.banner) this.drawBanner(dt);
@@ -55,6 +57,31 @@ export class MotorHud extends Hud {
       this.text(String(Math.ceil(s.countdown)), 0, 0, { size: 48, color: GOLD, outline: 8 });
       c.restore();
     }
+  }
+
+  // A velocità supersonica: righe che scappano dal centro verso i bordi.
+  drawSpeed(dt, { me, playing }) {
+    const { c, stage } = this;
+    const fast = playing && !(me.out > 0) && Math.hypot(me.vx, me.vy, me.vz) > CAR.supersonic;
+    this.rush = Math.max(0, Math.min(1, (this.rush ?? 0) + (fast ? dt * 5 : -dt * 4)));
+    if (this.rush < 0.02) return;
+    const { W, H } = stage;
+    c.fillStyle = '#ffffff';
+    for (let i = 0; i < 20; i++) {
+      // ogni riga ha il suo posto e il suo ritmo
+      const t = (this.time * (1.7 + (i % 5) * 0.3) + i * 0.37) % 1;
+      const a = ((i * 2.399) % (Math.PI * 2)) + Math.floor(this.time * 1.7 + i * 0.37) * 0.7;
+      const r0 = 0.62 + t * 0.45;
+      const [dx, dy] = [Math.cos(a), Math.sin(a)];
+      const at = (r, side) => [W / 2 + dx * r * W * 0.55 - dy * side, H / 2 + dy * r * H * 0.62 + dx * side];
+      c.globalAlpha = this.rush * 0.34 * Math.sin(t * Math.PI);
+      c.beginPath();
+      c.moveTo(...at(r0, 0));
+      c.lineTo(...at(r0 + 0.2, 1.6));
+      c.lineTo(...at(r0 + 0.2, -1.6));
+      c.fill();
+    }
+    c.globalAlpha = 1;
   }
 
   names({ views, me, world }) {
@@ -224,7 +251,9 @@ export class MotorHud extends Hud {
       const px = X(car.x);
       const py = Y(car.z);
       if (car === me) {
-        const a = Math.atan2(car.f[2], car.f[0]);
+        // dritto su per una parete il muso non ha una direzione in piano: resta l'ultima
+        if (Math.hypot(car.f[0], car.f[2]) > 0.3) this.heading = Math.atan2(car.f[2], car.f[0]);
+        const a = this.heading ?? 0;
         c.save();
         c.translate(px, py);
         c.rotate(a);

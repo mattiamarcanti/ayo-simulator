@@ -33,7 +33,7 @@ export class Match {
     this.cars = roster.map((r, index) => ({
       ...r, index, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, f: [0, 0, 1], u: [0, 1, 0], boost: START_BOOST, grounded: true,
       steer: 0, flip: null, drift: false, boosting: false, held: false, canFlip: false, jumped: false, sinceJump: 9, out: 0,
-      input: { x: 0, z: 0, jump: false, boost: false },
+      input: { x: 0, z: 0, wish: null, up: null, jump: false, boost: false },
       goals: 0, assists: 0, saves: 0, shots: 0, touches: 0, demos: 0,
     }));
     this.player = this.cars.find((c) => c.isPlayer) ?? null;
@@ -89,7 +89,7 @@ export class Match {
       x, y: 0, z, vx: 0, vy: 0, vz: 0, f: [(tx - x) / d, 0, (tz - z) / d], u: [0, 1, 0], grounded: true, steer: 0, flip: null,
       drift: false, boosting: false, canFlip: false, jumped: false, out: 0,
     });
-    Object.assign(car.input, { x: 0, z: 0, jump: false, boost: false });
+    Object.assign(car.input, { x: 0, z: 0, wish: null, jump: false, boost: false });
   }
 
   // Dopo il gol (e il replay): si riparte, o la partita è finita.
@@ -142,7 +142,7 @@ export class Match {
         if (car.out <= 0) this.respawn(car);
         continue;
       }
-      if (!playing) Object.assign(car.input, { x: 0, z: 0, jump: false, boost: false });
+      if (!playing) Object.assign(car.input, { x: 0, z: 0, wish: null, jump: false, boost: false });
       stepCar(car, dt, ball, (type, force) => this.on(type, { car, force }));
       if (playing) this.collect(car);
     }

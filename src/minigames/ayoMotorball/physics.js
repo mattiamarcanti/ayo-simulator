@@ -54,6 +54,14 @@ function toward(a, b, max, spare) {
   return norm(rotate(a, k, Math.min(angle, max)));
 }
 
+// Porta il vettore v dal piano con normale a (quello della telecamera) al piano con normale b (quello sotto le ruote).
+function carry(v, a, b) {
+  const k = cross(a, b);
+  const l = len(k);
+  if (l < 1e-4) return v;
+  return rotate(v, [k[0] / l, k[1] / l, k[2] / l], Math.atan2(l, dot(a, b)));
+}
+
 // Rimette `f` ad angolo retto con `u`.
 function square(car) {
   const d = dot(car.f, car.u);
@@ -119,7 +127,8 @@ export function stepBall(b, dt) {
 
 // ------------------------------------------------------------------ macchine
 
-// Un passo della macchina. car.input = { x, z (direzione voluta nel mondo, lunga al massimo 1), jump, boost };
+// Un passo della macchina. car.input = { x, z (direzione voluta nel mondo, lunga al massimo 1), wish e up (la stessa
+// direzione sul piano della telecamera, [x, y, z], e il "sopra" della telecamera; null per il computer), jump, boost };
 // ball: dove puntare il muso volando col turbo; on(tipo): salti, capriole, atterraggi.
 export function stepCar(car, dt, ball, on) {
   const { input } = car;
@@ -196,8 +205,9 @@ export function stepCar(car, dt, ball, on) {
       car.vy *= k;
       car.vz *= k;
     }
-    // su una parete, da fermi si cade
-    if (S.y < 0.3 && after < 6) {
+    // su una parete si resta attaccati finché si guida; lasciando il pollice si rallenta e si cade
+    const pushed = Math.hypot(car.input.x, car.input.z) > 0.05;
+    if (S.y < 0.3 && after < (pushed ? 1.5 : 6)) {
       car.grounded = false;
       car.jumped = false;
       car.canFlip = true;
@@ -252,7 +262,8 @@ function ground(car, dt, ix, iz, m, boosting) {
   const v = [car.vx, car.vy, car.vz];
   const speed = len(v);
   if (m > 0.05) {
-    const t = norm(onSurface(ix, iz, n));
+    const { wish, up } = car.input;
+    const t = norm(wish ? carry(wish, up, n) : onSurface(ix, iz, n));
     err = Math.atan2(dot(cross(car.f, t), car.u), dot(car.f, t));
     // da fermi gira poco, veloce fa curve più larghe; con una svolta stretta derapa
     const rate = (3.9 - 1.8 * Math.min(1, speed / CAR.boostMax)) * clamp(speed / 5, 0.35, 1) * (Math.abs(err) > 0.9 ? 1.35 : 1);
@@ -301,11 +312,12 @@ function air(car, dt, ix, iz, m, boosting, ball) {
   }
   // il tetto torna in su, o verso la superficie su cui si sta per atterrare
   surface(car.x, car.y, car.z, S);
-  const near = S.d < 3.5 && car.vx * S.x + car.vy * S.y + car.vz * S.z < 0 && S.y > -0.3 && !boosting;
+  const closing = -(car.vx * S.x + car.vy * S.y + car.vz * S.z);
+  const near = S.y > -0.3 && (boosting ? S.d < 2.2 && closing > 5 : S.d < 3.5 && closing > 0);
   const want = near ? [S.x, S.y, S.z] : [0, 1, 0];
   const d = dot(want, car.f);
   const up = [want[0] - car.f[0] * d, want[1] - car.f[1] * d, want[2] - car.f[2] * d];
-  if (len(up) > 0.05) car.u = toward(car.u, norm(up), 6 * dt, car.f);
+  if (len(up) > 0.05) car.u = toward(car.u, norm(up), 4 * dt, car.f);
   if (near) car.u = toward(car.u, want, 7 * dt, car.f);
   square(car);
   if (boosting) {

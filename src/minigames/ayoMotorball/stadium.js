@@ -6,7 +6,7 @@ import { isRtl, tr } from '../../i18n.js';
 import { fontFor } from '../../ui/text.js';
 import { AYO_ID, faceTexture } from '../../characters.js';
 import { image } from '../ayoKart/landKit.js';
-import { grassTexture, rng } from '../ayoKart/textures.js';
+import { rng } from '../ayoKart/textures.js';
 import { KartWorld } from '../ayoKart/world.js';
 import { TEAMS } from './carModel.js';
 import { BALL_R, CORNER, FILLET, GOAL, HX, HY, HZ, PADS } from './field.js';
@@ -15,11 +15,11 @@ import { BALL_R, CORNER, FILLET, GOAL, HX, HY, HZ, PADS } from './field.js';
 export const LOOKS = [
   {
     name: 'Giorno', sky: { zenith: '#2f86e8', horizon: '#bfe6ff', haze: '#e9f6ff', ground: '#5f8f52' }, sun: '#fff1d8', power: 2.5, dir: [0.42, 0.78, 0.35],
-    hemi: ['#d6ecff', '#6f8a55', 0.95], crowd: 0.95, lamps: 0.25, grass: '#ffffff',
+    hemi: ['#d6ecff', '#5d7a48', 0.72], crowd: 0.95, lamps: 0.25, grass: '#ffffff',
   },
   {
     name: 'Tramonto', sky: { zenith: '#3c3a86', horizon: '#ff9a5c', haze: '#ffc27a', ground: '#7a6a4a' }, sun: '#ffc890', power: 2.3, dir: [0.62, 0.5, 0.35],
-    hemi: ['#ffc9b0', '#5f6a50', 0.85], crowd: 0.72, lamps: 0.7, grass: '#fff0dc',
+    hemi: ['#ffc9b0', '#55603f', 0.72], crowd: 0.72, lamps: 0.7, grass: '#fff0dc',
   },
   {
     name: 'Notte', sky: { zenith: '#060a20', horizon: '#1b2a5c', haze: '#2a3a78', ground: '#24344a' }, sun: '#dfe8ff', power: 2.1, dir: [0.3, 0.86, 0.3],
@@ -29,6 +29,7 @@ export const LOOKS = [
 
 const STAND = 12; // metri tra le pareti e i cartelloni: lì può stare la telecamera
 const SCREEN = { w: 512, h: 224 };
+const SPOTS = 7; // macchine e pallone: il vetro si accende dove sono vicini
 
 const mixColor = (THREE, a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k);
 
@@ -215,6 +216,45 @@ export class StadiumWorld extends KartWorld {
     this.scene.add(ground);
   }
 
+  // Erba vista da vicino: tanti fili di verdi diversi, che si ripetono ogni 5 metri senza giunture.
+  lawnTexture() {
+    const r = rng(23);
+    return image(this.THREE, 512, 512, (c) => {
+      c.fillStyle = '#2f8a33';
+      c.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 70; i++) {
+        const [x, y, d] = [r() * 512, r() * 512, 40 + r() * 70];
+        for (const ox of [-512, 0, 512]) {
+          for (const oy of [-512, 0, 512]) {
+            const g = c.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, d);
+            const tone = i % 2 ? '120,200,80' : '10,70,30';
+            g.addColorStop(0, `rgba(${tone},0.13)`);
+            g.addColorStop(1, `rgba(${tone},0)`);
+            c.fillStyle = g;
+            c.fillRect(x + ox - d, y + oy - d, d * 2, d * 2);
+          }
+        }
+      }
+      c.lineWidth = 1.6;
+      const greens = ['#256f2b', '#2c8030', '#3a9a3a', '#4bb045', '#66c552', '#1f6328'];
+      for (let i = 0; i < 9000; i++) {
+        const [x, y] = [r() * 512, r() * 512];
+        c.strokeStyle = greens[Math.floor(r() * greens.length)];
+        c.globalAlpha = 0.35 + r() * 0.5;
+        const [dx, dy] = [(r() - 0.5) * 7, -4 - r() * 8];
+        for (const ox of x > 500 ? [0, -512] : x < 12 ? [0, 512] : [0]) {
+          for (const oy of y < 14 ? [0, 512] : [0]) {
+            c.beginPath();
+            c.moveTo(x + ox, y + oy);
+            c.lineTo(x + ox + dx, y + oy + dy);
+            c.stroke();
+          }
+        }
+      }
+      c.globalAlpha = 1;
+    });
+  }
+
   // Campo, bordi, vetro e porte.
   buildRoad() {
     const THREE = this.THREE;
@@ -222,9 +262,9 @@ export class StadiumWorld extends KartWorld {
     // erba: il campo fino alla curva, più la striscia che entra in ogni porta
     const shape = new THREE.Shape(ring.slice(0, -1).map((p) => new THREE.Vector2(p.x + p.nx * (CORNER - FILLET), -(p.z + p.nz * (CORNER - FILLET)))));
     const grassGeo = new THREE.ShapeGeometry(shape);
-    const grass = grassTexture();
-    grass.repeat.set(1 / 7, 1 / 7);
-    const grassMat = new THREE.MeshStandardMaterial({ map: grass, color: new THREE.Color('#5ec450').multiply(new THREE.Color(this.look.grass)), roughness: 0.95 });
+    const grass = this.lawnTexture();
+    grass.repeat.set(1 / 5, 1 / 5);
+    const grassMat = new THREE.MeshStandardMaterial({ map: grass, color: this.look.grass, roughness: 0.9 });
     grassGeo.rotateX(-Math.PI / 2);
     this.add(grassGeo, grassMat, { shadow: true });
     for (const s of [-1, 1]) {
@@ -246,44 +286,81 @@ export class StadiumWorld extends KartWorld {
     }
     // il buco delle porte
     const mouth = (p, q, a, b) => p.end && q.end && Math.sign(p.z) === Math.sign(q.z) && Math.max(Math.abs(p.x), Math.abs(q.x)) <= GOAL.x + 0.01 && Math.max(a[1], b[1]) <= GOAL.y + 0.01;
+    // pannelli chiari e scuri con le giunture; a parte, le luci: frecce che salgono e fili luminosi
+    const arrows = (c, colors) => {
+      colors.forEach((fill, k) => {
+        c.fillStyle = fill;
+        for (const x of [64, 192]) {
+          const y = 92 - k * 26;
+          c.beginPath();
+          c.moveTo(x - 30, y + 14);
+          c.lineTo(x, y - 6);
+          c.lineTo(x + 30, y + 14);
+          c.lineTo(x + 30, y + 24);
+          c.lineTo(x, y + 4);
+          c.lineTo(x - 30, y + 24);
+          c.fill();
+        }
+      });
+    };
     const panels = image(THREE, 256, 128, (c) => {
-      c.fillStyle = '#c9ced8';
+      const g = c.createLinearGradient(0, 0, 0, 128);
+      g.addColorStop(0, '#8f97ad');
+      g.addColorStop(0.55, '#c3c9d8');
+      g.addColorStop(1, '#7d869c');
+      c.fillStyle = g;
       c.fillRect(0, 0, 256, 128);
-      c.fillStyle = '#b4bac8';
-      c.fillRect(0, 64, 256, 64);
-      c.fillStyle = '#8f96a8';
-      for (const x of [0, 128]) c.fillRect(x, 0, 3, 128);
-      c.fillRect(0, 62, 256, 3);
-      c.fillStyle = '#ffffff';
-      c.fillRect(0, 4, 256, 9); // filo luminoso in alto
-      c.fillStyle = '#e4e8f0';
-      for (let k = 0; k < 8; k++) {
+      for (const x of [0, 128]) {
+        c.fillStyle = 'rgba(20,24,44,0.75)';
+        c.fillRect(x, 0, 4, 128);
+        c.fillStyle = 'rgba(255,255,255,0.5)';
+        c.fillRect(x + 4, 0, 2, 128);
+        // incavo esagonale attorno alle frecce
+        c.fillStyle = 'rgba(20,24,44,0.42)';
         c.beginPath();
-        c.moveTo(k * 32 + 6, 54);
-        c.lineTo(k * 32 + 18, 54);
-        c.lineTo(k * 32 + 28, 26);
-        c.lineTo(k * 32 + 16, 26);
+        c.moveTo(x + 22, 14);
+        c.lineTo(x + 106, 14);
+        c.lineTo(x + 120, 64);
+        c.lineTo(x + 106, 118);
+        c.lineTo(x + 22, 118);
+        c.lineTo(x + 8, 64);
         c.fill();
       }
+      c.fillStyle = 'rgba(20,24,44,0.6)';
+      c.fillRect(0, 0, 256, 7);
+      c.fillRect(0, 121, 256, 7);
+    });
+    const lights = image(THREE, 256, 128, (c) => {
+      c.fillStyle = '#000000';
+      c.fillRect(0, 0, 256, 128);
+      arrows(c, ['#ffffff', '#9a9a9a', '#4a4a4a']);
+      c.fillStyle = '#ffffff';
+      c.fillRect(0, 123, 256, 3);
     });
     const [blue, red] = TEAMS.map((t) => new THREE.Color(t.deep));
+    const [lb, lr] = TEAMS.map((t) => new THREE.Color(t.css));
+    const curveGeo = this.around(curve, { tile: 8, color: (p) => this.half(p.z + p.nz * CORNER, '#8b95b0', blue, red), skip: mouth, normal: (p, off, y) => [(-p.nx * (off + FILLET)) / FILLET, (FILLET - y) / FILLET, (-p.nz * (off + FILLET)) / FILLET] });
+    this.add(curveGeo, new THREE.MeshStandardMaterial({ map: panels, vertexColors: true, roughness: 0.38, metalness: 0.25 }), { shadow: true });
+    // le luci dei pannelli, che corrono piano verso l'alto
+    this.curveLights = new THREE.MeshBasicMaterial({ map: lights, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    this.add(this.around(curve, { tile: 8, color: (p) => this.half(p.z + p.nz * CORNER, '#ffffff', lb, lr).multiplyScalar(0.55), skip: mouth }), this.curveLights, { order: 1 });
+    // dove finisce l'erba: un filo di luce, che si vede anche da fuori quando la telecamera è oltre il bordo
     this.add(
-      this.around(curve, { tile: 8, color: (p) => this.half(p.z + p.nz * CORNER, '#9aa4bc', blue, red), skip: mouth, normal: (p, off, y) => [(-p.nx * (off + FILLET)) / FILLET, (FILLET - y) / FILLET, (-p.nz * (off + FILLET)) / FILLET] }),
-      new THREE.MeshStandardMaterial({ map: panels, vertexColors: true, roughness: 0.45, metalness: 0.15 }), { shadow: true },
+      this.around([[-FILLET - 0.02, 0.03], [-FILLET + 0.2, 0.04]], { color: (p) => this.half(p.z + p.nz * CORNER, '#ffffff', lb, lr), skip: mouth }),
+      new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }),
     );
     // filo di luce dove comincia il vetro
-    const [lb, lr] = TEAMS.map((t) => new THREE.Color(t.css));
     this.add(
-      this.around([[-0.03, FILLET - 0.1], [-0.03, FILLET + 0.12]], { color: (p) => this.half(p.z + p.nz * CORNER, '#ffffff', lb, lr), skip: mouth }),
+      this.around([[-0.03, FILLET - 0.12], [-0.03, FILLET + 0.14]], { color: (p) => this.half(p.z + p.nz * CORNER, '#ffffff', lb, lr), skip: mouth }),
       new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
     );
 
     // vetro a esagoni, fino al soffitto
     const hex = alphaImage(THREE, 256, 256, (c) => {
       c.clearRect(0, 0, 256, 256);
-      c.fillStyle = 'rgba(255,255,255,0.05)';
+      c.fillStyle = 'rgba(255,255,255,0.07)';
       c.fillRect(0, 0, 256, 256);
-      c.strokeStyle = 'rgba(255,255,255,0.5)';
+      c.strokeStyle = 'rgba(255,255,255,0.6)';
       c.lineWidth = 2;
       const [w, h] = [256 / 3, 64]; // tre esagoni in larghezza, quattro in altezza
       for (let y = -1; y < 5; y++) {
@@ -304,9 +381,84 @@ export class StadiumWorld extends KartWorld {
     }
     this.add(
       this.around(wall, { tile: 8, color: (p) => this.half(p.z + p.nz * CORNER, '#e8f0ff', lb, lr), skip: mouth }),
-      new THREE.MeshBasicMaterial({ map: hex, vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false, fog: false }), { order: 1 },
+      (this.glass = this.glassMaterial(hex)), { order: 1 },
     );
+    this.add(this.ceilingGeometry(lb, lr), this.glass, { order: 1 });
+    // tre fili orizzontali sul vetro: fanno capire quanto si è in alto
+    const mark = (y, h, o) => this.add(
+      this.around([[-0.02, y], [-0.02, y + h]], { color: (p) => this.half(p.z + p.nz * CORNER, '#ffffff', lb, lr), skip: y < GOAL.y ? mouth : null }),
+      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: o, depthWrite: false, toneMapped: false, fog: false }), { order: 1 },
+    );
+    mark(GOAL.y + 0.4, 0.1, 0.5);
+    mark(HY - FILLET, 0.16, 0.7);
     for (const s of [-1, 1]) this.buildGoal(s);
+  }
+
+  // Soffitto: gli stessi esagoni del vetro, stesi in piano (si vede solo da sotto).
+  ceilingGeometry(blue, red) {
+    const THREE = this.THREE;
+    const ring = this.outline();
+    const off = CORNER - FILLET;
+    const [pos, uv, col] = [[], [], []];
+    const point = (x, z) => {
+      pos.push(x, HY, z);
+      uv.push(x / 8, z / 8);
+      const c = this.half(z, '#e8f0ff', blue, red);
+      col.push(c.r, c.g, c.b);
+    };
+    const edge = (p, k) => [(p.x + p.nx * off) * k, (p.z + p.nz * off) * k];
+    // a fasce dal centro, così i colori delle due metà restano giusti
+    const steps = 5;
+    for (let i = 0; i + 1 < ring.length; i++) {
+      for (let j = 0; j < steps; j++) {
+        const [a, b] = [edge(ring[i], j / steps), edge(ring[i + 1], j / steps)];
+        const [c, d] = [edge(ring[i], (j + 1) / steps), edge(ring[i + 1], (j + 1) / steps)];
+        for (const q of j ? [a, c, d, a, d, b] : [a, c, d]) point(...q);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    // dalla parte che guarda in giù
+    const [x1, z1, x2, z2] = [pos[3] - pos[0], pos[5] - pos[2], pos[6] - pos[0], pos[8] - pos[2]];
+    if (z1 * x2 - x1 * z2 > 0) {
+      for (const [name, n] of [['position', 3], ['uv', 2], ['color', 3]]) {
+        const v = g.attributes[name].array;
+        for (let i = 0; i < v.length; i += n * 3) for (let k = 0; k < n; k++) [v[i + k], v[i + n + k]] = [v[i + n + k], v[i + k]];
+      }
+    }
+    return g;
+  }
+
+  // Vetro: esagoni appena visibili, che si accendono attorno a macchine e pallone (spots: x, y, z, quanto; tints: colori).
+  glassMaterial(map) {
+    const { THREE } = this;
+    this.spots = Array.from({ length: SPOTS }, () => new THREE.Vector4(0, -99, 0, 0));
+    this.tints = Array.from({ length: SPOTS }, () => new THREE.Color('#ffffff'));
+    const m = new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false, fog: false, toneMapped: false });
+    m.onBeforeCompile = (s) => {
+      s.uniforms.spots = { value: this.spots };
+      s.uniforms.tints = { value: this.tints };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying vec3 vAt;\nuniform vec4 spots[${SPOTS}];\nuniform vec3 tints[${SPOTS}];`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          for (int i = 0; i < ${SPOTS}; i++) {
+            float k = 1.0 - min(1.0, distance(vAt, spots[i].xyz) / 9.0);
+            k = k * k * spots[i].w;
+            diffuseColor.rgb = mix(diffuseColor.rgb, tints[i], min(1.0, k * 2.0));
+            diffuseColor.a += k * (0.16 + diffuseColor.a * 2.2);
+          }
+          diffuseColor.a = min(diffuseColor.a, 0.9);`);
+    };
+    return m;
+  }
+
+  // Chi è vicino al vetro in questo fotogramma: i colori e i posti di macchine e pallone.
+  lightGlass(i, x, y, z, color, power = 1) {
+    this.spots[i].set(x, y, z, power);
+    this.tints[i].set(color);
   }
 
   // Righe del campo, strisce dell'erba tagliata e Ayo a centrocampo, su un velo trasparente sopra l'erba.
@@ -320,19 +472,28 @@ export class StadiumWorld extends KartWorld {
     const tex = alphaImage(THREE, Math.round(W * S), Math.round(L * S), (c) => {
       const X = (x) => (x + W / 2) * S;
       const Y = (z) => (z + L / 2) * S;
+      // erba tagliata: fasce dritte, incrociate con fasce oblique più leggere
       for (let i = 0; i < 16; i++) {
-        c.fillStyle = i % 2 ? 'rgba(255,255,255,0.07)' : 'rgba(0,30,10,0.1)';
+        c.fillStyle = i % 2 ? 'rgba(190,255,120,0.13)' : 'rgba(0,30,20,0.2)';
         c.fillRect(0, (i * L * S) / 16, W * S, (L * S) / 16);
       }
-      for (const [s, t] of [[1, TEAMS[0]], [-1, TEAMS[1]]]) {
-        const g = c.createLinearGradient(0, Y(s * 14), 0, Y(s * HZ));
-        g.addColorStop(0, `${t.deep}00`);
-        g.addColorStop(1, `${t.deep}66`);
-        c.fillStyle = g;
-        c.fillRect(0, s > 0 ? Y(14) : 0, W * S, (HZ - 14) * S);
+      c.save();
+      c.translate((W * S) / 2, (L * S) / 2);
+      c.rotate(Math.PI / 4);
+      for (let i = -12; i < 12; i += 2) {
+        c.fillStyle = 'rgba(210,255,150,0.05)';
+        c.fillRect(i * 6.5 * S, -L * S, 6.5 * S, L * 2 * S);
       }
-      c.strokeStyle = c.fillStyle = 'rgba(255,255,255,0.9)';
-      c.lineWidth = 0.32 * S;
+      c.restore();
+      for (const [s, t] of [[1, TEAMS[0]], [-1, TEAMS[1]]]) {
+        const g = c.createLinearGradient(0, Y(s * 30), 0, Y(s * HZ));
+        g.addColorStop(0, `${t.deep}00`);
+        g.addColorStop(1, `${t.deep}70`);
+        c.fillStyle = g;
+        c.fillRect(0, s > 0 ? Y(30) : 0, W * S, (HZ - 30) * S);
+      }
+      c.strokeStyle = c.fillStyle = 'rgba(255,255,255,0.95)';
+      c.lineWidth = 0.36 * S;
       const rect = (x0, z0, x1, z1) => c.strokeRect(X(x0), Y(z0), (x1 - x0) * S, (z1 - z0) * S);
       c.beginPath();
       c.moveTo(0, Y(0));
@@ -459,20 +620,26 @@ export class StadiumWorld extends KartWorld {
   buildFeatures() {
     const THREE = this.THREE;
     this.pads = PADS.map((p) => ({ ...p, on: 1 }));
-    // piastre piccole: dischi luminosi
+    const halo = this.glowTexture();
+    // piastre piccole: esagoni scuri col cuore acceso e un alone basso
     const small = this.pads.filter((p) => !p.big);
-    const disc = new THREE.CylinderGeometry(0.85, 1, 0.1, 20);
-    this.padDiscs = this.instance(disc, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4, metalness: 0.4 }), small.map((p) => this.matrix(p.x, 0.05, p.z)), { shadow: false });
     small.forEach((p, i) => { p.i = i; });
-    const gold = new THREE.Color('#ffb01f');
-    small.forEach((p) => this.padDiscs.setColorAt(p.i, gold));
-    this.padGlow = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.62, 0.85, 0.9, 18, 1, true),
-      new THREE.MeshBasicMaterial({ map: this.fadeTexture(), color: '#ffc23f', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
-      small.length,
-    );
-    this.padGlow.frustumCulled = false;
-    this.scene.add(this.padGlow);
+    const at = (y) => small.map((p) => this.matrix(p.x, y, p.z));
+    const metal = new THREE.MeshStandardMaterial({ color: '#39405a', roughness: 0.4, metalness: 0.6 });
+    this.instance(new THREE.CylinderGeometry(1.0, 1.2, 0.1, 6), metal, at(0.05), { shadow: false });
+    this.instance(new THREE.TorusGeometry(0.92, 0.05, 6, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6), new THREE.MeshBasicMaterial({ color: '#ff9a1f', toneMapped: false }), at(0.11), { shadow: false });
+    const lit = (geo, opacity, color = '#ffc23f') => {
+      const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: halo, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), small.length);
+      m.frustumCulled = false;
+      m.renderOrder = 2;
+      this.scene.add(m);
+      return m;
+    };
+    this.padGlow = lit(new THREE.PlaneGeometry(5, 5).rotateX(-Math.PI / 2), 0.7);
+    // la gemma che si raccoglie
+    this.padGems = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.34), new THREE.MeshStandardMaterial({ color: '#ffb01f', emissive: '#ff9a10', emissiveIntensity: 0.9, roughness: 0.2, metalness: 0.3, flatShading: true }), small.length);
+    this.padGems.frustumCulled = false;
+    this.scene.add(this.padGems);
     // grandi: bombolette di lacca che girano
     const can = this.merge([
       { geo: new THREE.CylinderGeometry(0.55, 0.55, 1.7, 22), color: '#ff5ab4' },
@@ -483,21 +650,47 @@ export class StadiumWorld extends KartWorld {
       { geo: new THREE.BoxGeometry(0.12, 0.1, 0.16), color: '#ffffff', matrix: new THREE.Matrix4().makeTranslation(0, 1.3, 0.2) },
     ]);
     const canMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.06 });
-    const base = new THREE.CylinderGeometry(1.9, 2.1, 0.12, 30);
-    const baseMat = new THREE.MeshStandardMaterial({ color: '#ffb01f', roughness: 0.35, metalness: 0.4, emissive: '#ff8a00', emissiveIntensity: 0.5 });
-    const beam = new THREE.CylinderGeometry(1.5, 1.8, 3.4, 26, 1, true);
-    for (const p of this.pads.filter((q) => q.big)) {
-      p.can = new THREE.Mesh(can, canMat);
-      p.can.castShadow = true;
-      p.can.position.set(p.x, 1.7, p.z);
-      p.base = new THREE.Mesh(base, baseMat);
-      p.base.position.set(p.x, 0.06, p.z);
-      p.base.receiveShadow = true;
-      p.beam = new THREE.Mesh(beam, this.padGlow.material);
-      p.beam.position.set(p.x, 1.7, p.z);
-      this.scene.add(p.can, p.base, p.beam);
-    }
+    const base = this.merge([
+      { geo: new THREE.CylinderGeometry(2.0, 2.3, 0.14, 8), color: '#39405a' },
+      { geo: new THREE.CylinderGeometry(1.2, 1.2, 0.2, 24), color: '#22263a' },
+    ]);
+    const baseMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.6 });
+    const neon = new THREE.MeshBasicMaterial({ color: '#ffb01f', toneMapped: false });
+    const hoop = new THREE.TorusGeometry(1.75, 0.07, 8, 40);
+    const orbit = new THREE.TorusGeometry(1.25, 0.045, 8, 36);
+    const beam = new THREE.CylinderGeometry(1.15, 1.6, 3.2, 26, 1, true);
+    const beamMat = new THREE.MeshBasicMaterial({ map: this.fadeTexture(), color: '#ffae2f', transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    const haloMat = new THREE.MeshBasicMaterial({ map: halo, color: '#ffb52f', transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const haloGeo = new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2);
+    // ogni pezzo è un disegno solo per tutte e sei le bombolette
+    const big = this.pads.filter((p) => p.big);
+    big.forEach((p, i) => { p.i = i; });
+    const still = (y) => big.map((p) => this.matrix(p.x, y, p.z));
+    this.instance(base, baseMat, still(0.06), { shadow: false });
+    this.instance(hoop.rotateX(Math.PI / 2), neon, still(0.15), { shadow: false });
+    // questi si muovono, e spariscono quando la bomboletta è presa (update)
+    const live = (geo, mat, order = 0) => {
+      const m = this.instance(geo, mat, still(0), { shadow: mat === canMat });
+      m.frustumCulled = false;
+      m.renderOrder = order;
+      return m;
+    };
+    this.cans = { can: live(can, canMat), orbit: live(orbit, neon), beam: live(beam, beamMat), halo: live(haloGeo, haloMat, 2) };
     this.buildBall();
+  }
+
+  // Macchia di luce tonda, sfumata.
+  glowTexture() {
+    this.glowTex ??= alphaImage(this.THREE, 128, 128, (c) => {
+      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,0.95)');
+      g.addColorStop(0.3, 'rgba(255,255,255,0.42)');
+      g.addColorStop(0.65, 'rgba(255,255,255,0.1)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 128);
+    });
+    return this.glowTex;
   }
 
   // Sfumatura dal basso (pieno) all'alto (niente), per i fasci di luce.
@@ -580,40 +773,88 @@ export class StadiumWorld extends KartWorld {
     const THREE = this.THREE;
     const r = rng(77);
     const shade = this.look.crowd;
-    // il pubblico: tre file per immagine, azzurri dietro alla porta di Ayo e rossi dall'altra
-    const crowd = image(THREE, 512, 192, (c) => {
-      c.fillStyle = '#3c435c';
-      c.fillRect(0, 0, 512, 192);
+    // il pubblico: quattro file per immagine, su gradinate scure, con una scala ogni tanto
+    const crowd = image(THREE, 1024, 512, (c) => {
       const skins = ['#f1c9a5', '#d9a07a', '#a86b45', '#6b4228', '#ffdcbc'];
-      const shirts = ['#ffffff', '#ffffff', '#e8ecf4', '#ffe79a', '#cfd6e6', '#aab4cc'];
-      for (let row = 0; row < 3; row++) {
-        c.fillStyle = '#2b3148';
-        c.fillRect(0, row * 64 + 54, 512, 10);
-        for (let x = 6; x < 506; x += 21 + Math.floor(r() * 4)) {
-          const y = row * 64 + 8 + Math.floor(r() * 5);
+      const shirts = ['#ffffff', '#f2f4fa', '#ffffff', '#ffe08a', '#d5dcec', '#9aa6c4'];
+      const hairs = ['#2a1c14', '#5a3a20', '#1a1a1e', '#c89a4a', '#3a2a22'];
+      for (let row = 0; row < 4; row++) {
+        const y0 = row * 128;
+        c.fillStyle = '#232a44';
+        c.fillRect(0, y0, 1024, 128);
+        c.fillStyle = '#161b30';
+        c.fillRect(0, y0 + 104, 1024, 24);
+        c.fillStyle = '#4a557c';
+        c.fillRect(0, y0 + 102, 1024, 4);
+        for (let x = 74; x < 1000; x += 40) {
+          // seggiolino, spalle e braccia, testa, capelli
+          c.fillStyle = '#35406a';
+          c.fillRect(x - 3, y0 + 62, 34, 40);
+          if (r() < 0.08) continue;
+          const px = x + Math.floor(r() * 5) - 2;
+          const y = y0 + 12 + Math.floor(r() * 12);
           const skin = skins[Math.floor(r() * skins.length)];
           c.fillStyle = shirts[Math.floor(r() * shirts.length)];
-          c.fillRect(x - 2, y + 18, 18, 30);
-          if (r() < 0.35) for (const a of [-5, 15]) c.fillRect(x + a, y + 2, 5, 20);
+          c.beginPath();
+          c.roundRect?.(px - 2, y + 36, 32, 62, 9);
+          c.fill();
+          if (r() < 0.4) {
+            for (const a of [-4, 24]) c.fillRect(px + a, y + 8, 8, 40);
+            c.fillStyle = skin;
+            for (const a of [-4, 24]) c.fillRect(px + a, y, 8, 10);
+          }
           c.fillStyle = skin;
-          c.fillRect(x + 2, y + 2, 11, 15);
-          c.fillStyle = ['#2a1c14', '#5a3a20', '#1a1a1e', '#c89a4a'][Math.floor(r() * 4)];
-          c.fillRect(x + 1, y - 1, 13, 6);
+          c.beginPath();
+          c.arc(px + 14, y + 22, 12, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = hairs[Math.floor(r() * hairs.length)];
+          c.beginPath();
+          c.arc(px + 14, y + 19, 12.5, Math.PI, Math.PI * 2);
+          c.fill();
         }
+        // scala
+        c.fillStyle = '#8d97b4';
+        c.fillRect(8, y0, 50, 128);
+        c.fillStyle = '#6a7596';
+        for (let k = 0; k < 4; k++) c.fillRect(8, y0 + k * 32 + 22, 50, 10);
+        c.fillStyle = '#ffd23f';
+        c.fillRect(4, y0, 4, 128);
+        c.fillRect(58, y0, 4, 128);
       }
     });
     this.crowdTex = crowd;
-    const [blue, red] = TEAMS.map((t) => mixColor(THREE, t.css, '#ffffff', 0.25).multiplyScalar(shade));
-    const grey = new THREE.Color('#ffffff').multiplyScalar(shade);
+    const [blue, red] = TEAMS.map((t) => mixColor(THREE, t.css, '#ffffff', 0.32).multiplyScalar(shade * 0.78));
+    const grey = new THREE.Color('#ffffff').multiplyScalar(shade * 0.78);
     const tint = (p) => this.half((p.z + p.nz * CORNER) * 0.5, grey, blue, red);
     const crowdMat = new THREE.MeshBasicMaterial({ map: crowd, vertexColors: true });
-    this.add(this.around([[STAND + 1, 2.2, 0], [STAND + 25, 19, 6]], { tile: 12, color: tint }), crowdMat);
-    this.add(this.around([[STAND + 27, 24, 0], [STAND + 49, 43, 6]], { tile: 12, color: tint }), crowdMat);
+    this.add(this.around([[STAND + 1, 2.2, 0], [STAND + 25, 19, 3.5]], { tile: 16, color: tint }), crowdMat);
+    this.add(this.around([[STAND + 27, 24, 0], [STAND + 49, 43, 3.5]], { tile: 16, color: tint }), crowdMat);
     // cemento: parapetti, corridoi e retro
     const concrete = new THREE.MeshStandardMaterial({ color: this.look.stars ? '#5a6480' : '#aab0bf', roughness: 0.9, side: THREE.DoubleSide });
-    this.add(this.around([[0.6, -0.1], [STAND, -0.1]]), new THREE.MeshStandardMaterial({ color: this.look.stars ? '#2a3350' : '#6a7386', roughness: 0.95, side: THREE.DoubleSide }), { shadow: true });
+    // corridoio scuro attorno al campo, anche sotto alla curva (da fuori la curva non si vede)
+    const tiles = image(THREE, 128, 128, (c) => {
+      c.fillStyle = '#2b3557';
+      c.fillRect(0, 0, 128, 128);
+      c.fillStyle = '#344069';
+      c.beginPath();
+      c.moveTo(0, 128);
+      c.lineTo(64, 64);
+      c.lineTo(128, 128);
+      c.moveTo(0, 64);
+      c.lineTo(64, 0);
+      c.lineTo(128, 64);
+      c.lineTo(128, 96);
+      c.lineTo(64, 32);
+      c.lineTo(0, 96);
+      c.fill();
+      c.strokeStyle = '#4a5a8c';
+      c.lineWidth = 3;
+      c.strokeRect(0, 0, 128, 128);
+    });
+    this.add(this.around([[-FILLET, -0.06, 0], [STAND, -0.06, (STAND + FILLET) / 4]], { tile: 4, color: (p) => this.half(p.z + p.nz * CORNER, '#ffffff', ...TEAMS.map((t) => mixColor(THREE, '#ffffff', t.css, 0.35))).multiplyScalar(this.look.stars ? 0.55 : 0.85) }), new THREE.MeshBasicMaterial({ map: tiles, vertexColors: true, side: THREE.DoubleSide }));
     this.add(this.around([[STAND + 25, 19], [STAND + 26.5, 19], [STAND + 26.5, 21]]), concrete);
-    this.add(this.around([[STAND + 49, 43], [STAND + 52, 43], [STAND + 52, 52], [STAND + 30, 55], [STAND + 30, 56], [STAND + 54, 53.5], [STAND + 54, 0]]), concrete);
+    this.add(this.around([[STAND + 49, 43], [STAND + 52, 43], [STAND + 52, 52]]), concrete);
+    this.buildRoof();
     // cartelloni a bordo campo e tra i due anelli, che scorrono
     const words = ['AYO MOTORBALL', 'ZABBORA', 'LACCA PER MULLET', 'DAVAI DAVAI', 'AYOCOINS', 'FORZA AYO!'];
     const board = image(THREE, 2048, 64, (c) => {
@@ -639,10 +880,156 @@ export class StadiumWorld extends KartWorld {
     board.repeat.set(1, 1);
     this.add(this.around([[STAND, -0.1, 0], [STAND, 2.1, 1]], { tile: 84 }), boardMat);
     this.add(this.around([[STAND + 26.6, 21, 0], [STAND + 26.6, 24, 1]], { tile: 126 }), boardMat);
-    // luci sotto al tetto
-    this.add(this.around([[STAND + 29.9, 54.9], [STAND + 29.9, 56.1]]), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffffff').multiplyScalar(0.5 + this.look.lamps * 0.5), toneMapped: false }));
     this.buildScreens();
     this.buildFloodlights();
+    this.buildFans();
+  }
+
+  // Tetto sopra alle tribune: travi, pannelli scuri, una fila di fari accesi sul bordo.
+  buildRoof() {
+    const THREE = this.THREE;
+    const night = this.look.stars;
+    const truss = image(THREE, 256, 256, (c) => {
+      c.fillStyle = night ? '#151b30' : '#3a4460';
+      c.fillRect(0, 0, 256, 256);
+      c.strokeStyle = night ? '#3d4a74' : '#7c89ac';
+      c.lineWidth = 9;
+      c.strokeRect(0, 0, 256, 256);
+      c.lineWidth = 5;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(128, 256);
+      c.lineTo(256, 0);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(0, 128);
+      c.lineTo(256, 128);
+      c.stroke();
+    });
+    const under = new THREE.MeshBasicMaterial({ map: truss, side: THREE.DoubleSide });
+    this.add(this.around([[STAND + 24, 52.5, 0], [STAND + 53, 50, 2]], { tile: 14 }), under);
+    const edge = new THREE.MeshStandardMaterial({ color: '#e9edf6', roughness: 0.4, metalness: 0.3, side: THREE.DoubleSide });
+    this.add(this.around([[STAND + 24, 51.6], [STAND + 23.6, 53], [STAND + 24, 54.4], [STAND + 54, 52], [STAND + 54, 0]]), edge);
+    // fari: uno ogni pochi metri lungo il bordo, con l'alone
+    const ring = this.outline();
+    const total = ring[ring.length - 1].s;
+    const spots = [];
+    const count = 44;
+    let i = 0;
+    for (let k = 0; k < count; k++) {
+      const s = (k / count) * total;
+      while (ring[i + 1].s < s) i++;
+      const [p, q] = [ring[i], ring[i + 1]];
+      const u = (s - p.s) / Math.max(0.001, q.s - p.s);
+      const at = (key) => p[key] + (q[key] - p[key]) * u;
+      const off = CORNER + STAND + 24.5;
+      spots.push([at('x') + at('nx') * off, 51.4, at('z') + at('nz') * off]);
+    }
+    const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.75, 10, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff6df').multiplyScalar(0.7 + this.look.lamps * 0.8), toneMapped: false }), count);
+    spots.forEach((p, k) => bulbs.setMatrixAt(k, this.matrix(...p)));
+    this.scene.add(bulbs);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(spots.flat(), 3));
+    this.scene.add(new THREE.Points(g, new THREE.PointsMaterial({ map: this.glowTexture(), color: '#fff2d0', size: 9 + this.look.lamps * 7, transparent: true, opacity: 0.35 + this.look.lamps * 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+  }
+
+  // Bandiere che sventolano tra il pubblico, flash dei telefoni e coriandoli per i gol.
+  buildFans() {
+    const THREE = this.THREE;
+    const r = rng(5);
+    const ring = this.outline();
+    const spot = (k) => {
+      const p = ring[Math.floor(r() * (ring.length - 1))];
+      const off = CORNER + STAND + 2 + k * 23;
+      return [p.x + p.nx * off + (r() - 0.5) * 3, 3.4 + k * 16.8, p.z + p.nz * off + (r() - 0.5) * 3];
+    };
+    const flag = new THREE.PlaneGeometry(4.4, 2.8, 8, 1).translate(2.2, 0, 0);
+    this.flags = new THREE.InstancedMesh(flag, new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide }), 34);
+    this.flags.frustumCulled = false;
+    this.wave = { value: 0 };
+    this.flags.material.onBeforeCompile = (s) => {
+      s.uniforms.wave = this.wave;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float wave;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          float far = position.x / 4.4;
+          float turn = wave * 5.0 + instanceMatrix[3][0] * 0.7 + instanceMatrix[3][2];
+          transformed.z += sin(position.x * 1.9 - turn * 1.6) * 0.5 * far;
+          transformed.y += sin(turn * 0.5) * far * 1.1;`);
+    };
+    for (let i = 0; i < 34; i++) {
+      const p = spot(r() * 0.9);
+      const team = p[2] > 6 ? 0 : p[2] < -6 ? 1 : i % 2;
+      const m = this.matrix(p[0], p[1] + 2, p[2], Math.atan2(-p[0], -p[2]) + (r() - 0.5) * 0.8);
+      this.flags.setMatrixAt(i, m);
+      this.flags.setColorAt(i, new THREE.Color(r() < 0.25 ? '#ffffff' : r() < 0.3 ? '#ffd23f' : TEAMS[team].css).multiplyScalar(0.55 + this.look.crowd * 0.5));
+    }
+    this.scene.add(this.flags);
+    // flash: pochi punti che si accendono a caso
+    this.shots = Array.from({ length: 26 }, () => ({ wait: r() * 6 }));
+    const g = new THREE.BufferGeometry();
+    this.shotPos = new Float32Array(this.shots.length * 3).fill(-500);
+    g.setAttribute('position', new THREE.BufferAttribute(this.shotPos, 3));
+    this.shotPoints = new THREE.Points(g, new THREE.PointsMaterial({ map: this.glowTexture(), color: '#ffffff', size: 7, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
+    this.shotPoints.frustumCulled = false;
+    this.scene.add(this.shotPoints);
+    this.shotSpot = () => spot(Math.random());
+    // coriandoli
+    this.confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.2), new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, toneMapped: false }), 170);
+    this.confetti.frustumCulled = false;
+    this.confetti.visible = false;
+    this.paper = [];
+    this.scene.add(this.confetti);
+  }
+
+  throwConfetti(x, z, team) {
+    const c = this._c ?? (this._c = new this.THREE.Color());
+    const colors = [TEAMS[team].css, '#ffffff', '#ffd23f'];
+    this.paper = Array.from({ length: this.confetti.count }, (_, i) => {
+      this.confetti.setColorAt(i, c.set(colors[i % 3]));
+      const a = Math.random() * Math.PI * 2;
+      const v = 4 + Math.random() * 17;
+      return { x, y: 2 + Math.random() * 4, z: z * 0.97, vx: Math.cos(a) * v, vy: 10 + Math.random() * 13, vz: -Math.sign(z) * Math.abs(Math.sin(a)) * v, a: Math.random() * 6, s: 3 + Math.random() * 7 };
+    });
+    this.confetti.instanceColor.needsUpdate = true;
+    this.confetti.visible = true;
+    this.paperTime = 5;
+  }
+
+  updateFans(dt) {
+    this.wave.value = this.time * (this.cheer > 0 ? 1.7 : 1);
+    this.shots.forEach((s, i) => {
+      s.wait -= dt * (this.cheer > 0 ? 7 : 1);
+      if (s.wait > 0) return;
+      if (s.on) {
+        this.shotPos[i * 3 + 1] = -500;
+        s.wait = 1 + Math.random() * 7;
+      } else {
+        this.shotPos.set(this.shotSpot(), i * 3);
+        s.wait = 0.09;
+      }
+      s.on = !s.on;
+    });
+    this.shotPoints.geometry.attributes.position.needsUpdate = true;
+    if (!this.confetti.visible) return;
+    this.paperTime -= dt;
+    this.confetti.visible = this.paperTime > 0;
+    const q = this._q ?? (this._q = new this.THREE.Quaternion());
+    const e = this._e;
+    const p = this._v ?? (this._v = new this.THREE.Vector3());
+    const size = Math.min(1, this.paperTime);
+    const drag = Math.exp(-1.7 * dt);
+    this.paper.forEach((o, i) => {
+      o.vx *= drag;
+      o.vz *= drag;
+      o.vy = Math.max(-2.6, o.vy * drag - 9 * dt);
+      o.x += (o.vx + Math.sin(this.time * 3 + i) * 0.7) * dt;
+      o.y = Math.max(0.05, o.y + o.vy * dt);
+      o.z += o.vz * dt;
+      o.a += o.s * dt * (o.y > 0.06 ? 1 : 0);
+      q.setFromEuler(e.set(o.a, o.a * 0.7, i));
+      this.confetti.setMatrixAt(i, this._m.compose(p.set(o.x, o.y, o.z), q, this._s.setScalar(size)));
+    });
+    this.confetti.instanceMatrix.needsUpdate = true;
   }
 
   // Due maxi schermi dietro alle porte, col risultato.
@@ -722,32 +1109,31 @@ export class StadiumWorld extends KartWorld {
       c.fillStyle = g;
       c.fillRect(0, 0, 64, 64);
     });
+    const move = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+    const pole = this.merge([
+      { geo: new THREE.CylinderGeometry(0.9, 1.6, 74, 10), matrix: move(0, 37, 0) },
+      { geo: new THREE.BoxGeometry(15, 10, 1.2), matrix: move(0, 77, 0) },
+    ]);
+    const towers = [];
+    const bulbs = [];
+    const o = new THREE.Object3D();
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const g = new THREE.Group();
-        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.6, 74, 10), steel);
-        mast.position.y = 37;
-        const head = new THREE.Mesh(new THREE.BoxGeometry(15, 10, 1.2), steel);
-        head.position.y = 77;
-        g.add(mast, head);
-        const spot = new THREE.SphereGeometry(0.95, 10, 8);
-        for (let i = 0; i < 12; i++) {
-          const b = new THREE.Mesh(spot, bulb);
-          b.position.set((i % 4) * 3.4 - 5.1, 80 - Math.floor(i / 4) * 3, 0.7);
-          b.scale.z = 0.4;
-          g.add(b);
-        }
+        o.position.set(sx * (HX + STAND + 45), 0, sz * (HZ + STAND + 42));
+        o.lookAt(0, 0, 0);
+        o.updateMatrix();
+        towers.push(o.matrix.clone());
+        for (let i = 0; i < 12; i++) bulbs.push(o.matrix.clone().multiply(move((i % 4) * 3.4 - 5.1, 80 - Math.floor(i / 4) * 3, 0.7)).scale(new THREE.Vector3(1, 1, 0.4)));
         if (k > 0.3) {
           const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, transparent: true, opacity: k * 0.75, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
           s.scale.setScalar(46);
-          s.position.set(0, 77, 2);
-          g.add(s);
+          s.position.set(0, 77, 2).applyMatrix4(o.matrix);
+          this.scene.add(s);
         }
-        g.position.set(sx * (HX + STAND + 45), 0, sz * (HZ + STAND + 42));
-        g.lookAt(0, 0, 0);
-        this.scene.add(g);
       }
     }
+    this.instance(pole, steel, towers, { shadow: false });
+    this.instance(new THREE.SphereGeometry(0.95, 10, 8), bulb, bulbs, { shadow: false });
   }
 
   // ------------------------------------------------------------------ cosa succede
@@ -769,6 +1155,7 @@ export class StadiumWorld extends KartWorld {
     this.shock.material.color.set(css);
     this.cheer = 4;
     this.cheerTeam = team;
+    this.throwConfetti(x, z, team);
   }
 
   demo(x, y, z) {
@@ -822,28 +1209,38 @@ export class StadiumWorld extends KartWorld {
     this.sun.position.copy(focus).addScaledVector(this.sunDir, 120);
     this.sky.position.copy(this.camera.position);
     this.boardTex.offset.x = (t * 0.02) % 1;
+    this.curveLights.opacity = 0.75 + Math.sin(t * 2.4) * 0.25;
     // il pubblico saltella (di più dopo un gol)
     this.cheer = Math.max(0, this.cheer - dt);
     const hop = this.cheer > 0 ? 0.05 : 0.008;
     this.crowdTex.offset.y = -Math.abs(Math.sin(t * (this.cheer > 0 ? 9 : 4))) * hop;
     this.ballMat.emissive.lerp(this.ballTint, Math.min(1, dt * 10));
     const m = this._m ?? (this._m = new this.THREE.Matrix4());
+    this._s ??= new this.THREE.Vector3();
+    this._e ??= new this.THREE.Euler();
     this.pads.forEach((p, i) => {
       const on = pads ? (pads[i].wait > 0 ? 0 : 1) : 1;
       p.on += (on - p.on) * Math.min(1, dt * (on ? 5 : 14));
       const k = Math.max(0.001, p.on);
       if (p.big) {
-        p.can.visible = p.beam.visible = p.on > 0.03;
-        p.can.scale.setScalar(k * 0.95);
-        p.can.rotation.set(0.18, t * 1.6 + i, 0);
-        p.can.position.y = 1.75 + Math.sin(t * 2 + i) * 0.16;
-        p.beam.scale.set(1, k, 1);
+        const { can, orbit, beam, halo } = this.cans;
+        const e = this._e;
+        m.makeRotationFromEuler(e.set(0.18, t * 1.6 + i, 0)).scale(this._s.setScalar(k * 0.95)).setPosition(p.x, 1.8 + Math.sin(t * 2 + i) * 0.16, p.z);
+        can.setMatrixAt(p.i, m);
+        m.makeRotationFromEuler(e.set(Math.PI / 2 + Math.sin(t * 1.3 + i) * 0.35, Math.cos(t * 1.7 + i) * 0.35, 0)).scale(this._s.setScalar(k)).setPosition(p.x, 1.75 * k, p.z);
+        orbit.setMatrixAt(p.i, m);
+        beam.setMatrixAt(p.i, m.makeScale(k, k, k).setPosition(p.x, 1.7 * k, p.z));
+        halo.setMatrixAt(p.i, m.makeScale(k, 1, k).setPosition(p.x, 0.2, p.z));
       } else {
-        m.makeScale(k, k, k).setPosition(p.x, 0.1 + 0.45 * k, p.z);
+        m.makeScale(k, 1, k).setPosition(p.x, 0.13, p.z);
         this.padGlow.setMatrixAt(p.i, m);
+        m.makeRotationY(t * 2.2 + i).scale(this._s.set(k, k * 1.25, k)).setPosition(p.x, 0.72 + Math.sin(t * 3 + i) * 0.08, p.z);
+        // davanti alla telecamera coprirebbe mezzo schermo
+        if (this.camera.position.distanceToSquared(this._s.set(p.x, 1, p.z)) < 30) m.makeScale(0, 0, 0);
+        this.padGems.setMatrixAt(p.i, m);
       }
     });
-    this.padGlow.instanceMatrix.needsUpdate = true;
+    for (const o of [this.padGlow, this.padGems, ...Object.values(this.cans)]) o.instanceMatrix.needsUpdate = true;
     this.flash = Math.max(0, this.flash - dt * 0.9);
     this.goalLight.intensity = this.flash * 900;
     this.shock.visible = this.flash > 0;
@@ -851,6 +1248,7 @@ export class StadiumWorld extends KartWorld {
       this.shock.scale.setScalar(2 + (1 - this.flash) * 46);
       this.shock.material.opacity = this.flash ** 2 * 0.35;
     }
+    this.updateFans(dt);
     this.particles.update(dt);
   }
 
@@ -863,6 +1261,3 @@ export class StadiumWorld extends KartWorld {
     return { x: (v.x * 0.5 + 0.5) * this.W, y: (-v.y * 0.5 + 0.5) * this.H, depth };
   }
 }
-
-// La telecamera non va oltre i cartelloni: distanza massima fuori dalle pareti.
-export const CAMERA_OUT = STAND - 1.5;
