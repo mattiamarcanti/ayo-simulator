@@ -1,22 +1,22 @@
 // Ayo Battle, Battaglia a Squadre: cinque contro cinque, vince chi distrugge il Palazzo degli altri. È la stessa partita della
 // Sopravvivenza (AyoRoyaleScene) con altre regole (teams.js), un'altra mappa (teamMap.js), torri e castelli in 3D
-// (teamView.js), altre scritte (teamHud.js) e i veicoli dei boss della Doppia Sopravvivenza (bossView.js).
+// (teamView.js), altre scritte (teamHud.js) e i veicoli (vehicleScene.js).
 import { playMusic } from '../../audio/music.js';
 import { playSfx } from '../../audio/sfx.js';
 import { characterName, statValues } from '../../characters.js';
 import { COLORS } from '../../config.js';
 import { goTo } from '../../scenes/nav.js';
-import { completeSquads } from '../squadSetup.js';
+import { readSquads } from '../squadSetup.js';
 import { AyoRoyaleScene } from './AyoRoyaleScene.js';
-import { BOSSES } from './bosses.js';
-import { createMachines } from './bossView.js';
+import { levelOf } from './levels.js';
 import { TEAMS, teamTotal } from './modes.js';
 import { TeamHud } from './teamHud.js';
 import { TEAM_SIZE, generateTeamMap } from './teamMap.js';
 import { TEAM_COLORS, TeamWorld } from './teamView.js';
+import { SQUADS_KEY } from './TeamsSetupScene.js';
 import { TeamWatch } from './teamWatch.js';
-import { RECALL, TeamMatch, VEHICLE_CALL, levelOf } from './teams.js';
-import { VehicleBuild } from './vehicleBuild.js';
+import { RECALL, TeamMatch } from './teams.js';
+import { callVehicle, createVehicles, stepVehicles, vehicleEvent, warmVehicles } from './vehicleScene.js';
 
 const RED = '#ff6a75';
 const COLUMNS = [['LIV.', 32], ['ELIM.', 40], ['MORTI', 44], ['ASSIST', 52]]; // tabella finale: titolo e larghezza
@@ -34,7 +34,7 @@ export class TeamsScene extends AyoRoyaleScene {
   }
 
   pickIds() {
-    const { home, away } = completeSquads({}, TEAM_SIZE);
+    const { home, away } = readSquads(SQUADS_KEY, TEAM_SIZE); // quelle scelte nella schermata iniziale
     return [...home, ...away];
   }
 
@@ -79,7 +79,6 @@ export class TeamsScene extends AyoRoyaleScene {
   create() {
     this.endFocus = null;
     this.deathSpot = null;
-    this.vehicles = 0;
     this.recallBeat = -1;
     this.toldShield = -9;
     this.finaleIn = 0; // secondi prima di annunciare la fase finale
@@ -89,41 +88,21 @@ export class TeamsScene extends AyoRoyaleScene {
     this.effects.friendly = (owner) => owner.team === this.me.team;
     this.world = new TeamWorld(this.arena, this.match);
     this.teamWatch = this.hud.watch = new TeamWatch(this.arena, this.match, this.me);
-    this.machines = createMachines();
-    this.build = new VehicleBuild(this.arena, this.machines);
+    createVehicles(this);
     this.stage.homeReady = () => this.match.canRecall(this.me) || Boolean(this.me.recall);
     this.stage.swapReady = () => this.me.alive && this.me.ticket && !this.me.calling;
     this.events.once('shutdown', () => {
-      this.build.dispose();
-      this.machines.forEach((m) => m.dispose());
-      this.machines = this.build = this.world = this.teamWatch = null;
+      this.world = this.teamWatch = null;
     });
   }
 
-  // Anche i veicoli e i colpi delle torri si disegnano una volta durante la schermata iniziale.
+  // Anche i veicoli e i colpi dei cannoni si disegnano una volta durante la schermata iniziale.
   warmEffects(x, z) {
-    const cool = this.effects.warmUp([...this.match.fighters.map((f) => f.kit), ...BOSSES.map((b) => b.kit), CANNON_KIT], x, z);
-    for (const { group } of this.machines.values()) {
-      group.visible = true;
-      group.position.set(x, -9, z);
-      this.arena.scene.add(group);
-    }
-    for (const o of this.build.preview) {
-      o.position.set(x, -9, z);
-      this.arena.scene.add(o);
-    }
-    return () => {
-      cool();
-      for (const o of this.build.preview) {
-        o.removeFromParent();
-        o.position.set(0, 0, 0);
-      }
-      for (const { group } of this.machines.values()) {
-        group.removeFromParent();
-        group.visible = false;
-        group.position.set(0, 0, 0);
-      }
-    };
+    return warmVehicles(this, x, z, [CANNON_KIT]);
+  }
+
+  friendColor(f) {
+    return TEAM_COLORS[f.team];
   }
 
   // ------------------------------------------------------------------ veicolo
@@ -134,13 +113,8 @@ export class TeamsScene extends AyoRoyaleScene {
     return (this.me.boss && this.match.assist(this.me, spec, at)) || at;
   }
 
-  // Pulsante verde: il veicolo si monta attorno ad Ayo, dovunque sia.
   swap() {
-    const { me, match } = this;
-    if (this.state !== 'play' || this.paused || !me.ticket || me.calling || !me.alive) return;
-    if (match.callVehicle(me)) return;
-    this.hud.message('VEICOLI OCCUPATI', COLORS.white, 1.2, 'Aspetta il prossimo');
-    playSfx('bump');
+    callVehicle(this);
   }
 
   // Pulsante BASE (sul computer il tasto B): si torna al castello, dove la vita risale. Ritoccandolo si annulla.
@@ -166,12 +140,6 @@ export class TeamsScene extends AyoRoyaleScene {
     if (this.state === 'over' && this.stateTime > 3.2) this.showEnd();
     this.teamWatch.update(dt, this.state === 'play');
     const { me } = this;
-    const { calling } = me;
-    // un colpo di chiave al secondo, sempre più acuto
-    if (calling && Math.floor(calling.time) !== this.buildBeat) {
-      this.buildBeat = Math.floor(calling.time);
-      if (this.buildBeat < VEHICLE_CALL) playSfx('wrench', this.buildBeat);
-    }
     // chi sta tornando alla base si alza in una spirale di luci; nella piazza chi si cura ha le scintille verdi
     for (const f of this.match.fighters) {
       if (!f.alive || !this.arena.near(f, 16, 12)) continue;
@@ -182,14 +150,14 @@ export class TeamsScene extends AyoRoyaleScene {
       this.recallBeat = Math.floor(me.recall.time);
       playSfx('recall', this.recallBeat);
     }
-    this.build.update(dt, (f) => (f.calling?.time ?? 0) / VEHICLE_CALL);
+    stepVehicles(this, dt);
   }
 
   // ------------------------------------------------------------------ cosa succede nella partita
 
   onEvent(type, e) {
     const { effects, hud, me, world } = this;
-    if (!effects || !world) return;
+    if (!effects || !world || vehicleEvent(this, type, e)) return;
     switch (type) {
       case 'shielded':
         if (e.by !== me || this.match.time - this.toldShield < 2.5) return;
@@ -211,45 +179,6 @@ export class TeamsScene extends AyoRoyaleScene {
         return;
       case 'open':
         if (e.barrier) world.openBarrier(e.barrier, effects);
-        return;
-      case 'ticket':
-        if (e.f !== me) return;
-        hud.message('VEICOLO PRONTO!', COLORS.grassLight, 3, 'Tocca il pulsante verde');
-        hud.vehiclePop = 1;
-        playSfx('superReady');
-        return;
-      case 'calling':
-        this.build.start(this.views[e.f.index], e.boss.id, e.f === me ? '#4dff7c' : TEAM_COLORS[e.f.team]);
-        if (e.f !== me) return;
-        this.buildBeat = -1;
-        hud.message('VEICOLO IN ARRIVO!', COLORS.grassLight, 2.4, 'Vita al massimo: nessuno può ferirti!');
-        effects.heal(e.f);
-        playSfx('powerup');
-        return;
-      case 'callOff':
-        this.build.stop(e.boss.id);
-        effects.debris(e.f.x, e.f.z, '#8b98ae', 10);
-        return;
-      case 'mount':
-        this.build.stop(e.boss.id);
-        this.views[e.f.index].ride(this.machines.get(e.boss.id));
-        effects.emerge(e.f.x, e.f.z, e.f.big);
-        if (e.f === me) {
-          this.vehicles += 1;
-          this.arena.shake = 0.5;
-          hud.message(e.boss.name.toUpperCase(), COLORS.gold, 1.8, 'Più vita e più danni, finché dura');
-          playSfx('powerup');
-        } else if (e.f.team !== me.team) {
-          hud.message(e.boss.name.toUpperCase(), RED, 2, `${e.f.name} arriva ${e.boss.title}`);
-          playSfx('alarm');
-        }
-        return;
-      case 'unmount':
-        this.views[e.f.index].ride(null);
-        effects.debris(e.f.x, e.f.z, '#8b98ae', 22);
-        if (e.broken) effects.explode(e.f.x, e.f.z, 'petard', 2.4);
-        this.sfx('explosion', e.f);
-        if (e.f === me) hud.message(e.broken ? 'VEICOLO DISTRUTTO' : 'TEMPO FINITO', COLORS.white, 1.4, 'Continui a piedi');
         return;
       case 'respawn':
         effects.heal(e.f);

@@ -89,7 +89,7 @@ const STOPPED = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedow
 
 export class Stage {
   // on: { attack(aim), super(aim), resize(), key(code), swap() (facoltativo: pulsante CAMBIO o del veicolo),
-  // home() (facoltativo: pulsante BASE) }; aim = { dir, power (0-1) }, { auto: true } o
+  // home() (facoltativo: pulsante BASE, nella Doppia Sopravvivenza quello del veicolo) }; aim = { dir, power (0-1) }, { auto: true } o
   // { point: { x, y } } (mouse).
   constructor({ canvas, on }) {
     this.on = on;
@@ -120,6 +120,7 @@ export class Stage {
     this.superReady = () => false;
     this.swapReady = () => true; // il pulsante on.swap c'è? (quello del veicolo solo quando è pronto)
     this.homeReady = () => true;
+    this.homeR = HOME_R; // grandezza del pulsante on.home
     this.listen();
     this.layout();
   }
@@ -203,6 +204,12 @@ export class Stage {
     this.keys.clear();
   }
 
+  // Lascia solo la mira: chi sta muovendo il joystick continua.
+  dropAim() {
+    this.aim = null;
+    if (this.mouse) this.mouse.down = false;
+  }
+
   down(e) {
     if (!this.enabled) return;
     e.preventDefault();
@@ -211,7 +218,7 @@ export class Stage {
       this.on.swap();
       return;
     }
-    if (this.on.home && this.homeReady() && Math.hypot(p.x - this.homeButton.x, p.y - this.homeButton.y) < HOME_R + 6) {
+    if (this.on.home && this.homeReady() && Math.hypot(p.x - this.homeButton.x, p.y - this.homeButton.y) < this.homeR + 6) {
       this.on.home();
       return;
     }

@@ -436,13 +436,13 @@ export class Arena {
   // ------------------------------------------------------------------ telecamera e ciclo
 
   // Segue (x, z); snap: ci va subito.
-  follow(x, z, dt, snap = false) {
+  follow(x, z, dt, snap = false, speed = 7) {
     // ai bordi la telecamera si ferma prima, così non si vede troppo fuori dalla mappa
     const halfW = (VIEW_TILES * this.camera.aspect) / 2;
     const mx = Math.min(this.size / 2, Math.max(4, halfW - 3));
     const tx = Math.max(mx, Math.min(this.size - mx, x));
     const tz = Math.max(4, Math.min(this.size - 3.5, z));
-    const k = snap ? 1 : 1 - Math.exp(-dt * 7);
+    const k = snap ? 1 : 1 - Math.exp(-dt * speed);
     this.look.x += (tx - this.look.x) * k;
     this.look.z += (tz - this.look.z) * k;
     let sx = 0;

@@ -1,11 +1,16 @@
 // Doppia Sopravvivenza: le scritte in più rispetto a hud.js. Ondata e nemici rimasti, vita del boss, pulsante CAMBIO
-// con la faccia del compagno, frecce sul bordo verso i nemici che non si vedono, rianimazione.
+// con la faccia del compagno, frecce sul bordo verso i nemici che non si vedono, rianimazione. Come nella Battaglia a Squadre:
+// mappa piccola, livello, eliminazioni con quanto manca al prossimo veicolo, pulsante verde del veicolo, bordo rosso.
 import { COLORS } from '../../config.js';
 import { Hud } from './hud.js';
+import { levelOf } from './levels.js';
 import { SWAP_R } from './stage.js';
+import { ARENA, PAIR_KILLS } from './survival.js';
 
 const EDGE = 26; // pixel dal bordo per le frecce
 const MATE = '#6af08a';
+const PANEL = 'rgba(26, 28, 44, 0.75)';
+export const CALL_R = 25; // pulsante del veicolo
 
 export class SurvivalHud extends Hud {
   constructor(stage) {
@@ -13,13 +18,71 @@ export class SurvivalHud extends Hud {
     this.swapPop = 0;
   }
 
+  // Accanto alla vita dei due il livello; i nemici non ne hanno.
+  badge(f) {
+    return f.hero ? levelOf(f) : 0;
+  }
+
+  // Bordo rosso: forte mentre arriva un boss, più leggero finché il compagno è a terra.
+  drawVignette(dt, s) {
+    super.drawVignette(dt, s);
+    const boss = s.match.enemies.some((f) => f.boss && f.incoming > 0);
+    this.alarmBorder(dt, s.playing && (boss || s.match.mate.down), boss);
+  }
+
   draw(dt, s) {
     this.messageY = s.match.boss ? 88 : 56; // sotto alla vita del boss
     super.draw(dt, s);
-    if (s.hideTop || !s.playing) return;
+    if (s.hideTop) return;
+    this.drawMap(s);
+    this.drawStats(s);
+    if (!s.playing) return;
     for (const f of s.match.heroes) if (f.down) this.drawDown(f, s);
     this.drawArrows(s);
     this.drawSwap(dt, s);
+    this.drawVehicles(dt, s, s.me, this.stage.homeButton, CALL_R);
+  }
+
+  // In alto a destra: i nemici eliminati dai due e, nella riga sotto, quanto manca al prossimo veicolo.
+  drawStats({ match }) {
+    const { c, stage } = this;
+    const w = 112;
+    const x = Math.round(stage.W - Math.max(stage.safe.right, 12) - w);
+    const y = Math.max(stage.safe.top, 6) + 1;
+    c.fillStyle = PANEL;
+    c.fillRect(x, y, w, 26);
+    this.text(`ELIMINATI ${match.kills}`, x + w / 2, y + 12, { outline: 0 });
+    c.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    c.fillRect(x, y + 23, w, 3);
+    const full = match.heroes.some((f) => f.ticket || f.boss);
+    c.fillStyle = MATE;
+    c.fillRect(x, y + 23, w * (full ? 1 : match.streak / PAIR_KILLS), 3);
+  }
+
+  // Mappa piccola in alto a sinistra, accanto alla pausa: l'arena coi nemici, i cubi e i due.
+  drawMap({ match, me }) {
+    const { c, stage } = this;
+    const k = 2.5;
+    const x0 = Math.max(stage.safe.left, 12) + 54;
+    const y0 = Math.max(stage.safe.top, 8);
+    const [w, h] = [(ARENA.x1 - ARENA.x0) * k, (ARENA.z1 - ARENA.z0) * k];
+    const at = (f) => [x0 + Math.max(0, Math.min(w, (f.x - ARENA.x0) * k)), y0 + Math.max(0, Math.min(h, (f.z - ARENA.z0) * k))];
+    c.fillStyle = PANEL;
+    c.fillRect(x0 - 4, y0 - 4, w + 8, h + 8);
+    c.fillStyle = 'rgba(120, 200, 140, 0.22)';
+    c.fillRect(x0, y0, w, h);
+    c.fillStyle = '#c58cff';
+    for (const cube of match.cubes) {
+      const [x, y] = at(cube);
+      c.fillRect(x - 2, y - 2, 4, 4);
+    }
+    const blink = Math.sin(this.time * 14) > 0;
+    for (const f of match.enemies) {
+      if (f.alive || (f.incoming > 0 && blink)) this.circle(...at(f), f.boss ? 5 : 3, f.boss ? COLORS.gold : '#ff4d5e', COLORS.white, 1);
+    }
+    const { mate } = match;
+    if (mate.alive || blink) this.circle(...at(mate), 3, mate.alive ? MATE : '#ff6a75', COLORS.ink, 1.5);
+    this.circle(...at(me), 3.2, COLORS.white, COLORS.ink, 1.5);
   }
 
   drawTop({ match }) {

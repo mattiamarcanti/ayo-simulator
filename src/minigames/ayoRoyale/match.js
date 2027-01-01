@@ -59,7 +59,7 @@ export class Match {
     this.zone = { x0: 0, z0: 0, x1: this.size, z1: this.size, moving: false };
     const places = [...map.spawns];
     this.fighters = roster.map((who, index) => {
-      const spot = places.splice(Math.floor(this.rng() * places.length), 1)[0];
+      const spot = places.splice(Math.floor(this.rng() * places.length), 1)[0] ?? map.center; // chi è di troppo lo sistema la sua modalità
       const kit = who.kit ?? kitFor(who.id);
       const f = {
         ...who, index, kit,

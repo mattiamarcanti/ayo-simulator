@@ -9,8 +9,9 @@ import { SurvivalHud } from './survivalHud.js';
 import { FIELD, N } from './teamMap.js';
 import { TEAM_COLORS } from './teamView.js';
 import { WATCH } from './teamWatch.js';
-import { HOME_R, SWAP_R } from './stage.js';
-import { ASSAULT, RECALL, VEHICLE_CALL, VEHICLE_KILLS, VEHICLE_TIME, levelOf } from './teams.js';
+import { HOME_R } from './stage.js';
+import { levelOf } from './levels.js';
+import { ASSAULT, RECALL, VEHICLE_KILLS } from './teams.js';
 
 const SOFT = ['#8fbcff', '#ff9aa4'];
 const PANEL = 'rgba(26, 28, 44, 0.75)';
@@ -27,7 +28,6 @@ export class TeamHud extends Hud {
     this.edgeY = 92; // le frecce sul bordo, anche loro sotto alle facce
     this.feedY = 32; // gli avvisi delle eliminazioni, sotto ai propri numeri
     this.watch = null; // lo schermetto dei compagni che attaccano (teamWatch.js)
-    this.vehiclePop = 0; // lampo quando si ottiene un veicolo
   }
 
   badge(f) {
@@ -54,12 +54,10 @@ export class TeamHud extends Hud {
     this.drawMap(s);
     this.drawStats(s);
     if (!s.playing) return;
-    this.vehiclePop = Math.max(0, this.vehiclePop - dt * 0.8);
     this.drawGoal(s);
     if (s.me.waiting > 0) this.drawWaiting(s.me);
     this.drawHome(s);
-    if (s.me.boss) this.drawVehicle(s.me);
-    else if (s.me.ticket && s.me.alive) this.drawCall(s);
+    this.drawVehicles(dt, s, s.me, this.stage.swapHome);
   }
 
   // Bordo rosso: lampeggia due volte al secondo finché il castello è attaccato; più leggero e più lento già quando
@@ -67,24 +65,7 @@ export class TeamHud extends Hud {
   drawVignette(dt, s) {
     super.drawVignette(dt, s);
     const { raid, near } = s.match.teams[s.me.team];
-    const on = s.playing && (raid || near);
-    if (on) this.alarm = raid ? 1 : 0;
-    this.alert = Math.max(0, Math.min(1, (this.alert ?? 0) + (on ? dt * 4 : -dt * 2)));
-    if (!this.alert) return;
-    const { c, stage: { W, H } } = this;
-    const wave = 0.5 + Math.sin(this.time * Math.PI * (this.alarm ? 4 : 2)) * 0.5;
-    const a = this.alert * (this.alarm ? 0.35 + 0.65 * wave : 0.25 + 0.4 * wave);
-    const D = 46;
-    for (const [x0, y0, x1, y1, x, y, w, h] of [[0, 0, 0, D, 0, 0, W, D], [0, H, 0, H - D, 0, H - D, W, D], [0, 0, D, 0, 0, 0, D, H], [W, 0, W - D, 0, W - D, 0, D, H]]) {
-      const g = c.createLinearGradient(x0, y0, x1, y1);
-      g.addColorStop(0, `rgba(255, 30, 50, ${a * 0.85})`);
-      g.addColorStop(1, 'rgba(255, 30, 50, 0)');
-      c.fillStyle = g;
-      c.fillRect(x, y, w, h);
-    }
-    c.lineWidth = 6;
-    c.strokeStyle = `rgba(255, 50, 65, ${a})`;
-    c.strokeRect(3, 3, W - 6, H - 6);
+    this.alarmBorder(dt, s.playing && (raid || near), raid);
   }
 
   // Nella schermata iniziale sono tutti insieme nella piazza: i nomi coprirebbero il titolo.
@@ -335,62 +316,6 @@ export class TeamHud extends Hud {
     this.text(String(Math.ceil(me.waiting)), x, y + 30, { size: 32, color: COLORS.gold, outline: 6 });
   }
 
-  drawVehicle(me) {
-    const { stage } = this;
-    const w = 150;
-    const x = stage.W / 2;
-    const y = stage.H - Math.max(stage.safe.bottom, 10) - 14;
-    this.text(`${me.boss.name.toUpperCase()} ${Math.ceil(me.vehicle)}`, x, y - 11, { color: COLORS.gold });
-    this.bar(Math.round(x - w / 2), y, w, 7, me.vehicle / VEHICLE_TIME, COLORS.gold);
-  }
-
-  // Pulsante verde per chiamare il veicolo (swapHome di stage.js), da dove si è. Mentre si monta: i secondi che mancano, qui e
-  // in una barra in basso.
-  drawCall({ match, me }) {
-    const { c, stage } = this;
-    const { x, y } = stage.swapHome;
-    const { calling } = me;
-    if (calling) {
-      const u = calling.time / VEHICLE_CALL;
-      const left = String(Math.ceil(VEHICLE_CALL - calling.time));
-      this.circle(x, y, SWAP_R, '#1c5e35', 'rgba(26, 28, 44, 0.85)', 6);
-      c.beginPath();
-      c.arc(x, y, SWAP_R, -Math.PI / 2, -Math.PI / 2 + u * Math.PI * 2);
-      c.lineWidth = 5;
-      c.strokeStyle = GREEN;
-      c.stroke();
-      this.text(left, x, y + 1, { size: 24, outline: 5 });
-      const w = 150;
-      const bx = stage.W / 2;
-      const by = stage.H - Math.max(stage.safe.bottom, 10) - 14;
-      this.text(`${calling.boss.name.toUpperCase()} ${left}`, bx, by - 11, { color: GREEN });
-      this.bar(Math.round(bx - w / 2), by, w, 7, u, GREEN);
-      return;
-    }
-    const free = match.freeVehicles().length > 0;
-    const beat = free ? 0.5 + Math.sin(this.time * 7) * 0.5 : 0;
-    if (free) {
-      // onda che si allarga, per farsi notare
-      const wave = (this.time * 0.9) % 1;
-      c.globalAlpha = 1 - wave;
-      c.beginPath();
-      c.arc(x, y, SWAP_R + 3 + wave * 20, 0, Math.PI * 2);
-      c.lineWidth = 4;
-      c.strokeStyle = GREEN;
-      c.stroke();
-      c.globalAlpha = 1;
-    }
-    const R = SWAP_R * (1 + beat * 0.06 + this.vehiclePop * 0.4);
-    this.circle(x, y, R, free ? (beat > 0.5 ? '#2fae57' : '#23904a') : '#4a5570', 'rgba(26, 28, 44, 0.85)', 6);
-    c.beginPath();
-    c.arc(x, y, R - 1, 0, Math.PI * 2);
-    c.lineWidth = 2;
-    c.strokeStyle = free ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.25)';
-    c.stroke();
-    this.gear(x, y, free ? this.time * 2 : 0);
-    this.text(free ? 'VEICOLO' : 'IN USO', x, y + R + 9, { color: free ? GREEN : COLORS.mist });
-  }
-
   // Pulsantino per tornare alla base (homeButton di stage.js). Con poca vita lampeggia. Mentre si torna: i secondi che mancano, qui
   // e in una barra in basso. Nella piazza, finché la vita sale, lo dice.
   drawHome({ match, me }) {
@@ -433,20 +358,5 @@ export class TeamHud extends Hud {
     c.fillStyle = '#2c4a80';
     c.fillRect(x - 2, y + 2, 4, 6);
     this.text('BASE', x, y + R + 8, { color: hurt ? BLUE : COLORS.mist });
-  }
-
-  gear(x, y, turn) {
-    const { c } = this;
-    c.save();
-    c.translate(x, y);
-    c.rotate(turn);
-    c.fillStyle = COLORS.gold;
-    for (let i = 0; i < 8; i++) {
-      c.rotate(Math.PI / 4);
-      c.fillRect(-3, -14, 6, 8);
-    }
-    c.restore();
-    this.circle(x, y, 10, COLORS.gold);
-    this.circle(x, y, 4, COLORS.ink);
   }
 }

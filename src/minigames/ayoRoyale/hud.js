@@ -4,10 +4,12 @@ import { COLORS } from '../../config.js';
 import { isRtl, tr } from '../../i18n.js';
 import { fontFor, textWidth } from '../../ui/text.js';
 import { MAX_AMMO } from './kits.js';
-import { STICK_R, SUPER_R } from './stage.js';
+import { STICK_R, SUPER_R, SWAP_R } from './stage.js';
+import { VEHICLE_CALL, VEHICLE_TIME } from './vehicles.js';
 
 const INK = COLORS.ink;
 const FEED_TIME = 4.5;
+const GREEN = '#6af08a';
 
 export class Hud {
   constructor(stage) {
@@ -19,6 +21,8 @@ export class Hud {
     this.time = 0;
     this.superPop = 0;
     this.hurt = 0;
+    this.alert = 0; // bordo rosso che lampeggia (alarmBorder)
+    this.vehiclePop = 0; // lampo quando si ottiene un veicolo
     this.bossTop = true; // la vita di chi è su un veicolo è la barra grande in alto
   }
 
@@ -125,6 +129,28 @@ export class Hud {
     c.fillRect(0, 0, W, H);
   }
 
+  // Bordo rosso di allarme, finché `on`: lampeggia due volte al secondo (di più dà fastidio), o più leggero e lento se non è
+  // `strong`.
+  alarmBorder(dt, on, strong) {
+    if (on) this.alarm = strong ? 1 : 0;
+    this.alert = Math.max(0, Math.min(1, this.alert + (on ? dt * 4 : -dt * 2)));
+    if (!this.alert) return;
+    const { c, stage: { W, H } } = this;
+    const wave = 0.5 + Math.sin(this.time * Math.PI * (this.alarm ? 4 : 2)) * 0.5;
+    const a = this.alert * (this.alarm ? 0.35 + 0.65 * wave : 0.25 + 0.4 * wave);
+    const D = 46;
+    for (const [x0, y0, x1, y1, x, y, w, h] of [[0, 0, 0, D, 0, 0, W, D], [0, H, 0, H - D, 0, H - D, W, D], [0, 0, D, 0, 0, 0, D, H], [W, 0, W - D, 0, W - D, 0, D, H]]) {
+      const g = c.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, `rgba(255, 30, 50, ${a * 0.85})`);
+      g.addColorStop(1, 'rgba(255, 30, 50, 0)');
+      c.fillStyle = g;
+      c.fillRect(x, y, w, h);
+    }
+    c.lineWidth = 6;
+    c.strokeStyle = `rgba(255, 50, 65, ${a})`;
+    c.strokeRect(3, 3, W - 6, H - 6);
+  }
+
   bar(x, y, w, h, value, color, back = 'rgba(26, 28, 44, 0.85)') {
     const { c } = this;
     c.fillStyle = back;
@@ -140,7 +166,7 @@ export class Hud {
     const p = arena.project(f.x, f.boss?.height ?? 2.75, f.z);
     if (p.x < -60 || p.x > stage.W + 60 || p.y < -20 || p.y > stage.H + 60) return;
     const mine = this.friend(f, me);
-    if (f.boss && this.bossTop) {
+    if (f.boss && this.bossTop && !mine) {
       this.text(f.name, p.x, p.y, { color: COLORS.gold });
       if (f.stun > 0) this.text('* ? *', p.x, p.y - 12, { color: COLORS.gold });
       return;
@@ -296,6 +322,83 @@ export class Hud {
     c.arc(x + 9, y + 4, 9, Math.PI + 0.9, Math.PI - 0.9, true);
     c.stroke();
     c.globalAlpha = 1;
+  }
+
+  // Veicolo di `me` (Battaglia a Squadre e Doppia Sopravvivenza): quanto dura ancora, o il pulsante in `at` per chiamarlo.
+  drawVehicles(dt, s, me, at, r = SWAP_R) {
+    this.vehiclePop = Math.max(0, this.vehiclePop - dt * 0.8);
+    if (me.boss) this.drawVehicle(me);
+    else if (me.ticket && me.alive) this.drawCall(s, at, r);
+  }
+
+  drawVehicle(me) {
+    const { stage } = this;
+    const w = 150;
+    const x = stage.W / 2;
+    const y = stage.H - Math.max(stage.safe.bottom, 10) - 14;
+    this.text(`${me.boss.name.toUpperCase()} ${Math.ceil(me.vehicle)}`, x, y - 11, { color: COLORS.gold });
+    this.bar(Math.round(x - w / 2), y, w, 7, me.vehicle / VEHICLE_TIME, COLORS.gold);
+  }
+
+  // Pulsante verde per chiamare il veicolo, da dove si è. Mentre si monta: i secondi che mancano, qui e
+  // in una barra in basso.
+  drawCall({ match, me }, { x, y }, r) {
+    const { c, stage } = this;
+    const { calling } = me;
+    if (calling) {
+      const u = calling.time / VEHICLE_CALL;
+      const left = String(Math.ceil(VEHICLE_CALL - calling.time));
+      this.circle(x, y, r, '#1c5e35', 'rgba(26, 28, 44, 0.85)', 6);
+      c.beginPath();
+      c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + u * Math.PI * 2);
+      c.lineWidth = 5;
+      c.strokeStyle = GREEN;
+      c.stroke();
+      this.text(left, x, y + 1, { size: 24, outline: 5 });
+      const w = 150;
+      const bx = stage.W / 2;
+      const by = stage.H - Math.max(stage.safe.bottom, 10) - 14;
+      this.text(`${calling.boss.name.toUpperCase()} ${left}`, bx, by - 11, { color: GREEN });
+      this.bar(Math.round(bx - w / 2), by, w, 7, u, GREEN);
+      return;
+    }
+    const free = match.freeVehicles().length > 0;
+    const beat = free ? 0.5 + Math.sin(this.time * 7) * 0.5 : 0;
+    if (free) {
+      // onda che si allarga, per farsi notare
+      const wave = (this.time * 0.9) % 1;
+      c.globalAlpha = 1 - wave;
+      c.beginPath();
+      c.arc(x, y, r + 3 + wave * 20, 0, Math.PI * 2);
+      c.lineWidth = 4;
+      c.strokeStyle = GREEN;
+      c.stroke();
+      c.globalAlpha = 1;
+    }
+    const R = r * (1 + beat * 0.06 + this.vehiclePop * 0.4);
+    this.circle(x, y, R, free ? (beat > 0.5 ? '#2fae57' : '#23904a') : '#4a5570', 'rgba(26, 28, 44, 0.85)', 6);
+    c.beginPath();
+    c.arc(x, y, R - 1, 0, Math.PI * 2);
+    c.lineWidth = 2;
+    c.strokeStyle = free ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.25)';
+    c.stroke();
+    this.gear(x, y, free ? this.time * 2 : 0);
+    this.text(free ? 'VEICOLO' : 'IN USO', x, y + R + 9, { color: free ? GREEN : COLORS.mist });
+  }
+
+  gear(x, y, turn) {
+    const { c } = this;
+    c.save();
+    c.translate(x, y);
+    c.rotate(turn);
+    c.fillStyle = COLORS.gold;
+    for (let i = 0; i < 8; i++) {
+      c.rotate(Math.PI / 4);
+      c.fillRect(-3, -14, 6, 8);
+    }
+    c.restore();
+    this.circle(x, y, 10, COLORS.gold);
+    this.circle(x, y, 4, COLORS.ink);
   }
 
   drawTop({ match, me }) {

@@ -18,18 +18,15 @@
 // - Qui la vita non torna da sola, ma tutti i colpi fanno meno male (HIT). Chi è eliminato aspetta nella piazza del suo
 //   castello (`waiting`) e poi rientra. I Cubi Potenza restano anche dopo l'eliminazione.
 // - Ogni VEHICLE_KILLS eliminazioni si ha diritto a un veicolo (`ticket`), uno di quelli dei boss: si chiama da dove si è
-//   (callVehicle), si monta attorno a chi l'ha chiamato in VEHICLE_CALL secondi (`calling`) e dura VEHICLE_TIME. Ad Ayo, solo
-//   a lui, chiamandolo la vita torna al massimo, e finché si monta fa danni ma non ne riceve (`shield`; richiesta dell'autore).
-//   Gli altri, se vengono eliminati mentre aspettano, lo richiamano quando rientrano. Il veicolo ha la sua vita: se si rompe,
-//   chi guida resta in piedi con la vita che aveva. Per Ayo i colpi del veicolo sono più facili da usare (EASY, assist;
-//   richiesta dell'autore): quelli dei boss sono lenti apposta, perché là è lui che deve schivarli.
+//   (vehicles.js, in comune con la Doppia Sopravvivenza). Chi viene eliminato mentre aspetta lo richiama quando rientra. Se il
+//   veicolo si rompe, chi guida resta in piedi con la vita che aveva.
 // - Ritorno alla base (richiesta dell'autore, come in League of Legends): startRecall, poi RECALL secondi fermi (`recall`) e si è
 //   nella piazza. Muoversi, attaccare o essere colpiti lo interrompe. Nella piazza della propria squadra la vita torna da sola
 //   (BASE_HEAL), ma non mentre si combatte (BASE_CALM): se no il castello non cadrebbe mai. Chi riparte corre per SPRINT secondi.
 //   Tempi: là 8 secondi per tornare e partite di mezz'ora, qui tra 10 e 16 minuti; e 4 secondi è meno di qualunque eliminazione.
 // - Assist: chi ha colpito un avversario negli ultimi ASSIST secondi prima che lo eliminasse un altro della squadra.
 // - Livello (levelOf): 1 più i Cubi Potenza presi, fino a MAX_LEVEL. Fino al 9 ogni cubo vale come nella Sopravvivenza, poi la
-//   metà (cubesValue). Al livello massimo non servono più: restano a terra per i compagni. Contano anche per la vita e i danni del veicolo.
+//   metà (levels.js). Al livello massimo non servono più: restano a terra per i compagni. Contano anche per la vita e i danni del veicolo.
 // - Fase finale (`finale`): quando a una delle due squadre restano al massimo FINALE torri. Una coppia attacca e l'altra
 //   difende (teamBots.js).
 // - Da ASSAULT in poi torri e castelli si rompono un po' alla volta sempre più in fretta: niente fine a tempo, si vince solo
@@ -38,32 +35,24 @@
 //
 // Eventi in più rispetto a Match: finale, maxLevel, shielded, structHit, structDown, open, respawn, ticket, calling, callOff, mount, unmount,
 // assault, allOut, raid, approach, recall, recallStop, home.
-import { BOSSES } from './bosses.js';
+import { MAX_CUBES, cubesValue } from './levels.js';
 import { T } from './map.js';
 import { CUBE_DMG, CUBE_HP, Match, blastR } from './match.js';
 import { Coach, TeamBrain } from './teamBots.js';
+import { NO_VEHICLE, withVehicles } from './vehicles.js';
 
 export const HIT = 0.22; // danni tra personaggi, rispetto alla Sopravvivenza
 // Ayo guidato da chi gioca conta un po' di più degli altri: così si vince per merito suo (richiesta dell'autore).
 export const PLAYER = { taken: 0.7, dealt: 1.4 };
 const HIT_STRUCT = 0.55; // danni dei personaggi a torri e castello
-export const MAX_LEVEL = 20;
-const MAX_CUBES = MAX_LEVEL - 1;
-const FULL_CUBES = 8; // i primi valgono interi, quelli dopo la metà
-const cubesValue = (f) => Math.min(f.cubes, FULL_CUBES) + Math.max(0, f.cubes - FULL_CUBES) / 2;
 export const FINALE = 2; // torri rimaste a una squadra quando comincia la fase finale
 const FINALE_DAMAGE = 1.6; // da lì torri e castelli si rompono più in fretta: se no, con chi li difende, non finirebbe più
 const ASSIST = 8;
-export const levelOf = (f) => f.cubes + 1;
 const STRUCT_CHARGE = 0.35; // quanto caricano la Super i colpi a torri e castello
 export const VEHICLE_KILLS = 8;
-export const VEHICLE_TIME = 30;
-const VEHICLE_HP = 0.3; // vita del veicolo rispetto al boss della Doppia Sopravvivenza
 const VEHICLE_DEALT = 0.8; // danni del veicolo ai personaggi e...
 const VEHICLE_STRUCT = 0.5; // ...a torri e castello: serve a combattere, non a buttare giù tutto da solo
-const VEHICLE_CHARGE = 14; // secondi per ricaricare la Super del veicolo senza colpire nessuno
 const VEHICLE_LEVEL = 0.5; // quanto il livello di chi guida conta anche per i danni del veicolo
-export const VEHICLE_CALL = 5; // secondi di attesa dopo averlo chiamato
 export const RECALL = 4; // secondi fermi per tornare alla base
 const RECALL_GRACE = 0.5; // all'inizio il movimento non lo interrompe: il pollice è ancora sul joystick
 const BASE_HEAL = 0.2; // vita che torna al secondo nella propria piazza
@@ -91,21 +80,13 @@ const STRUCTS = {
   core: { name: 'Palazzo', hp: 300000, big: 1.7, range: CORE_RANGE },
 };
 
-// I colpi dei veicoli quando guida chi gioca: cadono prima, sono più larghi, precisi e veloci, e si ricaricano prima.
-const EASY = { time: 0.55, area: 1.2, reach: 1.2, range: 1.1, scatter: 0.65, speed: 1.35, r: 1.3, jitter: 0.4 };
-const EASY_RELOAD = 0.75;
-const SNAP = 0.6; // quanto si può sbagliare la mira (radianti) o il punto (caselle): il colpo va lo stesso sul bersaglio
-const SNAP_D = 2.6;
-const easier = (spec) => Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v * (EASY[k] ?? 1) || v]));
-const easyKit = (kit) => ({ ...kit, reload: kit.reload * EASY_RELOAD, attack: easier(kit.attack), super: easier(kit.super) });
-
 // Ruoli: -1 la corsia a sinistra (nord-ovest), 1 quella a destra (sud-est), 0 jolly; nei testi i rossi hanno i
 // nomi scambiati. Ayo è il primo della sua squadra, quindi il jolly è chi gioca.
 export const LANES = [0, -1, -1, 1, 1];
 
 export const respawnTime = (time) => Math.min(16, 5 + time / 30);
 
-export class TeamMatch extends Match {
+export class TeamMatch extends withVehicles(Match) {
   // roster: i cinque di Ayo (il primo è Ayo), poi i cinque avversari.
   constructor(options) {
     super(options);
@@ -131,7 +112,7 @@ export class TeamMatch extends Match {
     this.coaches = [0, 1].map((team) => new Coach(this, team)); // chi sta in quale corsia e dove serve aiuto (teamBots.js)
     this.fighters.forEach((f, i) => {
       const team = i < half ? 0 : 1;
-      Object.assign(f, { team, slot: i % half, lane: LANES[i % half], deaths: 0, assists: 0, hitters: new Map(), towers: 0, streak: 0, ticket: false, calling: null, recall: null, rested: false, waiting: 0, shield: 0, boss: null, vehicle: 0, saved: null });
+      Object.assign(f, { team, slot: i % half, lane: LANES[i % half], deaths: 0, assists: 0, hitters: new Map(), towers: 0, recall: null, rested: false, waiting: 0, ...NO_VEHICLE });
       this.toPiazza(f);
       f.brain = f.isPlayer && !f.auto ? null : new TeamBrain(this, f);
     });
@@ -389,92 +370,6 @@ export class TeamMatch extends Match {
     this.use(s, s.shot, a.dir, Math.min(a.dist, s.range - blastR(s.shot.area)), true);
   }
 
-  // ------------------------------------------------------------------ veicoli
-
-  freeVehicles() {
-    return BOSSES.filter((b) => !this.fighters.some((f) => f.boss === b || f.calling?.boss === b));
-  }
-
-  // Chiede il veicolo a cui ha diritto. false: non può, o sono tutti occupati.
-  callVehicle(f) {
-    if (this.over || !f.alive || !f.ticket || f.boss || f.calling) return false;
-    const free = this.freeVehicles();
-    if (!free.length) return false;
-    this.stopRecall(f, 'vehicle');
-    f.calling = { boss: free[Math.floor(this.rng() * free.length)], time: 0 };
-    if (f.isPlayer) {
-      f.hp = f.maxHp;
-      f.shield = VEHICLE_CALL + 0.1; // un attimo in più: fino a quando è salito
-    }
-    this.on('calling', { f, boss: f.calling.boss });
-    return true;
-  }
-
-  callOff(f) {
-    if (!f.calling) return;
-    const { boss } = f.calling;
-    f.calling = null;
-    this.on('callOff', { f, boss });
-  }
-
-  updateVehicle(f, dt) {
-    if (f.boss) {
-      f.vehicle -= dt;
-      f.charge = Math.min(1, f.charge + dt / VEHICLE_CHARGE);
-      if (f.boss.crush && Math.hypot(f.vx, f.vz) > 0.3) {
-        this.breakAround(f.x, f.z, f.boss.crush);
-        for (const c of this.crates) if (c.alive && Math.hypot(c.x - f.x, c.z - f.z) < f.boss.crush + 0.6) this.hurtCrate(c, 9999, f);
-      }
-      if (f.vehicle <= 0) this.unmount(f, false);
-      return;
-    }
-    if (f.calling && (f.calling.time += dt) >= VEHICLE_CALL) this.mount(f);
-  }
-
-  // Mira aiutata di chi gioca su un veicolo: il bersaglio più vicino a dove sta mirando (`at`: { dir, dist }; senza, il più
-  // vicino a lui, prima i personaggi delle strutture), con la mira già dove sarà. null: nessuno a tiro da quella parte.
-  assist(f, spec, at = null) {
-    if (!(spec.range > 0)) return null;
-    const over = spec.type === 'lob' || spec.type === 'rain';
-    let best = null;
-    let low = Infinity;
-    for (const e of this.targets) {
-      if (!this.foe(f, e) || !this.canSee(f, e) || e.shield > 0) continue;
-      const d = Math.hypot(e.x - f.x, e.z - f.z);
-      if (d - e.big > spec.range + (over ? spec.area * 0.7 : 0) || (!over && !this.clearShot(f.x, f.z, e.x, e.z))) continue;
-      let score = d - e.big + (e.structure ? 2 : 0);
-      if (at) {
-        const a = Math.atan2(e.z - f.z, e.x - f.x) - at.dir;
-        const off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-        const gap = over ? Math.max(0, Math.hypot(f.x + Math.cos(at.dir) * at.dist - e.x, f.z + Math.sin(at.dir) * at.dist - e.z) - e.big) : off * d;
-        if (off > SNAP && gap > SNAP_D) continue;
-        score = off * 4 + gap * 0.5;
-      }
-      if (score < low) [best, low] = [e, score];
-    }
-    return best && this.lead(f, best, spec);
-  }
-
-  autoAim(f, spec) {
-    return (f.boss && f.isPlayer && this.assist(f, spec)) || super.autoAim(f, spec);
-  }
-
-  mount(f) {
-    const { boss } = f.calling;
-    const hp = Math.round(boss.kit.hp * VEHICLE_HP) + cubesValue(f) * CUBE_HP;
-    f.saved = { kit: f.kit, hp: f.hp, maxHp: f.maxHp };
-    Object.assign(f, { ticket: false, calling: null, boss, kit: f.isPlayer ? easyKit(boss.kit) : boss.kit, big: boss.big, flying: Boolean(boss.flying), hp, maxHp: hp, vehicle: VEHICLE_TIME, charge: 0.5, ammo: 3, dash: null, slash: null });
-    this.on('mount', { f, boss });
-  }
-
-  // Fine del tempo o veicolo distrutto: torna com'era quando è salito.
-  unmount(f, broken) {
-    const { boss } = f;
-    Object.assign(f, { boss: null, ...f.saved, saved: null, big: 0, flying: false, vehicle: 0, charge: 0, shield: 1 });
-    if (this.blocked(f.x, f.z, f)) [f.x, f.z] = this.freeSpot(f.x, f.z, f);
-    this.on('unmount', { f, boss, broken });
-  }
-
   // ------------------------------------------------------------------ ritorno alla base
 
   // È nella piazza della sua squadra?
@@ -490,6 +385,12 @@ export class TeamMatch extends Match {
     if (!this.canRecall(f)) return false;
     f.recall = { time: 0 };
     this.on('recall', { f });
+    return true;
+  }
+
+  callVehicle(f) {
+    if (!super.callVehicle(f)) return false;
+    this.stopRecall(f, 'vehicle');
     return true;
   }
 

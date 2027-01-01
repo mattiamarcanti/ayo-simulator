@@ -4,23 +4,39 @@
 // un'ondata si sceglie un potenziamento (upgrades.js). Chi cade si rianima restandogli vicino; se cadono tutti e due
 // la partita finisce.
 //
-// I nemici sono sempre gli stessi otto "posti" (SLOTS), uno per personaggio: chi muore torna più tardi nella stessa
-// ondata o in quelle dopo. Così in campo non c'è mai due volte lo stesso e bastano otto modelli 3D.
+// Il compagno ha sempre intesa con Ayo, e i nemici sono gli altri: lo decide DoubleScene.js. I nemici sono sempre gli stessi
+// "posti" (SLOTS), uno per personaggio: chi muore torna più tardi nella stessa ondata o in quelle dopo. Così in campo non c'è
+// mai due volte lo stesso e bastano nove modelli 3D.
 //
-// Eventi in più rispetto a Match: wave, incoming, cleared, choose, switch, down, revived, bossDown.
+// CAMBIO (switchHero; richiesta dell'autore: immediato, nessuno dei due deve mai restare fermo): chi si lascia riparte subito
+// col computer (AllyBrain.wake) e chi si prende continua quello che stava facendo finché non si muove il joystick, al
+// massimo per PILOT secondi (`pilot`, takeControl).
+//
+// Dalla Battaglia a Squadre: il livello fino al 20 (levels.js; i cubi valgono per tutti e due) e i veicoli (vehicles.js), uno
+// ogni PAIR_KILLS nemici eliminati dalla coppia: lo può chiamare uno qualunque dei due.
+//
+// Eventi in più rispetto a Match: wave, incoming, cleared, choose, switch, down, revived, bossDown, maxLevel, ticket e quelli
+// di vehicles.js.
 import { BOSSES } from './bosses.js';
 import { kitFor } from './kits.js';
+import { MAX_CUBES, cubesValue } from './levels.js';
 import { SIZE, T } from './map.js';
-import { Match } from './match.js';
+import { CUBE_DMG, CUBE_HP, Match } from './match.js';
 import { AllyBrain, EnemyBrain } from './survivalBots.js';
 import { UPGRADES, upgradeKit } from './upgrades.js';
+import { NO_VEHICLE, withVehicles } from './vehicles.js';
 
 export const HEROES = 2;
-export const SLOTS = 8; // nemici diversi in una partita, quindi anche il massimo in campo insieme
+export const SLOTS = 9; // nemici diversi in una partita
+const MAX_FIELD = 8; // e quanti in campo insieme
 export const BOSS_EVERY = 5;
 export const REVIVE_TIME = 3; // secondi vicino al compagno a terra
 export const REVIVE_R = 1.7;
-export const FRIEND_BONUS = 1.1; // danni di tutti e due se il compagno ha intesa con Ayo
+const PILOT = 1.5;
+export const PAIR_KILLS = 20; // nemici eliminati dalla coppia per avere un veicolo
+const VEHICLE_POWER = 1.3; // danni del veicolo rispetto a quelli scritti in bosses.js
+const VEHICLE_LEVEL = 0.5; // quanto contano anche i cubi
+const VEHICLE_LIFE = 1.33; // vita del veicolo: almeno questa volta quella di chi ci sale, coi suoi potenziamenti
 
 // L'arena: un rettangolo al centro della mappa, il resto è nube.
 export const ARENA = { x0: 11, z0: 13, x1: SIZE - 11, z1: SIZE - 13 };
@@ -42,14 +58,15 @@ export const isBossWave = (n) => n % BOSS_EVERY === 0;
 
 const between = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export class SurvivalMatch extends Match {
-  // roster: i due personaggi del giocatore (isPlayer) e poi gli otto nemici.
-  constructor({ friends = false, ...options }) {
+export class SurvivalMatch extends withVehicles(Match) {
+  // roster: i due personaggi del giocatore (isPlayer) e poi i nemici.
+  constructor(options) {
     super(options);
     this.botVsBot = this.botVsPlayer = 1;
     this.heroes = this.fighters.slice(0, HEROES);
     this.enemies = this.fighters.slice(HEROES);
-    this.friends = friends;
+    this.streak = 0; // nemici eliminati verso il prossimo veicolo
+    this.pilot = 0;
     this.levels = {}; // potenziamenti presi
     this.wave = 0;
     this.cleared = 0;
@@ -64,7 +81,7 @@ export class SurvivalMatch extends Match {
     this.zone = { ...ARENA, moving: false };
     const cx = SIZE / 2;
     this.heroes.forEach((f, i) => {
-      Object.assign(f, { hero: true, base: f.kit, down: false, revive: 0, shield: 0, dir: Math.PI / 2, ai: new AllyBrain(this, f) });
+      Object.assign(f, { ...NO_VEHICLE, hero: true, base: f.kit, down: false, revive: 0, dir: Math.PI / 2, ai: new AllyBrain(this, f) });
       [f.x, f.z] = this.freeSpot(cx + (i ? 1.4 : -1.4), cx);
     });
     for (const f of this.enemies) {
@@ -92,18 +109,31 @@ export class SurvivalMatch extends Match {
   }
 
   get pickers() {
-    return this.heroes;
+    return this.heroes.filter((f) => this.wantsCube(f));
   }
 
   updateZone() {}
 
   power(f) {
-    return f.hero ? super.power(f) : f.power;
+    if (!f.hero) return f.power;
+    return f.boss ? VEHICLE_POWER * (1 + cubesValue(f) * CUBE_DMG * VEHICLE_LEVEL) : 1 + cubesValue(f) * CUBE_DMG;
   }
 
-  // Un cubo vale per tutti e due.
+  // Un cubo vale per tutti e due. Al livello massimo non si raccolgono più.
   gainCube() {
-    for (const f of this.heroes) super.gainCube(f);
+    for (const f of this.heroes) {
+      const before = cubesValue(f);
+      f.cubes += 1;
+      const more = (cubesValue(f) - before) * CUBE_HP;
+      const who = f.boss ? f.saved : f; // sul veicolo la vita in più è di chi guida
+      who.maxHp += more;
+      if (f.alive) who.hp += more;
+    }
+    if (this.player.cubes === MAX_CUBES) this.on('maxLevel', { f: this.player });
+  }
+
+  wantsCube(f) {
+    return f.cubes < MAX_CUBES;
   }
 
   addCharge(f, dmg) {
@@ -126,7 +156,7 @@ export class SurvivalMatch extends Match {
   // ------------------------------------------------------------------ i due personaggi
 
   setBrains() {
-    for (const f of this.heroes) f.brain = f === this.player ? null : f.ai;
+    for (const f of this.heroes) f.brain = f === this.player && this.pilot <= 0 ? null : f.ai;
   }
 
   canSwitch() {
@@ -136,22 +166,30 @@ export class SurvivalMatch extends Match {
   switchHero() {
     if (!this.canSwitch()) return false;
     const old = this.player;
-    old.moveX = old.moveZ = 0;
-    old.ai.goal = null;
     this.player = this.mate;
-    this.player.moveX = this.player.moveZ = 0;
+    this.pilot = PILOT;
     this.setBrains();
+    if (old.alive) old.ai.wake();
     this.on('switch', { f: this.player, old });
     return true;
+  }
+
+  // Il giocatore ha mosso il joystick (o è passato abbastanza tempo): da qui guida solo lui.
+  takeControl() {
+    if (this.pilot <= 0) return;
+    this.pilot = 0;
+    this.setBrains();
+    this.player.moveX = this.player.moveZ = 0;
   }
 
   // Vita, danni e tutto il resto coi potenziamenti presi; la vita in più si aggiunge anche a quella che resta.
   refreshKits() {
     for (const f of this.heroes) {
-      const before = f.maxHp;
-      f.kit = upgradeKit(f.base, this.levels, this.friends ? FRIEND_BONUS : 1);
-      f.maxHp = f.kit.hp + f.cubes * 400;
-      if (f.alive) f.hp += Math.max(0, f.maxHp - before);
+      const who = f.boss ? f.saved : f; // su un veicolo valgono per quando scende
+      const before = who.maxHp;
+      who.kit = upgradeKit(f.base, this.levels);
+      who.maxHp = who.kit.hp + cubesValue(f) * CUBE_HP;
+      if (f.alive) who.hp += Math.max(0, who.maxHp - before);
     }
   }
 
@@ -165,6 +203,7 @@ export class SurvivalMatch extends Match {
     f.stun = f.slow = f.cloud = 0;
     f.calm = 0;
     f.ammo = Math.max(1, f.ammo);
+    if (f.brain) f.ai.wake();
     this.revives += 1;
     this.on('revived', { f });
   }
@@ -183,6 +222,30 @@ export class SurvivalMatch extends Match {
       f.revive = between(f.revive + (near ? dt / time : -dt / 4), 0, 1);
       if (f.revive >= 1) this.reviveHero(f);
     }
+  }
+
+  // ------------------------------------------------------------------ veicoli
+
+  // Uno alla volta: così ne resta sempre uno libero anche per il boss dell'ondata.
+  freeVehicles() {
+    if (this.heroes.some((f) => f.boss || f.calling)) return [];
+    return BOSSES.filter((b) => !this.enemies.some((f) => f.boss === b && (f.alive || f.incoming > 0)));
+  }
+
+  mount(f) {
+    super.mount(f);
+    f.hp = f.maxHp = Math.max(f.maxHp, Math.round(f.saved.maxHp * VEHICLE_LIFE));
+    for (const h of this.heroes) h.ticket = false;
+  }
+
+  // Ogni nemico eliminato conta per il prossimo veicolo, ma non mentre se ne ha già uno.
+  countKill() {
+    if (this.heroes.some((f) => f.ticket || f.boss || f.calling)) return;
+    this.streak += 1;
+    if (this.streak < PAIR_KILLS) return;
+    this.streak = 0;
+    for (const f of this.heroes) f.ticket = true;
+    this.on('ticket', { f: this.player });
   }
 
   // ------------------------------------------------------------------ ondate
@@ -207,6 +270,9 @@ export class SurvivalMatch extends Match {
     super.step(dt);
     if (this.over) return;
     this.updateHeroes(dt);
+    if (this.pilot > 0 && this.pilot <= dt) this.takeControl();
+    else this.pilot -= dt;
+    for (const f of this.heroes) if (f.alive) this.updateVehicle(f, dt);
     for (const f of this.enemies) {
       if (f.incoming > 0) {
         f.incoming -= dt;
@@ -228,7 +294,7 @@ export class SurvivalMatch extends Match {
     this.spawnIn -= dt;
     if (this.queue > 0 && this.spawnIn <= 0) {
       const free = this.enemies.filter((f) => !f.alive && !(f.incoming > 0) && this.time - f.deathTime > REST);
-      if (free.length) {
+      if (free.length && this.enemies.length - free.length < MAX_FIELD) {
         this.spawn(free[Math.floor(this.rng() * free.length)]);
         this.spawnIn = Math.max(0.35, 1.15 - this.wave * 0.05);
       }
@@ -281,12 +347,14 @@ export class SurvivalMatch extends Match {
     this.on('enter', { f });
   }
 
-  // I tre boss a turno, in ordine sempre diverso.
+  // I tre boss a turno, in ordine sempre diverso (mai quello che sta guidando uno dei due).
   nextBoss() {
     if (!this.bossOrder.length) {
       this.bossOrder = BOSSES.map((b) => [this.rng(), b]).sort((a, b) => a[0] - b[0]).map(([, b]) => b);
     }
-    return this.bossOrder.pop();
+    const busy = this.heroes.map((f) => f.boss ?? f.calling?.boss);
+    const i = this.bossOrder.findIndex((b) => !busy.includes(b));
+    return i < 0 ? BOSSES.find((b) => !busy.includes(b)) : this.bossOrder.splice(i, 1)[0];
   }
 
   updateBoss(f, dt) {
@@ -342,6 +410,7 @@ export class SurvivalMatch extends Match {
       for (const f of this.heroes) {
         if (f.down) this.reviveHero(f);
         f.hp = f.maxHp;
+        if (f.saved) f.saved.hp = f.saved.maxHp;
       }
     } else {
       this.levels[id] = (this.levels[id] ?? 0) + 1;
@@ -371,6 +440,10 @@ export class SurvivalMatch extends Match {
   }
 
   kill(f, by) {
+    if (f.hero && f.boss) {
+      this.unmount(f, true); // si rompe il veicolo: chi guida resta in piedi
+      return;
+    }
     f.alive = false;
     f.hp = 0;
     f.dash = f.slash = null;
@@ -382,6 +455,7 @@ export class SurvivalMatch extends Match {
     }
     if (by) by.kills += 1;
     this.kills += 1;
+    this.countKill();
     if (f.boss) {
       this.bossKills += 1;
       for (let i = 0; i < 3; i++) this.dropCube(...this.insideSpot(f), i, 3);

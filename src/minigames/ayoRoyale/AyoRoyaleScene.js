@@ -105,6 +105,11 @@ export class AyoRoyaleScene extends Phaser.Scene {
     return this.viewer;
   }
 
+  // Quanto in fretta ci arriva.
+  get cameraSpeed() {
+    return 7;
+  }
+
   // La partita è ferma (si sta scegliendo un potenziamento).
   get frozen() {
     return false;
@@ -257,6 +262,12 @@ export class AyoRoyaleScene extends Phaser.Scene {
       if (this.state === 'intro') this.startCountdown();
       else if (this.stage.enabled) this.act({ auto: true }, true);
     }
+  }
+
+  // Il joystick muove il personaggio.
+  drive(m) {
+    this.me.moveX = m.x;
+    this.me.moveZ = m.z;
   }
 
   // Direzione e distanza di una mira { dir, power } o { point } (mouse).
@@ -580,9 +591,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
       if (this.stateTime >= COUNTDOWN) this.go();
     }
     if (this.state === 'play') {
-      const m = stage.readMove();
-      me.moveX = m.x;
-      me.moveZ = m.z;
+      this.drive(stage.readMove());
       this.showAim();
     }
     if (this.state !== 'intro' && this.state !== 'countdown' && !this.frozen) {
@@ -594,7 +603,7 @@ export class AyoRoyaleScene extends Phaser.Scene {
     const zoom = this.state === 'intro' ? 1.9 : this.playZoom;
     arena.zoom += (zoom - arena.zoom) * Math.min(1, dt * 2.2);
     const v = this.viewer;
-    arena.follow(this.focus.x, this.focus.z, dt);
+    arena.follow(this.focus.x, this.focus.z, dt, false, this.cameraSpeed);
     const inBush = v.alive && v.inBush;
     this.reveal = (this.reveal ?? 0) + ((inBush ? 2.4 : 0) - (this.reveal ?? 0)) * Math.min(1, dt * 12);
     arena.setReveal(v.x, v.z, this.reveal);

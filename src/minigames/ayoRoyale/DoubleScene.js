@@ -1,6 +1,6 @@
 // Ayo Battle, Doppia Sopravvivenza: Ayo e un compagno contro ondate di nemici. È la stessa partita della
-// Sopravvivenza (AyoRoyaleScene) con altre regole (survival.js), altre scritte (survivalHud.js), i boss
-// (bossView.js) e la scelta dei potenziamenti tra un'ondata e l'altra.
+// Sopravvivenza (AyoRoyaleScene) con altre regole (survival.js), altre scritte (survivalHud.js), i boss (bossView.js), i
+// veicoli (vehicleScene.js) e la scelta dei potenziamenti tra un'ondata e l'altra.
 import { playMusic } from '../../audio/music.js';
 import { playSfx } from '../../audio/sfx.js';
 import { AYO_ID, characterName, getCharacters } from '../../characters.js';
@@ -10,27 +10,38 @@ import { ownsCharacter } from '../../save.js';
 import { goTo } from '../../scenes/nav.js';
 import { AyoRoyaleScene } from './AyoRoyaleScene.js';
 import { UPGRADE_FRAME, createRoyaleTextures } from './art.js';
-import { BOSSES } from './bosses.js';
-import { createMachines } from './bossView.js';
+import { levelOf } from './levels.js';
 import { generateMap } from './map.js';
 import { BOSS_POINTS, DOUBLE, FOE_POINTS, WAVE_POINTS } from './modes.js';
 import { ARENA, HEROES, SLOTS, SurvivalMatch } from './survival.js';
-import { SurvivalHud } from './survivalHud.js';
+import { CALL_R, SurvivalHud } from './survivalHud.js';
+import { callVehicle, createVehicles, stepVehicles, vehicleEvent, warmVehicles } from './vehicleScene.js';
 
 const MAX_CRATES = 8;
+const MATE = '#6af08a';
 const CHOOSE_WAIT = 600; // ms: le carte compaiono sotto ai pollici, i tocchi di chi sta ancora giocando non contano
 
-// Con chi si può giocare: i personaggi sbloccati (Ayo c'è sempre).
-export const mates = () => getCharacters().map((c) => c.id).filter(ownsCharacter);
+const GLIDE = 0.35; // secondi in cui, dopo il cambio, la telecamera corre verso l'altro
 
-// I nemici della partita: a caso tra tutti, tranne Ayo e il compagno.
-export function pickFoes(mate) {
-  const others = getCharacters().map((c) => c.id).filter((id) => id !== mate);
-  Phaser.Utils.Array.Shuffle(others);
-  return others.slice(0, SLOTS);
+// I compagni possibili sono solo quelli che hanno intesa con Ayo (richiesta dell'autore), sbloccati o no.
+export const friends = () => {
+  const ids = chemistryWith(AYO_ID);
+  return getCharacters().map((c) => c.id).filter((id) => ids.includes(id));
+};
+
+// Quelli con cui si può giocare adesso: gli sbloccati. Chi non ne ha ancora nessuno ha in prestito il primo: se no all'inizio
+// del gioco la modalità sarebbe chiusa.
+export const mates = () => {
+  const list = friends();
+  const owned = list.filter(ownsCharacter);
+  return owned.length ? owned : list.slice(0, 1);
+};
+
+// Tutti gli altri sono i nemici.
+export function pickFoes() {
+  const ids = friends();
+  return Phaser.Utils.Array.Shuffle(getCharacters().map((c) => c.id).filter((id) => !ids.includes(id))).slice(0, SLOTS);
 }
-
-export const areFriends = (mate) => chemistryWith(AYO_ID).includes(mate);
 
 export class DoubleScene extends AyoRoyaleScene {
   constructor() {
@@ -43,7 +54,7 @@ export class DoubleScene extends AyoRoyaleScene {
 
   pickIds() {
     const [mate] = mates();
-    return [AYO_ID, mate, ...pickFoes(mate)];
+    return [AYO_ID, mate, ...pickFoes()];
   }
 
   makeMap() {
@@ -55,7 +66,7 @@ export class DoubleScene extends AyoRoyaleScene {
 
   makeMatch(map) {
     const roster = this.ids.map((id, i) => ({ id, name: characterName(id), isPlayer: i < HEROES, kit: this.kitOf(id), skill: 0.65 }));
-    return new SurvivalMatch({ map, roster, seed: this.seed + 1, friends: areFriends(this.ids[1]), on: (type, data) => this.onEvent(type, data) });
+    return new SurvivalMatch({ map, roster, seed: this.seed + 1, on: (type, data) => this.onEvent(type, data) });
   }
 
   makeHud() {
@@ -63,7 +74,7 @@ export class DoubleScene extends AyoRoyaleScene {
   }
 
   viewOptions(f) {
-    return f.index === 1 ? { color: '#6af08a' } : {};
+    return f.index === 1 ? { color: MATE } : {};
   }
 
   introText() {
@@ -78,35 +89,29 @@ export class DoubleScene extends AyoRoyaleScene {
     return this.match.phase === 'choose';
   }
 
+  // Al cambio la telecamera arriva sull'altro in un attimo.
+  get cameraSpeed() {
+    return this.match.time - this.switchedAt < GLIDE ? 16 : super.cameraSpeed;
+  }
+
   create() {
     createRoyaleTextures(this);
+    this.switchedAt = -9;
     super.create();
     if (!this.arena) return; // sta ancora caricando
-    this.machines = createMachines();
-    this.events.once('shutdown', () => {
-      this.machines.forEach((m) => m.dispose());
-      this.machines = null;
-    });
+    createVehicles(this);
+    this.stage.homeR = CALL_R; // il pulsante del veicolo sta dove nella Battaglia a Squadre c'è BASE
+    this.stage.homeReady = () => this.me.alive && this.me.ticket && !this.me.calling;
     this.updateArrows();
   }
 
-  // Anche le macchine dei boss e i loro colpi si disegnano una volta durante la schermata iniziale.
+  // Anche le macchine e i loro colpi si disegnano una volta durante la schermata iniziale.
   warmEffects(x, z) {
-    const cool = this.effects.warmUp([...this.match.fighters.map((f) => f.kit), ...BOSSES.map((b) => b.kit)], x, z);
-    // create() finisce prima del primo fotogramma: le macchine ci sono già
-    for (const { group } of this.machines.values()) {
-      group.visible = true;
-      group.position.set(x, -9, z);
-      this.arena.scene.add(group);
-    }
-    return () => {
-      cool();
-      for (const { group } of this.machines.values()) {
-        group.removeFromParent();
-        group.visible = false;
-        group.position.set(0, 0, 0);
-      }
-    };
+    return warmVehicles(this, x, z);
+  }
+
+  friendColor() {
+    return MATE;
   }
 
   go() {
@@ -121,8 +126,30 @@ export class DoubleScene extends AyoRoyaleScene {
     if (!this.match.switchHero()) playSfx('tick');
   }
 
+  // Appena cambiato, chi si prende continua da solo quello che stava facendo finché non si tocca il joystick: così non si
+  // ferma mai. Se il pollice era già giù, risponde subito.
+  drive(m) {
+    if (this.match.pilot > 0) {
+      if (!m.x && !m.z) return;
+      this.match.takeControl();
+    }
+    super.drive(m);
+  }
+
+  // Veicolo: il pulsante verde.
+  goHome() {
+    if (!this.frozen) callVehicle(this);
+  }
+
+  // Su un veicolo la mira va da sola sul bersaglio più vicino a dove si sta mirando (assist in vehicles.js).
+  resolve(aim, spec) {
+    const at = super.resolve(aim, spec);
+    return (this.me.boss && this.match.assist(this.me, spec, at)) || at;
+  }
+
   key(code) {
     if (code === 'KeyQ' || code === 'KeyE') this.swap();
+    if (code === 'KeyB') this.goHome();
     const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(code);
     if (n >= 0 && this.frozen && !this.paused && this.match.options[n]) this.choose(this.match.options[n]);
     super.key(code);
@@ -140,7 +167,7 @@ export class DoubleScene extends AyoRoyaleScene {
 
   onEvent(type, e) {
     const { effects, hud, match } = this;
-    if (!effects) return;
+    if (!effects || vehicleEvent(this, type, e)) return;
     switch (type) {
       case 'wave':
         if (e.boss) {
@@ -170,11 +197,18 @@ export class DoubleScene extends AyoRoyaleScene {
         this.showChoose();
         return;
       case 'switch':
+        // il joystick resta com'è: chi si prende parte subito. Solo la mira si lascia, così la Super non parte per sbaglio
         this.me = this.viewer = e.f;
-        this.stage.release();
+        this.switchedAt = match.time;
+        this.buildBeat = Math.floor(e.f.calling?.time ?? -1);
+        this.stage.dropAim();
+        effects.spark(e.f.x, e.f.z, 'star', 9);
         hud.swapPop = 1;
         this.updateArrows();
         playSfx('swipe');
+        return;
+      case 'maxLevel':
+        hud.message('LIVELLO MASSIMO!', '#c58cff', 2);
         return;
       case 'down':
         effects.poof(e.f.x, e.f.z);
@@ -237,14 +271,15 @@ export class DoubleScene extends AyoRoyaleScene {
     this.hud.message('SIETE A TERRA!', '#ff6a75', 1.8);
   }
 
-  afterStep() {
+  afterStep(dt) {
+    stepVehicles(this, dt);
     if (this.state === 'dead' && this.stateTime > 1.8) this.showEnd();
   }
 
   // ------------------------------------------------------------------ pannelli
 
   showChoose() {
-    this.stage.release();
+    this.stage.dropAim(); // chi tiene il joystick riparte appena scelto
     this.stage.enabled = false;
     this.effects.hideAim();
     const sheet = this.textures.get('royale:upgrades').getSourceImage();
@@ -314,7 +349,7 @@ export class DoubleScene extends AyoRoyaleScene {
         className: 'box',
         children: [
           { tag: 'h2', className: match.cleared ? 'gold' : '', text: match.cleared === 1 ? '1 ONDATA SUPERATA' : `${match.cleared} ONDATE SUPERATE` },
-          { className: 'stats', children: [stat(match.kills, 'ELIMINATI'), stat(match.bossKills, 'BOSS'), stat(match.revives, 'RIANIMATI')] },
+          { className: 'stats', children: [stat(match.kills, 'ELIMINATI'), stat(match.bossKills, 'BOSS'), stat(match.revives, 'RIANIMATI'), stat(levelOf(match.player), 'LIVELLO')] },
           { className: 'row', children: [{ tag: 'button', className: 'green', text: 'Continua', onClick: () => this.finish() }] },
         ],
       }],
@@ -335,6 +370,8 @@ export class DoubleScene extends AyoRoyaleScene {
         bosses: match.bossKills,
         kills: match.kills,
         revives: match.revives,
+        level: levelOf(match.player),
+        vehicles: this.vehicles,
         damage: Math.round(match.heroes.reduce((n, f) => n + f.damage, 0)),
         survivedMs: Math.round(match.time * 1000),
         map: this.mapName,

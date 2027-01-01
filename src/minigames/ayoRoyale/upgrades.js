@@ -15,10 +15,10 @@ export const UPGRADES = [
   { id: 'heal', name: 'Tartare Salmone', text: 'Vita piena per tutti e due, e chi è a terra si rialza', icon: 9 },
 ];
 
-// Il kit di un personaggio con i potenziamenti presi (levels: { id: quante volte }) e il bonus dei danni.
-export function upgradeKit(kit, levels, bonus = 1) {
+// Il kit di un personaggio con i potenziamenti presi (levels: { id: quante volte }).
+export function upgradeKit(kit, levels) {
   const n = (id) => levels[id] ?? 0;
-  const dmg = (1 + n('damage') * 0.15) * bonus;
+  const dmg = 1 + n('damage') * 0.15;
   const range = 1 + n('range') * 0.1;
   const move = (m) => ({ ...m, ...(m.dmg && { dmg: m.dmg * dmg }), ...(m.range && { range: m.range * range }) });
   return {

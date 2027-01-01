@@ -1,14 +1,75 @@
 // Doppia Sopravvivenza: chi guida il computer. AllyBrain = il compagno che in quel momento non si controlla: aiuta a
-// finire chi sta attaccando il giocatore e, ferito, si tiene al riparo dietro di lui. EnemyBrain = i nemici delle ondate
+// finire chi sta attaccando il giocatore e, ferito, si tiene al riparo dietro di lui. Non resta mai fermo (richiesta
+// dell'autore): senza nemici raccoglie cubi, rompe casse, cammina al fianco del giocatore o gli gira attorno, e se si
+// blocca `watch` lo sposta. Appena lo si lascia (`wake`) decide subito, senza il solito attimo per pensare. EnemyBrain = i nemici delle ondate
 // e i boss: arrivano da lati diversi per circondare, e chi tira da lontano resta lontano. Strada, mira, schivate e
 // movimenti sono quelli di BotBrain.
 import { BotBrain } from './bots.js';
 
 const LEASH = 6; // caselle: oltre, il compagno torna vicino a chi si controlla
-const CLOSE = 2.6; // senza nemici sta a questa distanza
+const SIDE = 2.1; // senza nemici cammina al fianco del giocatore, a questa distanza
+const STILL = 0.7; // secondi fermo senza attaccare prima che `watch` intervenga
 const RING = 5; // da quanto lontano i nemici cominciano ad allargarsi per circondare
 
 export class AllyBrain extends BotBrain {
+  constructor(match, f) {
+    super(match, f);
+    this.still = { x: f.x, z: f.z, time: 0 }; // dove e quando si è mosso l'ultima volta
+    this.beat = null; // dove sta andando a fare due passi
+  }
+
+  // Il giocatore è appena passato all'altro: da qui lo guida il computer, e sa già cosa fare.
+  wake() {
+    const { f } = this;
+    this.goal = this.way = this.beat = this.crate = null;
+    this.stuck = this.roamIn = 0;
+    [this.lastX, this.lastZ] = [f.x, f.z];
+    this.still = { x: f.x, z: f.z, time: this.m.time };
+    this.think();
+    this.remember();
+    this.react = 0; // stava già combattendo: niente riflessi da aspettare
+    this.thinkIn = 0.15;
+    this.steer();
+  }
+
+  update(dt) {
+    super.update(dt);
+    this.watch();
+  }
+
+  // Fermo e senza attaccare: due passi da un'altra parte.
+  watch() {
+    const { m, f, still } = this;
+    if (Math.hypot(f.x - still.x, f.z - still.z) > 0.6 || f.attackTime < 0.1 || f.stun > 0) {
+      this.still = { x: f.x, z: f.z, time: m.time };
+      return;
+    }
+    if (m.time - still.time < STILL) return;
+    this.still = { x: f.x, z: f.z, time: m.time };
+    this.crate = this.beat = null;
+    this.stroll(f, 3);
+    this.thinkIn = 0.5;
+  }
+
+  // Due passi attorno a un punto.
+  stroll(at, r) {
+    const { m, f } = this;
+    const b = this.beat;
+    if (b && m.time < b.until && Math.hypot(b.x - f.x, b.z - f.z) > 0.7 && Math.hypot(b.x - at.x, b.z - at.z) < r + 1) {
+      this.goTo(b.x, b.z);
+      return;
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = m.rng() * Math.PI * 2;
+      const d = r * (0.5 + m.rng() * 0.5);
+      const [x, z] = m.freeSpot(at.x + Math.cos(a) * d, at.z + Math.sin(a) * d);
+      if (Math.hypot(x - f.x, z - f.z) < 1.2 || !m.inZone(x, z, 1) || !this.goTo(x, z)) continue;
+      this.beat = { x, z, until: m.time + 2.5 };
+      return;
+    }
+    this.beat = null;
+  }
+
   // Prima chi sta puntando il giocatore, o chi il giocatore ha appena colpito.
   appeal(e) {
     const lead = this.m.player;
@@ -44,7 +105,7 @@ export class AllyBrain extends BotBrain {
       }
       return;
     }
-    const cube = this.nearest(m.cubes, 5);
+    const cube = m.wantsCube(f) && this.nearest(m.cubes, t ? 5 : 9);
     if (cube) {
       this.mode = 'cube';
       this.goTo(cube.x, cube.z);
@@ -55,9 +116,25 @@ export class AllyBrain extends BotBrain {
       this.approach(t, d);
       return;
     }
+    if (!this.crate?.alive) this.crate = m.wantsCube(f) ? this.nearest(m.crates.filter((c) => c.alive), 6) : null;
+    const { crate } = this;
+    if (crate) {
+      this.mode = 'crate';
+      if (Math.hypot(crate.x - f.x, crate.z - f.z) < f.kit.attack.range * 0.7 && m.clearShot(f.x, f.z, crate.x, crate.z, crate)) this.stroll(crate, 2.6); // le gira attorno mentre la rompe
+      else this.goTo(crate.x, crate.z, true);
+      return;
+    }
     this.mode = 'follow';
-    if (far > CLOSE) this.goTo(lead.x, lead.z);
-    else this.goal = null;
+    const speed = Math.hypot(lead.vx, lead.vz);
+    if (lead === f || speed < 0.5) {
+      this.stroll(lead, 3);
+      return;
+    }
+    // al suo fianco, un po' più avanti: dalla parte in cui si trova già
+    const [ux, uz] = [lead.vx / speed, lead.vz / speed];
+    const side = (f.x - lead.x) * -uz + (f.z - lead.z) * ux < 0 ? -SIDE : SIDE;
+    this.beat = null;
+    this.goTo(...this.freeNear(lead.x + ux * 2.2 - uz * side, lead.z + uz * 2.2 + ux * side));
   }
 
   // La Super del compagno la lancia solo il giocatore, passando a lui.
