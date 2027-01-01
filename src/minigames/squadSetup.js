@@ -1,6 +1,7 @@
-// Schermata iniziale dei minigiochi a squadre in 3D (Ayo Motorball e la Battaglia a Squadre di Ayo Battle): si scelgono i
-// compagni di Ayo e gli avversari come in Ayo Volley, con le stesse card (faccia, nome e statistiche di quel minigioco, qui
-// quadrate) e lo stesso elenco. Card, elenco e sigle delle statistiche sono in ayoVolley/teamPicker.js.
+// Schermata iniziale di Ayo Motorball (un minigioco a squadre in 3D): si scelgono i compagni di Ayo e gli avversari come in Ayo
+// Volley, con le stesse card (faccia, nome e statistiche di quel minigioco, qui quadrate) e lo stesso elenco. Card, elenco e
+// sigle delle statistiche sono in ayoVolley/teamPicker.js. La Battaglia a Squadre di Ayo Battle usa solo l'elenco per cambiare
+// giocatore (openPicker, choose) e le squadre a caso (completeSquads).
 //
 // Ogni minigioco la estende e dice: title, teamSize, storeKey (sotto cui si ricordano le squadre), statGroup, gameKey e backKey
 // (scene), intro e help (come si gioca), spots() (dove stanno le card) e labels() (i nomi delle colonne).
@@ -18,7 +19,6 @@ import { iconKey } from '../ui/icons.js';
 import { createProgressBar } from '../ui/progressBar.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { pixelText, textWidth } from '../ui/text.js';
-import { showToast } from '../ui/toast.js';
 import { evenDown, hex } from '../utils.js';
 import { loadKartModels } from './ayoKart/AyoKartScene.js';
 import { TEAMS, TEAM_METHODS } from './ayoVolley/teamPicker.js';
@@ -233,7 +233,7 @@ export class SquadSetupScene extends PickerScene {
       return {
         face: faceTexture(this, id),
         name: characterName(id),
-        stats: this.statLines(id),
+        ...this.listStats(id),
         note: used ? (used.teamId === 'home' ? 'Nella tua squadra' : 'Negli avversari') : canPlayCharacter(id) ? null : 'Ancora da sbloccare',
         current: this.setup[teamId][index] === id,
         choose: () => this.choose(teamId, index, id),
@@ -243,18 +243,16 @@ export class SquadSetupScene extends PickerScene {
   }
 
   // Se era già in un altro posto i due si scambiano; chi è ancora da sbloccare però non può finire nella squadra di Ayo: al
-  // suo posto ne arriva uno sbloccato libero.
+  // suo posto ne arriva uno sbloccato, libero o dagli avversari (ce n'è sempre uno: all'inizio sono già più dei compagni).
   choose(teamId, index, id) {
     const used = this.whereUsed(id);
     let back = this.setup[teamId][index];
     if (used?.teamId === 'home' && teamId === 'away' && !canPlayCharacter(back)) {
-      back = getCharacters().map((c) => c.id).find((other) => canPlayCharacter(other) && !this.whereUsed(other));
-      if (!back) {
-        this.closePicker();
-        playSfx('bump');
-        showToast(this, 'Ti serve nella tua squadra: sblocca altri personaggi!', this.L.W / 2, this.L.playY - 44);
-        return;
-      }
+      const spare = getCharacters().map((c) => c.id).filter((other) => canPlayCharacter(other) && this.whereUsed(other)?.teamId !== 'home');
+      const other = spare.find((one) => !this.whereUsed(one)) ?? spare[0];
+      const seat = this.whereUsed(other);
+      if (seat) this.setup.away[seat.index] = back;
+      back = other;
     }
     if (used) this.setup[used.teamId][used.index] = back;
     this.setup[teamId][index] = id;
