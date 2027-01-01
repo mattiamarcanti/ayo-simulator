@@ -6,7 +6,7 @@ import { playSfx } from '../../audio/sfx.js';
 import { characterName, statValues } from '../../characters.js';
 import { COLORS } from '../../config.js';
 import { goTo } from '../../scenes/nav.js';
-import { readSquads } from '../squadSetup.js';
+import { completeSquads } from '../squadSetup.js';
 import { AyoRoyaleScene } from './AyoRoyaleScene.js';
 import { BOSSES } from './bosses.js';
 import { createMachines } from './bossView.js';
@@ -14,7 +14,6 @@ import { TEAMS, teamTotal } from './modes.js';
 import { TeamHud } from './teamHud.js';
 import { TEAM_SIZE, generateTeamMap } from './teamMap.js';
 import { TEAM_COLORS, TeamWorld } from './teamView.js';
-import { SQUADS_KEY } from './TeamsSetupScene.js';
 import { TeamWatch } from './teamWatch.js';
 import { RECALL, TeamMatch, VEHICLE_CALL, levelOf } from './teams.js';
 import { VehicleBuild } from './vehicleBuild.js';
@@ -35,7 +34,7 @@ export class TeamsScene extends AyoRoyaleScene {
   }
 
   pickIds() {
-    const { home, away } = readSquads(SQUADS_KEY, TEAM_SIZE); // quelle scelte nella schermata iniziale
+    const { home, away } = completeSquads({}, TEAM_SIZE);
     return [...home, ...away];
   }
 

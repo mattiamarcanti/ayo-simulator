@@ -5,7 +5,7 @@
 // - refreshCards(): ridisegna le card dopo ogni scelta
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { playSfx } from '../../audio/sfx.js';
-import { AYO_ID, STAT_GROUPS, characterName, faceTexture, getCharacters, modelPath, statValues } from '../../characters.js';
+import { AYO_ID, STAT_GROUPS, ayoGroupBonus, characterName, faceTexture, getCharacters, modelPath, statValues } from '../../characters.js';
 import { tr } from '../../i18n.js';
 import { canPlayCharacter, equip, getAyoVersions, getEquipped, getVolleySetup, setVolleySetup } from '../../save.js';
 import { PixelButton } from '../../ui/Button.js';
@@ -13,6 +13,7 @@ import { ScrollArea } from '../../ui/ScrollArea.js';
 import { pixelText } from '../../ui/text.js';
 import { showToast } from '../../ui/toast.js';
 import { evenDown, hex } from '../../utils.js';
+import { battleTexts } from '../ayoRoyale/kits.js';
 import { preloadModel } from './three.js';
 
 export const CARD_H = 138; // card di un giocatore: faccia, nome e statistiche
@@ -130,6 +131,14 @@ export const TEAM_METHODS = {
     return [parts.slice(0, 2).join(' '), parts.slice(2).join(' ')];
   },
 
+  // Le statistiche nell'elenco. Per Ayo Battle sono i valori veri, col nome per intero, come nella scheda BATTLE dei
+  // Personaggi (richiesta dell'autore): `grid`, righe di [nome, valore, cresciuto con gli handshake].
+  listStats(id, special) {
+    if (this.statGroup !== 'battle') return { stats: this.statLines(id, special) };
+    const texts = battleTexts(id, id === AYO_ID ? ayoGroupBonus('battle') : {});
+    return { grid: STAT_GROUPS.battle.stats.map(([key, label]) => [label, texts[key].text, Boolean(texts[key].extra)]) };
+  },
+
   shortText(text, maxW) {
     const chars = Math.max(3, Math.floor(maxW / TEXT_SIZE.small));
     return text.length > chars ? `${text.slice(0, chars - 1)}.` : text;
@@ -169,7 +178,7 @@ export const TEAM_METHODS = {
       return {
         face: faceTexture(this, AYO_ID, { ...this.equipped, special }),
         name: item?.name ?? 'Ayo',
-        stats: this.statLines(AYO_ID, item),
+        ...this.listStats(AYO_ID, item),
         note: null,
         current: (this.equipped.special ?? null) === special,
         choose: () => this.chooseAyo(special),
@@ -193,27 +202,36 @@ export const TEAM_METHODS = {
     scroll.content.setDepth(1001);
     scroll.bar.setDepth(1001);
     const rowW = evenDown(L.right - L.left);
+    const rowH = rows.some((entry) => entry.grid) ? 82 : ROW_H;
     rows.forEach((entry, i) => {
-      const row = new PixelButton(this, rowW / 2, i * (ROW_H + GAP) + ROW_H / 2, {
+      const row = new PixelButton(this, rowW / 2, i * (rowH + GAP) + rowH / 2, {
         width: rowW,
-        height: ROW_H,
+        height: rowH,
         onClick: (pointer) => {
           if (scroll.contains(pointer)) entry.choose();
         },
       });
       const face = new Phaser.GameObjects.Image(this, -rowW / 2 + 36, -2, entry.face).setScale(2);
-      const name = pixelText(this, -rowW / 2 + 72, -18, entry.name, { size: TEXT_SIZE.normal, add: false }).setOrigin(0, 0.5);
-      const stats = pixelText(this, -rowW / 2 + 72, 4, entry.stats.join('  '), { size: TEXT_SIZE.small, color: COLORS.mist, add: false }).setOrigin(0, 0.5);
-      const note = entry.note
-        ? pixelText(this, -rowW / 2 + 72, 20, entry.note, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }).setOrigin(0, 0.5)
-        : null;
-      row.content.add([face, name, stats, ...(note ? [note] : [])]);
+      const x = -rowW / 2 + 72;
+      const small = (dx, y, text, color) => pixelText(this, x + dx, y, text, { size: TEXT_SIZE.small, color, add: false }).setOrigin(0, 0.5);
+      const [nameY, statsY, noteY] = !entry.grid ? [-18, 4, 20] : entry.note ? [-24, -5, 24] : [-17, 3, 0];
+      const name = pixelText(this, x, nameY, entry.name, { size: TEXT_SIZE.normal, add: false }).setOrigin(0, 0.5);
+      const column = Math.min(150, Math.floor((rowW - 80) / 2));
+      const stats = entry.grid
+        ? entry.grid.flatMap(([label, value, boosted], n) => {
+          const dx = (n % 2) * column;
+          const y = statsY + Math.floor(n / 2) * 13;
+          const title = small(dx, y, label, COLORS.mist);
+          return [title, small(dx + Math.ceil(title.width) + 6, y, value, boosted ? COLORS.purple : COLORS.white)];
+        })
+        : [small(0, statsY, entry.stats.join('  '), COLORS.mist)];
+      row.content.add([face, name, ...stats, ...(entry.note ? [small(0, noteY, entry.note, COLORS.gold)] : [])]);
       if (entry.current) row.setHighlighted(true);
       scroll.add(row);
     });
-    scroll.setContentHeight(rows.length * (ROW_H + GAP) - GAP);
+    scroll.setContentHeight(rows.length * (rowH + GAP) - GAP);
     const more = getCharacters().length === 0
-      ? pixelText(this, L.W / 2, top + rows.length * (ROW_H + GAP) + 8, 'Sblocca altri personaggi\nnella sezione Personaggi!', { size: TEXT_SIZE.small, color: COLORS.mist, align: 'center' }).setOrigin(0.5, 0)
+      ? pixelText(this, L.W / 2, top + rows.length * (rowH + GAP) + 8, 'Sblocca altri personaggi\nnella sezione Personaggi!', { size: TEXT_SIZE.small, color: COLORS.mist, align: 'center' }).setOrigin(0.5, 0)
       : null;
     if (more) layer.add(more);
     const cancel = new PixelButton(this, L.W / 2, L.H - L.safe.bottom - 40, {

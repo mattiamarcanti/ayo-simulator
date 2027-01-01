@@ -1,6 +1,6 @@
 // Schermata iniziale della Sopravvivenza di Ayo Battle (la modalità si sceglie prima, in RoyaleModesScene), in verticale
 // come il resto del gioco: cosa si fa, i dieci di questa partita, i comandi e "Gioca!". Intanto si scaricano three.js e i
-// personaggi 3D. La partita poi è in orizzontale (stage.js).
+// personaggi 3D. La partita poi è in orizzontale (stage.js). TeamsSetupScene la riusa con altri testi.
 import { AYO_ID, faceTexture, modelPath } from '../../characters.js';
 import { COLORS, TEXT_SIZE } from '../../config.js';
 import { getEquipped, getScoreMultiplier } from '../../save.js';
