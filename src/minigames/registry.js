@@ -21,6 +21,10 @@ import { VolleyLobbyScene } from './ayoVolley/VolleyLobbyScene.js';
 import { createKartTextures } from './ayoKart/art.js';
 import { AyoKartScene, MINIGAME_ID as AYO_KART, POSITION_MONEY, timeText } from './ayoKart/AyoKartScene.js';
 import { KartSetupScene } from './ayoKart/KartSetupScene.js';
+import { createMotorballTextures } from './ayoMotorball/art.js';
+import { AyoMotorballScene } from './ayoMotorball/AyoMotorballScene.js';
+import { MotorballSetupScene } from './ayoMotorball/MotorballSetupScene.js';
+import { MINIGAME_ID as AYO_MOTORBALL, total as motorballTotal } from './ayoMotorball/rules.js';
 import { createRoyaleTextures } from './ayoRoyale/art.js';
 import { AyoRoyaleScene, KILL_MONEY, PLACE_MONEY } from './ayoRoyale/AyoRoyaleScene.js';
 import { DoubleScene } from './ayoRoyale/DoubleScene.js';
@@ -121,6 +125,25 @@ export const MINIGAMES = [
       ['DANNI FATTI', String(stats.damage ?? 0)],
       ['CUBI POTENZA', String(stats.cubes ?? 0)],
     ]),
+  },
+  {
+    id: AYO_MOTORBALL,
+    name: 'Ayo Motorball',
+    icon: 'motorball:icon',
+    createIcon: (scene) => createMotorballTextures(scene),
+    // prima i compagni e gli avversari, poi la partita (in orizzontale)
+    scenes: [MotorballSetupScene, AyoMotorballScene],
+    sceneKey: 'MotorballSetup',
+    // un premio se si vince o si perde, più qualcosa per ogni gol, assist e parata di Ayo (rules.js)
+    scoreToPoints: (score, stats) => motorballTotal('money', stats ?? {}),
+    // punti aura: il punteggio finale (già moltiplicato per la felicità) diviso 10, arrotondato per eccesso
+    scoreToAura: (score) => Math.ceil(score / 10),
+    resultRows: (stats) => [
+      ['RISULTATO', `${stats.goalsFor ?? 0} - ${stats.goalsAgainst ?? 0}`, stats.won ? COLORS.gold : COLORS.white],
+      ['GOL DI AYO', String(stats.goals ?? 0)],
+      ['ASSIST', String(stats.assists ?? 0)],
+      ['PARATE', String(stats.saves ?? 0)],
+    ],
   },
   {
     id: AYODOKU,

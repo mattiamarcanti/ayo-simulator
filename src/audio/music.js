@@ -70,6 +70,23 @@ const SONGS = {
     drums: 'k.h.s.hhk.k.s.h.'.repeat(2),
     volume: 0.5,
   },
+  // Partita di Ayo Motorball: coro da stadio su una base veloce, in loop, tenuto basso.
+  motorball: {
+    bpm: 148,
+    loop: true,
+    melody: seq(
+      [['E5', 1], ['E5', 1], [null, 1], ['E5', 1], ['G5', 2], ['A5', 2]],
+      [['B5', 1], ['A5', 1], ['G5', 2], ['E5', 2], [null, 2]],
+      [['C5', 1], ['C5', 1], [null, 1], ['C5', 1], ['E5', 2], ['G5', 2]],
+      [['A5', 1], ['G5', 1], ['F#5', 2], ['D5', 2], [null, 2]],
+    ),
+    bass: seq(...['E2', 'G2', 'C2', 'D2'].map((root) => {
+      const up = root.replace(/\d$/, (o) => String(Number(o) + 1));
+      return [[root, 1], [root, 1], [up, 1], [root, 1], [root, 1], [up, 1], [root, 1], [up, 1]];
+    })),
+    drums: 'k.hhs.hkk.hks.hh'.repeat(2),
+    volume: 0.45,
+  },
 };
 
 let noiseBuffer = null;

@@ -110,6 +110,16 @@ const SOUNDS = {
   crowd: () => noise(1.1, { volume: 0.18, from: 1800, to: 600 }),
   tick: () => tone(1200, 0.03, { volume: 0.08 }),
   // handshake
+  // Ayo Motorball: calcio al pallone (k: quanto è forte, 0-1), turbo preso, sirena del gol
+  kick: (k = 0.5) => { noise(0.07 + k * 0.08, { volume: 0.18 + k * 0.4, from: 2600 + k * 2600, to: 220 }); tone(170 + k * 60, 0.1 + k * 0.08, { to: 60, type: 'triangle', volume: 0.25 + k * 0.25 }); },
+  pad: () => tone(740, 0.09, { to: 1110, type: 'triangle', volume: 0.16 }),
+  padBig: () => { noise(0.25, { volume: 0.2, from: 1500, to: 7000 }); notes([523, 784, 1047], 0.05, { volume: 0.15 }); },
+  goal: () => {
+    noise(1, { volume: 0.55, from: 3000, to: 60 });
+    for (const f of [233, 294, 349]) tone(f, 1.3, { type: 'sawtooth', volume: 0.12, delay: 0.1 });
+    noise(2.6, { volume: 0.2, from: 1900, to: 700, delay: 0.2 });
+  },
+  endWhistle: () => [0, 0.28, 0.56].forEach((d, i) => tone(2150, i < 2 ? 0.2 : 0.75, { type: 'triangle', volume: 0.22, delay: d })),
   clap: () => { // il "ciocco" del 5 perfetto: schiocco secco e brillante
     noise(0.05, { volume: 0.9, from: 9000, to: 2500 });
     noise(0.12, { volume: 0.35, from: 3500, to: 600, delay: 0.01 });
