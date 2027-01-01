@@ -49,7 +49,8 @@ const SLOTS = [
 const HEAD_CROP = { x: 13, y: 0, w: 26, h: 30 };
 const STATS = [['traits', 'wow', 'Effetto Wow'], ['traits', 'aura', 'Aura'],
   ['traits', 'sympathy', 'Simpatia'], ['volley', 'serve', 'Battuta'],
-  ['volley', 'receive', 'Ricezione'], ['volley', 'set', 'Palleggio'], ['volley', 'attack', 'Schiacciata']];
+  ['volley', 'receive', 'Ricezione'], ['volley', 'set', 'Palleggio'], ['volley', 'attack', 'Schiacciata'],
+  ['motorball', 'speed', 'Velocità'], ['motorball', 'boost', 'Turbo'], ['motorball', 'shot', 'Tiro'], ['motorball', 'control', 'Controllo']];
 const DEFAULT_STAT = 70;
 const AYO = {
   id: 'ayo',
@@ -57,7 +58,7 @@ const AYO = {
   default: true,
   description: "Il protagonista del gioco. È bellissimo e tutte lo vogliono.",
   driving: 'A scelta',
-  stats: { traits: { wow: 80, aura: 80, sympathy: 82 }, volley: { serve: 81, receive: 75, set: 76, attack: 82 } },
+  stats: { traits: { wow: 80, aura: 80, sympathy: 82 }, volley: { serve: 81, receive: 75, set: 76, attack: 82 }, motorball: { speed: 81, boost: 79, shot: 82, control: 80 } },
 };
 // da src/minigames/ayoKart/AyoKartScene.js
 const POSITION_POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];

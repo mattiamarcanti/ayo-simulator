@@ -257,7 +257,7 @@ class Brain {
       const speed = Math.hypot(car.vx, car.vz);
       const early = this.meet.t - d / Math.max(6, speed);
       if (early > 0.35 && this.meet.t > 0.5) {
-        gas = clamp(d / (this.meet.t * CAR.max), 0.25, 1);
+        gas = clamp(d / (this.meet.t * CAR.max * car.k.speed), 0.25, 1);
         this.fast = false;
       }
     }
@@ -265,7 +265,7 @@ class Brain {
     input.x = (dx / d) * gas;
     input.z = (dz / d) * gas;
     const speed = Math.hypot(car.vx, car.vy, car.vz);
-    if (this.fast && off < 0.3 && car.grounded && car.boost > 0 && speed < CAR.boostMax - 1.5 && car.boost > (1 - this.skill) * 40) input.boost = true;
+    if (this.fast && off < 0.3 && car.grounded && car.boost > 0 && speed < CAR.boostMax * car.k.speed - 1.5 && car.boost > (1 - this.skill) * 40) input.boost = true;
     if (car.role !== 'attack' || !car.grounded || this.calm > 0) return;
     // vicino al pallone: salto se è alto, capriola per colpire più forte
     dx = ball.x - car.x;

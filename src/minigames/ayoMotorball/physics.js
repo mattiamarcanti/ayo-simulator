@@ -1,7 +1,7 @@
 // Ayo Motorball: fisica del pallone e delle macchine, senza grafica (usata dalla partita in match.js, in Node per le
 // simulazioni). Ogni macchina ha la posizione del punto a terra sotto di lei (x, y, z), la velocità, e due direzioni:
 // `f` dove guarda il muso e `u` dove guarda il tetto. Su pavimento e pareti segue la superficie (field.js).
-import { BALL_R, GOAL, HZ, surface } from './field.js';
+import { BALL_R, GOAL, HY, HZ, surface } from './field.js';
 
 export const GRAVITY = 18;
 const BALL_GRAVITY = 13;
@@ -60,6 +60,14 @@ function carry(v, a, b) {
   const l = len(k);
   if (l < 1e-4) return v;
   return rotate(v, [k[0] / l, k[1] / l, k[2] / l], Math.atan2(l, dot(a, b)));
+}
+
+// Toglie dalla direzione voluta quello che spinge contro il muro appena toccato: invece di piantarsi ci si gira lungo il muro.
+function alongWall(t, wall) {
+  const d = wall ? dot(t, wall) : 0;
+  if (d >= 0) return t;
+  const s = [t[0] - wall[0] * d, t[1] - wall[1] * d, t[2] - wall[2] * d];
+  return len(s) > 0.15 ? norm(s) : t;
 }
 
 // Rimette `f` ad angolo retto con `u`.
@@ -140,7 +148,7 @@ export function stepCar(car, dt, ball, on) {
   car.held = input.jump;
   const boosting = input.boost && car.boost > 0;
   car.boosting = boosting;
-  if (boosting) car.boost = Math.max(0, car.boost - CAR.use * dt);
+  if (boosting) car.boost = Math.max(0, car.boost - CAR.use * car.k.use * dt);
   car.sinceJump += dt;
   if (car.grounded) ground(car, dt, ix, iz, m, boosting);
   else air(car, dt, ix, iz, m, boosting, ball);
@@ -164,7 +172,7 @@ export function stepCar(car, dt, ball, on) {
         car.vx += dx * CAR.flip;
         car.vz += dz * CAR.flip;
         const h = Math.hypot(car.vx, car.vz);
-        const top = CAR.boostMax + 1;
+        const top = CAR.boostMax * car.k.speed + 1;
         if (h > top) {
           car.vx *= top / h;
           car.vz *= top / h;
@@ -189,7 +197,9 @@ export function stepCar(car, dt, ball, on) {
   car.z += car.vz * dt;
   surface(car.x, car.y, car.z, S);
   const vn = car.vx * S.x + car.vy * S.y + car.vz * S.z;
-  if (car.grounded && S.d < 0.6) {
+  // oltre uno spigolo (il bordo della porta) la superficie sotto le ruote finisce: si vola via, non ci si gira di scatto
+  const edge = car.grounded && car.n && car.n[0] * S.x + car.n[1] * S.y + car.n[2] * S.z < 0.55;
+  if (car.grounded && !edge && S.d < 0.6) {
     // segue la superficie: la velocità gira con lei senza perdersi
     const before = Math.hypot(car.vx, car.vy, car.vz);
     car.x -= S.x * S.d;
@@ -226,59 +236,87 @@ export function stepCar(car, dt, ball, on) {
       car.vx -= vn * S.x;
       car.vy -= vn * S.y;
       car.vz -= vn * S.z;
-      if (S.y > -0.5) {
+      // si attacca solo con le ruote verso la superficie; di muso o di fianco ci scivola contro
+      if (S.y > -0.5 && car.u[0] * S.x + car.u[1] * S.y + car.u[2] * S.z > 0.35) {
         car.grounded = true;
         car.flip = null;
         if (vn < -5) on('land', -vn);
       }
     }
   }
-  body(car);
+  body(car, dt, on);
 }
 
-// La carrozzeria non entra nelle pareti dritte (dentro la porta).
-function body(car) {
-  surface(car.x + car.u[0] * CAR.mid, car.y + car.u[1] * CAR.mid, car.z + car.u[2] * CAR.mid, S);
-  const room = CAR.mid - 0.02;
-  if (S.d >= room) return;
+// La carrozzeria non entra nelle pareti dritte (dentro la porta) né, volando, in quelle tonde e nel soffitto: si guardano il
+// centro, il muso e la coda. `car.wall` è il muro che ha davanti, per girarsi lungo di lui (vedi ground).
+function body(car, dt, on) {
+  car.wallTime = Math.max(0, (car.wallTime ?? 0) - dt);
+  if (!car.wallTime) car.wall = null;
+  let hit = 0;
+  for (const along of [0, CAR.half[2] - 0.1, 0.1 - CAR.half[2]]) hit = Math.max(hit, probe(car, along));
+  // un colpo secco, non mentre ci si striscia contro
+  if (hit > 6 && !(car.crash > 0)) {
+    on('crash', hit);
+    car.crash = 0.4;
+  }
+  car.crash = Math.max(0, (car.crash ?? 0) - dt);
+}
+
+function probe(car, along) {
+  const { f, u } = car;
+  surface(car.x + u[0] * CAR.mid + f[0] * along, car.y + u[1] * CAR.mid + f[1] * along, car.z + u[2] * CAR.mid + f[2] * along, S);
+  const room = along ? 0.3 : CAR.mid - 0.02;
+  // quello su cui sta correndo non è un muro
+  const floor = car.grounded && S.x * u[0] + S.y * u[1] + S.z * u[2] > 0.5;
+  if (floor && along) return 0;
+  if (along > 0 && car.grounded && S.d < room + 0.35) {
+    car.wall = [S.x, S.y, S.z];
+    car.wallTime = 0.15;
+  }
+  if (S.d >= room) return 0;
   const push = room - S.d;
   car.x += S.x * push;
   car.y += S.y * push;
   car.z += S.z * push;
   const vn = car.vx * S.x + car.vy * S.y + car.vz * S.z;
-  if (vn < 0) {
-    car.vx -= vn * S.x;
-    car.vy -= vn * S.y;
-    car.vz -= vn * S.z;
-  }
+  if (vn >= 0) return 0;
+  // urto: un piccolo rimbalzo se è forte
+  const k = vn < -6 ? 1.25 : 1;
+  car.vx -= k * vn * S.x;
+  car.vy -= k * vn * S.y;
+  car.vz -= k * vn * S.z;
+  return floor ? 0 : -vn;
 }
 
 function ground(car, dt, ix, iz, m, boosting) {
   surface(car.x, car.y, car.z, S);
   const n = [S.x, S.y, S.z];
+  car.n = n;
   car.u = toward(car.u, n, 14 * dt, car.f);
   square(car);
   let err = 0;
+  const max = CAR.max * car.k.speed;
+  const boostMax = CAR.boostMax * car.k.speed;
   const v = [car.vx, car.vy, car.vz];
   const speed = len(v);
   if (m > 0.05) {
     const { wish, up } = car.input;
-    const t = norm(wish ? carry(wish, up, n) : onSurface(ix, iz, n));
+    const t = alongWall(norm(wish ? carry(wish, up, n) : onSurface(ix, iz, n)), car.wall);
     err = Math.atan2(dot(cross(car.f, t), car.u), dot(car.f, t));
     // da fermi gira poco, veloce fa curve più larghe; con una svolta stretta derapa
     const rate = (3.9 - 1.8 * Math.min(1, speed / CAR.boostMax)) * clamp(speed / 5, 0.35, 1) * (Math.abs(err) > 0.9 ? 1.35 : 1);
-    const step = clamp(err * 10, -rate, rate);
+    const step = clamp(err * 10, -rate, rate) * car.k.control;
     car.f = norm(rotate(car.f, car.u, step * dt));
     car.steer += (clamp(-step / 2.4, -1, 1) - car.steer) * Math.min(1, dt * 12);
   } else car.steer *= Math.max(0, 1 - dt * 10);
   const sharp = Math.abs(err) > 1.1;
   let vf = dot(v, car.f);
   const side = [v[0] - car.f[0] * vf, v[1] - car.f[1] * vf, v[2] - car.f[2] * vf];
-  const grip = Math.exp(-(sharp ? 3.2 : 8) * dt);
+  const grip = Math.exp(-(sharp ? 3.2 : 8) * car.k.control * dt);
   car.drift = len(side) > 5 && speed > 8;
-  const top = CAR.max * m * (sharp ? 0.6 : 1);
-  if (boosting && vf < CAR.boostMax) vf = Math.min(CAR.boostMax, vf + (CAR.boostAccel + (vf < CAR.max ? CAR.accel * 0.5 : 0)) * dt);
-  else if (vf < top) vf = Math.min(top, vf + CAR.accel * (1.15 - Math.max(0, vf) / CAR.max) * dt + 0.5 * dt);
+  const top = max * m * (sharp ? 0.6 : 1);
+  if (boosting && vf < boostMax) vf = Math.min(boostMax, vf + (CAR.boostAccel + (vf < max ? CAR.accel * 0.5 : 0)) * dt);
+  else if (vf < top) vf = Math.min(top, vf + CAR.accel * (1.15 - Math.max(0, vf) / max) * dt + 0.5 * dt);
   else if (vf > top) vf = Math.max(top, vf - (sharp ? 24 : m > 0.05 ? 4 : 13) * dt);
   // la gravità tira giù lungo le pareti
   const g = [n[0] * n[1] * GRAVITY, (n[1] * n[1] - 1) * GRAVITY, n[2] * n[1] * GRAVITY];
@@ -291,6 +329,7 @@ function air(car, dt, ix, iz, m, boosting, ball) {
   car.vy -= GRAVITY * (car.flip && car.flip.t < 0.18 ? 0.3 : 1) * dt;
   car.drift = false;
   car.steer *= Math.max(0, 1 - dt * 8);
+  car.n = null;
   // il muso va verso il pollice; col turbo si alza da solo verso il pallone, così si vola a prenderlo
   const bx = ball.x + ball.vx * 0.25 - car.x;
   const by = ball.y + ball.vy * 0.2 - (car.y + CAR.mid);
@@ -305,10 +344,12 @@ function air(car, dt, ix, iz, m, boosting, ball) {
   const h = Math.hypot(hx, hz);
   let pitch = 0;
   if (boosting) pitch = far < 45 && by > 0.5 ? clamp(Math.atan2(by, Math.max(1, far)) + 0.42, 0.3, 1.3) : 0.3;
+  // vicino al soffitto il muso si abbassa: ci si scivola sotto invece di piantarcisi
+  pitch = Math.min(pitch, Math.max(0, (HY - 1.6 - car.y) * 0.35));
   if (h > 0.05) {
     const c = Math.cos(pitch);
     const target = [(hx / h) * c, Math.sin(pitch), (hz / h) * c];
-    car.f = toward(car.f, target, (boosting ? 6 : 4.5) * dt, car.u);
+    car.f = toward(car.f, target, (boosting ? 6 : 4.5) * car.k.control * dt, car.u);
   }
   // il tetto torna in su, o verso la superficie su cui si sta per atterrare
   surface(car.x, car.y, car.z, S);
@@ -331,7 +372,7 @@ function air(car, dt, ix, iz, m, boosting, ball) {
     car.vz += iz * 7 * dt;
   }
   const speed = Math.hypot(car.vx, car.vy, car.vz);
-  const top = CAR.boostMax + 1;
+  const top = CAR.boostMax * car.k.speed + 1;
   if (speed > top) {
     car.vx *= top / speed;
     car.vy *= top / speed;
@@ -366,7 +407,7 @@ export function hitBall(car, b, aim = null) {
   // urto (il pallone è molto più leggero) più una spinta dal centro della macchina al pallone: più si va forte, più parte
   const j = -vn * 1.12;
   const way = norm([d[0], d[1] * 0.55, d[2]]);
-  const extra = -vn * (car.flip ? 0.62 : 0.42);
+  const extra = -vn * (car.flip ? 0.62 : 0.42) * car.k.shot;
   b.vx += n[0] * j + way[0] * extra;
   b.vy += n[1] * j + way[1] * extra;
   b.vz += n[2] * j + way[2] * extra;

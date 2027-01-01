@@ -3,9 +3,10 @@
 // (teamView.js), altre scritte (teamHud.js) e i veicoli dei boss della Doppia Sopravvivenza (bossView.js).
 import { playMusic } from '../../audio/music.js';
 import { playSfx } from '../../audio/sfx.js';
-import { AYO_ID, characterName, getCharacters, statValues } from '../../characters.js';
+import { characterName, statValues } from '../../characters.js';
 import { COLORS } from '../../config.js';
 import { goTo } from '../../scenes/nav.js';
+import { readSquads } from '../squadSetup.js';
 import { AyoRoyaleScene } from './AyoRoyaleScene.js';
 import { BOSSES } from './bosses.js';
 import { createMachines } from './bossView.js';
@@ -13,6 +14,7 @@ import { TEAMS, teamTotal } from './modes.js';
 import { TeamHud } from './teamHud.js';
 import { TEAM_SIZE, generateTeamMap } from './teamMap.js';
 import { TEAM_COLORS, TeamWorld } from './teamView.js';
+import { SQUADS_KEY } from './TeamsSetupScene.js';
 import { TeamWatch } from './teamWatch.js';
 import { RECALL, TeamMatch, VEHICLE_CALL, levelOf } from './teams.js';
 import { VehicleBuild } from './vehicleBuild.js';
@@ -22,13 +24,6 @@ const COLUMNS = [['LIV.', 32], ['ELIM.', 40], ['MORTI', 44], ['ASSIST', 52]]; //
 const EDGE = -0.12; // bravura in più per i compagni e in meno per gli avversari; sotto zero gli avversari sono più bravi (l'autore vinceva troppo spesso)
 const SEE_DEATH = 1.3; // secondi in cui, eliminati, si guarda ancora dove è successo
 const CANNON_KIT = { attack: { kind: 'cannonball' }, super: { kind: 'cannonball' } }; // da preparare prima della partita
-
-// Ayo e quattro compagni a caso, poi i cinque avversari (tra tutti i personaggi, anche quelli da sbloccare).
-export function pickTeams() {
-  const others = getCharacters().map((c) => c.id);
-  Phaser.Utils.Array.Shuffle(others);
-  return [AYO_ID, ...others].slice(0, TEAM_SIZE * 2);
-}
 
 export class TeamsScene extends AyoRoyaleScene {
   constructor() {
@@ -40,7 +35,8 @@ export class TeamsScene extends AyoRoyaleScene {
   }
 
   pickIds() {
-    return pickTeams();
+    const { home, away } = readSquads(SQUADS_KEY, TEAM_SIZE); // quelle scelte nella schermata iniziale
+    return [...home, ...away];
   }
 
   makeMap() {

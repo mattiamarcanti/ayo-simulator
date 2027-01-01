@@ -26,12 +26,13 @@ class Pool {
       transparent: true,
       depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { map: { value: world.dot }, scale: { value: 400 } },
+      uniforms: { map: { value: world.dot }, scale: { value: 400 }, near: { value: 0 } }, // near: più vicine di così (metri) alla telecamera svaniscono; 0 = mai
       vertexShader: `attribute float size; attribute float alpha; attribute vec3 color;
-        varying vec3 vColor; varying float vAlpha; uniform float scale;
+        varying vec3 vColor; varying float vAlpha; uniform float scale; uniform float near;
         void main() {
           vColor = color; vAlpha = alpha;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          if (near > 0.0) vAlpha *= smoothstep(near * 0.45, near, -mv.z);
           gl_PointSize = size * scale / max(0.1, -mv.z);
           gl_Position = projectionMatrix * mv;
         }`,
@@ -97,6 +98,12 @@ export class Particles {
     this.world = world;
     this.glow = new Pool(scene, world, true);
     this.smoke = new Pool(scene, world, false);
+  }
+
+  // Distanza sotto cui svaniscono davanti alla telecamera (Ayo Motorball: le fiamme del turbo coprivano la macchina).
+  setNear(near) {
+    this.glow.material.uniforms.near.value = near;
+    this.smoke.material.uniforms.near.value = near;
   }
 
   update(dt) {

@@ -9,6 +9,7 @@ import { image } from '../ayoKart/landKit.js';
 import { rng } from '../ayoKart/textures.js';
 import { KartWorld } from '../ayoKart/world.js';
 import { TEAMS } from './carModel.js';
+import { COIN_WORDS } from '../superAyoWorld/coinWords.js';
 import { BALL_R, CORNER, FILLET, GOAL, HX, HY, HZ, PADS } from './field.js';
 
 // Tre momenti della giornata, uno a caso a ogni partita.
@@ -855,31 +856,36 @@ export class StadiumWorld extends KartWorld {
     this.add(this.around([[STAND + 25, 19], [STAND + 26.5, 19], [STAND + 26.5, 21]]), concrete);
     this.add(this.around([[STAND + 49, 43], [STAND + 52, 43], [STAND + 52, 52]]), concrete);
     this.buildRoof();
-    // cartelloni a bordo campo e tra i due anelli, che scorrono
-    const words = ['AYO MOTORBALL', 'ZABBORA', 'LACCA PER MULLET', 'DAVAI DAVAI', 'AYOCOINS', 'FORZA AYO!'];
-    const board = image(THREE, 2048, 64, (c) => {
+    // cartelloni luminosi a bordo campo e tra i due anelli, che scorrono: le stesse parole che in Super Ayo World si scrivono
+    // con le monete (richiesta dell'autore)
+    const colors = ['#ffd23f', '#4fa8ff', '#ff5ab4', '#5fe06a', '#ff8a3c', '#b58cff', '#ff5a5f', '#5fe0ff', '#ffffff'];
+    const board = image(THREE, 4096, 64, (c) => {
       c.fillStyle = '#0d1126';
-      c.fillRect(0, 0, 2048, 64);
-      c.font = '32px "Press Start 2P", monospace';
+      c.fillRect(0, 0, 4096, 64);
       c.textBaseline = 'middle';
-      let x = 16;
-      words.forEach((w, i) => {
-        c.fillStyle = ['#ffd23f', '#4fa8ff', '#ff5ab4', '#5fe06a', '#ffd23f', '#ff5a5f'][i];
-        const room = 2048 / words.length;
-        const k = Math.min(1, (room - 30) / c.measureText(w).width);
-        c.save();
-        c.translate(x, 35);
-        c.scale(k, 1);
-        c.fillText(w, 0, 0);
-        c.restore();
-        x += room;
+      // le lettere più grandi possibile, con lo stesso spazio tra una parola e l'altra
+      let size = 42;
+      const widths = () => {
+        c.font = `${size}px "Press Start 2P", monospace`;
+        return COIN_WORDS.map((w) => c.measureText(w).width);
+      };
+      while (size > 12 && widths().reduce((a, b) => a + b, 0) > 4096 - COIN_WORDS.length * 70) size -= 2;
+      const each = widths();
+      const gap = (4096 - each.reduce((a, b) => a + b, 0)) / COIN_WORDS.length;
+      let x = gap / 2;
+      COIN_WORDS.forEach((w, i) => {
+        c.fillStyle = colors[i % colors.length];
+        c.fillText(w, x, 35);
+        x += each[i];
+        c.fillRect(x + gap / 2 - 5, 27, 10, 10);
+        x += gap;
       });
     });
     this.boardTex = board;
     const boardMat = new THREE.MeshBasicMaterial({ map: board, toneMapped: false });
     board.repeat.set(1, 1);
-    this.add(this.around([[STAND, -0.1, 0], [STAND, 2.1, 1]], { tile: 84 }), boardMat);
-    this.add(this.around([[STAND + 26.6, 21, 0], [STAND + 26.6, 24, 1]], { tile: 126 }), boardMat);
+    this.add(this.around([[STAND, -0.1, 0], [STAND, 2.1, 1]], { tile: 168 }), boardMat);
+    this.add(this.around([[STAND + 26.6, 21, 0], [STAND + 26.6, 24, 1]], { tile: 252 }), boardMat);
     this.buildScreens();
     this.buildFloodlights();
     this.buildFans();
@@ -1208,7 +1214,7 @@ export class StadiumWorld extends KartWorld {
     this.sun.target.position.copy(focus);
     this.sun.position.copy(focus).addScaledVector(this.sunDir, 120);
     this.sky.position.copy(this.camera.position);
-    this.boardTex.offset.x = (t * 0.02) % 1;
+    this.boardTex.offset.x = (t * 0.01) % 1;
     this.curveLights.opacity = 0.75 + Math.sin(t * 2.4) * 0.25;
     // il pubblico saltella (di più dopo un gol)
     this.cheer = Math.max(0, this.cheer - dt);

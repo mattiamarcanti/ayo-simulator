@@ -10,7 +10,8 @@
     "driving": "Aggressivo",
     "stats": {
       "traits": { "wow": 65, "aura": 71, "sympathy": 73 },
-      "volley": { "serve": 74, "receive": 76, "set": 79, "attack": 79 }
+      "volley": { "serve": 74, "receive": 76, "set": 79, "attack": 79 },
+      "motorball": { "speed": 78, "boost": 80, "shot": 82, "control": 72 }
     }
   },
   {
@@ -25,7 +26,8 @@
     "driving": "Fulmineo",
     "stats": {
       "traits": { "wow": 71, "aura": 88, "sympathy": 72 },
-      "volley": { "serve": 79, "receive": 72, "set": 95, "attack": 81 }
+      "volley": { "serve": 79, "receive": 72, "set": 95, "attack": 81 },
+      "motorball": { "speed": 94, "boost": 86, "shot": 84, "control": 81 }
     }
   },
   {
@@ -41,7 +43,8 @@
     "driving": "Elegante",
     "stats": {
       "traits": { "wow": 98, "aura": 71, "sympathy": 70 },
-      "volley": { "serve": 74, "receive": 80, "set": 77, "attack": 78 }
+      "volley": { "serve": 74, "receive": 80, "set": 77, "attack": 78 },
+      "motorball": { "speed": 76, "boost": 74, "shot": 73, "control": 88 }
     }
   },
   {
@@ -55,7 +58,8 @@
     "driving": "Norvegese",
     "stats": {
       "traits": { "wow": 78, "aura": 93, "sympathy": 88 },
-      "volley": { "serve": 76, "receive": 72, "set": 77, "attack": 81 }
+      "volley": { "serve": 76, "receive": 72, "set": 77, "attack": 81 },
+      "motorball": { "speed": 79, "boost": 82, "shot": 75, "control": 90 }
     }
   },
   {
@@ -69,7 +73,8 @@
     "driving": "Tamarro",
     "stats": {
       "traits": { "wow": 81, "aura": 80, "sympathy": 70 },
-      "volley": { "serve": 82, "receive": 81, "set": 81, "attack": 79 }
+      "volley": { "serve": 82, "receive": 81, "set": 81, "attack": 79 },
+      "motorball": { "speed": 83, "boost": 90, "shot": 80, "control": 72 }
     }
   },
   {
@@ -85,7 +90,8 @@
     "driving": "Provocante",
     "stats": {
       "traits": { "wow": 99, "aura": 81, "sympathy": 62 },
-      "volley": { "serve": 77, "receive": 90, "set": 76, "attack": 75 }
+      "volley": { "serve": 77, "receive": 90, "set": 76, "attack": 75 },
+      "motorball": { "speed": 78, "boost": 82, "shot": 74, "control": 84 }
     }
   },
   {
@@ -99,7 +105,8 @@
     "driving": "Pazzo",
     "stats": {
       "traits": { "wow": 80, "aura": 85, "sympathy": 90 },
-      "volley": { "serve": 81, "receive": 79, "set": 88, "attack": 79 }
+      "volley": { "serve": 81, "receive": 79, "set": 88, "attack": 79 },
+      "motorball": { "speed": 88, "boost": 91, "shot": 79, "control": 70 }
     }
   },
   {
@@ -114,7 +121,8 @@
     "driving": "Bizzarro",
     "stats": {
       "traits": { "wow": 71, "aura": 93, "sympathy": 85 },
-      "volley": { "serve": 80, "receive": 80, "set": 80, "attack": 91 }
+      "volley": { "serve": 80, "receive": 80, "set": 80, "attack": 91 },
+      "motorball": { "speed": 85, "boost": 76, "shot": 93, "control": 83 }
     }
   },
   {
@@ -128,7 +136,8 @@
     "driving": "Sbruffone",
     "stats": {
       "traits": { "wow": 73, "aura": 78, "sympathy": 73 },
-      "volley": { "serve": 83, "receive": 81, "set": 84, "attack": 82 }
+      "volley": { "serve": 83, "receive": 81, "set": 84, "attack": 82 },
+      "motorball": { "speed": 84, "boost": 85, "shot": 86, "control": 71 }
     }
   },
   {
@@ -144,7 +153,8 @@
     "driving": "Criminale",
     "stats": {
       "traits": { "wow": 95, "aura": 87, "sympathy": 68 },
-      "volley": { "serve": 87, "receive": 95, "set": 87, "attack": 82 }
+      "volley": { "serve": 87, "receive": 95, "set": 87, "attack": 82 },
+      "motorball": { "speed": 82, "boost": 79, "shot": 88, "control": 90 }
     }
   },
   {
@@ -157,7 +167,8 @@
     "driving": "Leggendario",
     "stats": {
       "traits": { "wow": 99, "aura": 99, "sympathy": 99 },
-      "volley": { "serve": 99, "receive": 99, "set": 99, "attack": 99 }
+      "volley": { "serve": 99, "receive": 99, "set": 99, "attack": 99 },
+      "motorball": { "speed": 99, "boost": 99, "shot": 99, "control": 99 }
     }
   },
   {
@@ -171,7 +182,8 @@
     "driving": "Sud-Italiano",
     "stats": {
       "traits": { "wow": 80, "aura": 87, "sympathy": 97 },
-      "volley": { "serve": 90, "receive": 75, "set": 75, "attack": 80 }
+      "volley": { "serve": 90, "receive": 75, "set": 75, "attack": 80 },
+      "motorball": { "speed": 86, "boost": 80, "shot": 83, "control": 76 }
     }
   }
 ]

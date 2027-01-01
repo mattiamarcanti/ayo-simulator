@@ -1,5 +1,6 @@
 // Ayo Volley: scelta del campo (indoor o beach) e dei giocatori, in comune tra la schermata iniziale
-// (VolleySetupScene) e la sala online (VolleyLobbyScene). Questi metodi si aggiungono alla scena, che ha:
+// (VolleySetupScene) e la sala online (VolleyLobbyScene). Elenco, card e statistiche li usano anche Ayo Motorball e la
+// Battaglia a Squadre (../squadSetup.js), che dicono quali statistiche mostrare con `statGroup`. Questi metodi si aggiungono alla scena, che ha:
 // - this.setup = getVolleySetup(), this.equipped = getEquipped(), this.L con left, right, W, H, safe e modesY
 // - refreshCards(): ridisegna le card dopo ogni scelta
 import { COLORS, TEXT_SIZE } from '../../config.js';
@@ -27,8 +28,12 @@ export const TEAMS = [
   { id: 'home', label: 'LA TUA SQUADRA', color: '#2f5fae' },
   { id: 'away', label: 'AVVERSARI', color: '#b8392c' },
 ];
-// sigle delle statistiche di pallavolo, nell'ordine di STAT_GROUPS.volley
-const SHORT = { attack: 'SCH', set: 'PAL', receive: 'RIC', serve: 'BAT' };
+// sigle delle statistiche, per gruppo (STAT_GROUPS)
+const SHORT = {
+  volley: { attack: 'SCH', set: 'PAL', receive: 'RIC', serve: 'BAT' },
+  motorball: { speed: 'VEL', boost: 'TUR', shot: 'TIR', control: 'CON' },
+  battle: { hp: 'VIT', damage: 'DAN', range: 'DIS', speed: 'VEL' },
+};
 
 export const TEAM_METHODS = {
   // Campo: indoor o beach (largo quanto lo schermo, o da `left` a `right`).
@@ -112,10 +117,16 @@ export const TEAM_METHODS = {
     card.content.add([face, label, ...stats]);
   },
 
+  // [['BAT', 81], ['RIC', 75], ...]: sigle in italiano, le traduce chi le scrive (una volta sola)
+  statPairs(id, special) {
+    const group = this.statGroup ?? 'volley';
+    const v = statValues(id, group, special);
+    return STAT_GROUPS[group].stats.map(([key]) => [SHORT[group][key], v[key]]);
+  },
+
   // "BAT 81 RIC 75" e "PAL 76 SCH 82"
   statLines(id, special) {
-    const v = statValues(id, 'volley', special);
-    const parts = STAT_GROUPS.volley.stats.map(([key]) => `${tr(SHORT[key])} ${v[key]}`);
+    const parts = this.statPairs(id, special).map(([short, value]) => `${tr(short)} ${value}`);
     return [parts.slice(0, 2).join(' '), parts.slice(2).join(' ')];
   },
 

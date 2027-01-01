@@ -5,7 +5,7 @@
 // 'over' a partita finita. Dopo un gol è la scena a far ripartire (resume), perché in mezzo c'è il replay.
 import { BALL_R, HZ, KICKOFF, PADS, inGoal, side } from './field.js';
 import { CAR, bumpCars, hitBall, onTarget, stepBall, stepCar } from './physics.js';
-import { MATCH_TIME } from './rules.js';
+import { MATCH_TIME, tuning } from './rules.js';
 import { TeamCoach } from './bots.js';
 
 export const STEP = 1 / 60;
@@ -19,7 +19,7 @@ const PREDICT = { dt: 1 / 30, steps: 120 }; // il volo del pallone nei prossimi 
 const AIM_HELP = 0.3; // quanto si raddrizzano verso la porta i tiri del giocatore
 
 export class Match {
-  // roster: [{ id, name, team, isPlayer, skill (0-1) }], squadra 0 = quella di Ayo
+  // roster: [{ id, name, team, isPlayer, skill (0-1), stats (facoltative, 0-100: vedi tuning) }], squadra 0 = quella di Ayo
   constructor({ roster, seed = 1, time = MATCH_TIME, on = () => {} }) {
     this.on = on;
     let s = seed >>> 0;
@@ -31,8 +31,8 @@ export class Match {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
     this.cars = roster.map((r, index) => ({
-      ...r, index, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, f: [0, 0, 1], u: [0, 1, 0], boost: START_BOOST, grounded: true,
-      steer: 0, flip: null, drift: false, boosting: false, held: false, canFlip: false, jumped: false, sinceJump: 9, out: 0,
+      ...r, k: tuning(r.stats), index, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, f: [0, 0, 1], u: [0, 1, 0], boost: START_BOOST, grounded: true,
+      steer: 0, flip: null, drift: false, boosting: false, held: false, canFlip: false, jumped: false, sinceJump: 9, out: 0, n: null, wall: null, wallTime: 0, crash: 0,
       input: { x: 0, z: 0, wish: null, up: null, jump: false, boost: false },
       goals: 0, assists: 0, saves: 0, shots: 0, touches: 0, demos: 0,
     }));
@@ -87,7 +87,7 @@ export class Match {
     const d = Math.hypot(tx - x, tz - z) || 1;
     Object.assign(car, {
       x, y: 0, z, vx: 0, vy: 0, vz: 0, f: [(tx - x) / d, 0, (tz - z) / d], u: [0, 1, 0], grounded: true, steer: 0, flip: null,
-      drift: false, boosting: false, canFlip: false, jumped: false, out: 0,
+      drift: false, boosting: false, canFlip: false, jumped: false, out: 0, n: null, wall: null, wallTime: 0,
     });
     Object.assign(car.input, { x: 0, z: 0, wish: null, jump: false, boost: false });
   }
@@ -210,7 +210,7 @@ export class Match {
       if (wall > 4) this.on('bounce', { force: wall });
       for (const car of this.cars) {
         if (car.out > 0) continue;
-        const aim = car.isPlayer ? { x: Math.max(-5, Math.min(5, ball.x)), z: -side(car.team) * HZ, k: AIM_HELP } : null;
+        const aim = car.isPlayer ? { x: Math.max(-5, Math.min(5, ball.x)), z: -side(car.team) * HZ, k: Math.min(0.5, AIM_HELP * car.k.shot) } : null;
         const force = hitBall(car, ball, aim);
         if (force > 0) this.touch(car, force);
       }

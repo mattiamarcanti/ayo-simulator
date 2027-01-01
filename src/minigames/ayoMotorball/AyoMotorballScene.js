@@ -21,7 +21,8 @@ import { CarView, TEAMS } from './carModel.js';
 import { MotorStage } from './controls.js';
 import { GOAL, HX, HZ } from './field.js';
 import { MotorHud } from './hud.js';
-import { pickOpponents } from './MotorballSetupScene.js';
+import { readSquads } from '../squadSetup.js';
+import { SQUADS_KEY } from './MotorballSetupScene.js';
 import { Match, STEP, isSupersonic } from './match.js';
 import { MINIGAME_ID, TEAM_SIZE, rating, total } from './rules.js';
 import { LOOKS, StadiumWorld } from './stadium.js';
@@ -29,9 +30,9 @@ import { Guides, RIBBONS_PER_CAR, Ribbons, carRibbons } from './trails.js';
 
 export { MINIGAME_ID };
 
-// Bravura del computer: dall'Aura del personaggio (DOTI), un po' a caso. Gli avversari un po' meno bravi dei compagni: il
+// Bravura del computer: dalla media delle statistiche di Ayo Motorball del personaggio, un po' a caso. Gli avversari un po' meno bravi dei compagni: il
 // giocatore sul telefono sbaglia più di loro. Per regolare quanto si vince: FOES.
-const SKILL = { base: 0.52, aura: 0.004, luck: 0.12 };
+const SKILL = { base: 0.52, stats: 0.004, luck: 0.12 };
 const FOES = -0.1;
 
 const REPLAY = { frames: 60 * 4.6, after: 0.55, speed: 0.8 }; // fotogrammi tenuti, secondi dopo il gol, velocità
@@ -50,8 +51,8 @@ export class AyoMotorballScene extends Phaser.Scene {
     this.minigameId = MINIGAME_ID; // lo legge il database online (sceneOpened)
     this.ids = data?.ids ?? null;
     if (!this.ids) {
-      const foes = pickOpponents([]);
-      this.ids = [AYO_ID, ...pickOpponents(foes).slice(0, TEAM_SIZE - 1), ...foes];
+      const { home, away } = readSquads(SQUADS_KEY, TEAM_SIZE);
+      this.ids = [...home, ...away];
     }
     this.models = data?.models ?? null;
     if (data) data.models = null; // i modelli valgono per una partita sola
@@ -73,10 +74,11 @@ export class AyoMotorballScene extends Phaser.Scene {
     }
     const roster = this.ids.map((id, i) => {
       const team = i < TEAM_SIZE ? 0 : 1;
-      const aura = statValues(id, 'traits').aura;
+      const stats = statValues(id, 'motorball');
+      const mean = Object.values(stats).reduce((a, b) => a + b, 0) / 4;
       return {
-        id, team, name: characterName(id), isPlayer: id === AYO_ID,
-        skill: clamp(SKILL.base + (aura - 75) * SKILL.aura + (Math.random() - 0.5) * SKILL.luck + (team ? FOES : 0), 0.2, 0.9),
+        id, team, name: characterName(id), isPlayer: id === AYO_ID, stats,
+        skill: clamp(SKILL.base + (mean - 76) * SKILL.stats + (Math.random() - 0.5) * SKILL.luck + (team ? FOES : 0), 0.2, 0.9),
       };
     });
     this.match = new Match({ roster, seed: Math.floor(Math.random() * 1e9), on: (type, data) => this.onEvent(type, data ?? {}) });
@@ -91,6 +93,7 @@ export class AyoMotorballScene extends Phaser.Scene {
     });
     this.look = Phaser.Utils.Array.GetRandom(LOOKS);
     this.world = new StadiumWorld({ look: this.look, phaser: this, width: this.stage.W, height: this.stage.H });
+    this.world.particles.setNear(6);
     const equipped = getEquipped();
     this.faces = new Map();
     this.views = this.match.cars.map((car, i) => {
@@ -251,6 +254,16 @@ export class AyoMotorballScene extends Phaser.Scene {
       case 'land':
         if (e.car === me) playSfx('pat');
         break;
+      case 'crash': {
+        // contro la rete, i pali o il soffitto: scintille dal muso
+        const { car } = e;
+        world.particles.burst(car.x + car.f[0] * 1.5, car.y + 0.6 + car.f[1] * 1.5, car.z + car.f[2] * 1.5, [[1.8, 1.5, 0.7], TEAMS[car.team].glow], Math.min(14, Math.round(e.force)), 5, 0.25, 0.3);
+        if (car === me) {
+          playSfx('bump');
+          this.cam.shake = Math.max(this.cam.shake, Math.min(0.35, e.force / 70));
+        }
+        break;
+      }
       case 'bump':
         if (e.a === me || e.b === me) {
           playSfx('bump');

@@ -42,6 +42,7 @@ const SLOTS = [
 const STATS = {
   'traits.wow': 'Effetto Wow', 'traits.aura': 'Aura', 'traits.sympathy': 'Simpatia', 'volley.serve': 'Battuta',
   'volley.receive': 'Ricezione', 'volley.set': 'Palleggio', 'volley.attack': 'Schiacciata',
+  'motorball.speed': 'Velocità (Motorball)', 'motorball.boost': 'Turbo (Motorball)', 'motorball.shot': 'Tiro (Motorball)', 'motorball.control': 'Controllo (Motorball)',
   'battle.hp': 'Vita (Battle)', 'battle.damage': 'Danni (Battle)', 'battle.range': 'Distanza (Battle)', 'battle.speed': 'Velocità (Battle)',
 };
 const MOODS = [

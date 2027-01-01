@@ -16,7 +16,8 @@
 //     "description": "Alza come un professionista",
 //     "driving": "Spericolato",               (facoltativo) stile di guida, solo una scritta (DRIVING_STYLES)
 //     "stats": {                              (facoltativo) statistiche da 0 a 100, per minigioco
-//       "volley": { "attack": 80, "set": 60, "receive": 70, "serve": 75 }
+//       "volley": { "attack": 80, "set": 60, "receive": 70, "serve": 75 },
+//       "motorball": { "speed": 80, "boost": 75, "shot": 85, "control": 70 }
 //     }
 //   }
 //
@@ -59,6 +60,11 @@ export const STAT_GROUPS = {
     label: 'VOLLEY',
     stats: [['serve', 'Battuta'], ['receive', 'Ricezione'], ['set', 'Palleggio'], ['attack', 'Schiacciata']],
   },
+  // Ayo Motorball: quanto corre la macchina, quanto dura il turbo, quanto è forte il tiro, quanto è agile (rules.js, `tuning`)
+  motorball: {
+    label: 'MOTORBALL',
+    stats: [['speed', 'Velocità'], ['boost', 'Turbo'], ['shot', 'Tiro'], ['control', 'Controllo']],
+  },
   // Ayo Battle: non sono nel catalogo, si calcolano dalle mosse (kits.js)
   battle: { label: 'BATTLE', stats: BATTLE_STAT_NAMES },
 };
@@ -66,6 +72,7 @@ export const DEFAULT_STAT = 70; // chi non ha il valore nel catalogo
 const AYO_STATS = {
   traits: { wow: 80, aura: 80, sympathy: 82 },
   volley: { serve: 81, receive: 75, set: 76, attack: 82 },
+  motorball: { speed: 81, boost: 79, shot: 82, control: 80 },
 };
 
 // Versione speciale di Ayo indossata (Ayo Robot, Baby Ayo: oggetti con slot "special" in data/items.json),
