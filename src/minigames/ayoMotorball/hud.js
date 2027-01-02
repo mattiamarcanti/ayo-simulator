@@ -293,7 +293,8 @@ export class MotorHud extends Hud {
     if (this.time % 1 < 0.65) this.circle(x + 8, h / 2, 6, '#ff3040');
     this.text('REPLAY', x + 22, h / 2 + 1, { size: 16, align: 'left', outline: 0 });
     this.text('Tocca per saltare', W - Math.max(stage.safe.right, 16), h / 2 + 1, { align: 'right', outline: 0, color: COLORS.mist });
-    if (goal?.scorer) this.text(`${goal.scorer.name}, ${Math.round(goal.speed * 3.6)} km/h`, W / 2, H - h / 2 + 1, { outline: 0, color: TEAMS[goal.team].css });
+    const by = goal?.scorer ?? goal?.by;
+    if (by) this.text(goal.own ? `Autogol di ${by.name}` : `${by.name}, ${Math.round(goal.speed * 3.6)} km/h`, W / 2, H - h / 2 + 1, { outline: 0, color: TEAMS[by.team].css });
   }
 }
 

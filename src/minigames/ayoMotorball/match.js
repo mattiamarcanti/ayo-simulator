@@ -15,6 +15,7 @@ const START_BOOST = 34;
 const PAD = { big: { amount: 100, back: 8, r: 2.7 }, small: { amount: 14, back: 4, r: 1.9 } };
 const LAST_BALL = 5; // a tempo scaduto si gioca finché il pallone non tocca terra, al massimo per questi secondi
 const ASSIST_TIME = 7;
+const CLASH = 0.25; // secondi: due avversari che toccano il pallone quasi insieme (un contrasto)
 const PREDICT = { dt: 1 / 30, steps: 120 }; // il volo del pallone nei prossimi 4 secondi
 const AIM_HELP = 0.3; // quanto si raddrizzano verso la porta i tiri del giocatore
 
@@ -61,7 +62,7 @@ export class Match {
     this.phase = 'kickoff';
     this.wait = COUNTDOWN;
     Object.assign(this.ball, { x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0 });
-    this.touches = []; // ultimi tocchi: { car, time }
+    this.touches = []; // ultimi tocchi: { car, time, saving (il pallone stava già entrando nella sua porta, o era un contrasto) }
     this.threat = null;
     this.goal = null;
     this.lastBall = 0;
@@ -224,9 +225,13 @@ export class Match {
   touch(car, force) {
     const last = this.touches[this.touches.length - 1];
     const fresh = last?.car !== car || this.time - last.time > 0.4;
-    if (last?.car === car) last.time = this.time;
-    else {
-      this.touches.push({ car, time: this.time });
+    const clash = last && last.car.team !== car.team && this.time - last.time < CLASH;
+    const saving = this.threat?.goal === car.team || clash;
+    if (last?.car === car) {
+      last.time = this.time;
+      if (fresh) last.saving = saving;
+    } else {
+      this.touches.push({ car, time: this.time, saving });
       if (this.touches.length > 6) this.touches.shift();
     }
     if (force > 1.5) this.on('hit', { car, force, fresh });
@@ -246,12 +251,22 @@ export class Match {
     } else if (this.threat) this.threat.by = car;
   }
 
+  // Di chi è il gol, guardando gli ultimi tocchi all'indietro. L'ultimo è di chi difendeva: se il pallone stava già entrando
+  // (una parata non riuscita) o i due l'hanno toccato insieme il gol resta di chi attaccava, altrimenti è un autogol.
+  lastTouch(team) {
+    for (let i = this.touches.length - 1; i >= 0; i--) {
+      const t = this.touches[i];
+      if (t.car.team === team) return { scorer: t, by: t.car };
+      if (!t.saving) return { scorer: null, by: t.car };
+    }
+    return { scorer: null, by: this.touches[this.touches.length - 1]?.car ?? null };
+  }
+
   scored(team) {
     this.score[team]++;
     this.phase = 'goal';
     const own = this.touches.filter((t) => t.car.team === team);
-    const last = this.touches[this.touches.length - 1];
-    const scorer = own[own.length - 1];
+    const { scorer, by } = this.lastTouch(team);
     let assist = null;
     if (scorer) {
       scorer.car.goals++;
@@ -264,7 +279,7 @@ export class Match {
     }
     const { ball } = this;
     this.goal = {
-      team, scorer: scorer?.car ?? null, assist, own: !scorer, by: last?.car ?? null,
+      team, scorer: scorer?.car ?? null, assist, own: !scorer, by,
       speed: Math.hypot(ball.vx, ball.vy, ball.vz), x: ball.x, y: ball.y, z: ball.z,
     };
     this.goals.push({ team, car: this.goal.scorer ?? this.goal.by, own: this.goal.own, at: this.length - this.clock + this.overtimeClock });

@@ -314,8 +314,8 @@ export class AyoMotorballScene extends Phaser.Scene {
     const by = g.scorer ?? g.by;
     // il titolo ha il colore di chi ci guadagna, il nome quello della squadra di chi ha segnato
     hud.scorer({
-      title: g.own ? 'AUTOGOL!' : g.scorer === this.me ? 'GOOOL DI AYO!' : 'GOL!',
-      name: by?.name ?? '?', face: by && this.faces.get(by), color: TEAMS[g.team].css, nameColor: by && TEAMS[by.team].css,
+      title: g.scorer === this.me ? 'GOOOL DI AYO!' : 'GOL!',
+      name: g.own && by ? `Autogol di ${by.name}` : by?.name ?? '?', face: by && this.faces.get(by), color: TEAMS[g.team].css, nameColor: by && TEAMS[by.team].css,
       sub: g.assist ? `Assist di ${g.assist.name}` : null,
     });
     this.setState('goal');
