@@ -10,6 +10,7 @@ import {
   ayoGroupBonus, characterDriving, getCharacter, getCharacters, headLayerTexture, statValues, unlockLevel,
 } from '../characters.js';
 import { chemistryWith } from '../chemistry.js';
+import { isNew } from '../cloud/badges.js';
 import { AyoSprite } from '../components/AyoSprite.js';
 import { getItems } from '../catalog.js';
 import {
@@ -23,6 +24,7 @@ import { PointsPill } from '../ui/PointsPill.js';
 import { ScrollArea } from '../ui/ScrollArea.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { iconKey } from '../ui/icons.js';
+import { addNewRibbon, watchBadges } from '../ui/newRibbon.js';
 import { PhotoLayer, holePanel } from '../ui/photoLayer.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { drawStatBar } from '../ui/statBar.js';
@@ -81,6 +83,7 @@ export class CharactersScene extends Phaser.Scene {
     }).setOrigin(0.5, 0);
     this.photos = new PhotoLayer(this);
     this.refresh();
+    watchBadges(this, () => this.buildGrid());
     restartOnResize(this, () => ({ selected: this.selectedId, tab: this.tab }));
     enterScene(this);
   }
@@ -185,14 +188,20 @@ export class CharactersScene extends Phaser.Scene {
       if (!owned) {
         // in alto a destra il lucchetto: con "LV. X" per chi si sblocca salendo di livello,
         // da solo per chi si compra (il prezzo è sotto al nome)
+        // (con la striscia "NUOVO" in quell'angolo, il lucchetto sta a sinistra e il livello sotto al nome)
         const level = unlockLevel(c);
-        parts.push(this.lockBadge(L.cardW / 2 - 4, -CARD_H / 2 + 4, level ? `LV. ${level}` : null));
-        if (!level) {
-          const price = Number.isFinite(c?.price) ? `${c.price}` : '--';
-          parts.push(pixelText(this, 0, 36, price, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }).setOrigin(0.5));
+        const levelText = level ? `LV. ${level}` : null;
+        const fresh = isNew('character', id);
+        const lock = this.lockBadge(L.cardW / 2 - 4, -CARD_H / 2 + 4, fresh ? null : levelText);
+        if (fresh) lock.x = -L.cardW / 2 + 4 + lock.width;
+        parts.push(lock);
+        if (!level || fresh) {
+          const below = levelText ?? (Number.isFinite(c?.price) ? `${c.price}` : '--');
+          parts.push(pixelText(this, 0, 36, below, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }).setOrigin(0.5));
         }
       }
       card.content.add(parts);
+      addNewRibbon(this, card, 'character', id);
       card.setHighlighted(id === this.selectedId);
       this.scroll.add(card);
     });
@@ -213,7 +222,7 @@ export class CharactersScene extends Phaser.Scene {
     bg.fillStyle(hex(COLORS.ink), 0.85).fillRoundedRect(-w, 0, w, h, 4);
     lock.setPosition(-w + PAD, Math.round(h / 2));
     text?.setPosition(lock.x + lock.displayWidth + 4, Math.round(h / 2) + 1);
-    return new Phaser.GameObjects.Container(this, right, top, text ? [bg, lock, text] : [bg, lock]);
+    return new Phaser.GameObjects.Container(this, right, top, text ? [bg, lock, text] : [bg, lock]).setSize(w, h);
   }
 
   // ------------------------------------------------------------------ personaggio scelto

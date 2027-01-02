@@ -5,6 +5,7 @@ import { openCoinShop } from '../ui/coinShop.js';
 import { PointsPill } from '../ui/PointsPill.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { iconKey } from '../ui/icons.js';
+import { addNewRibbon, watchBadges } from '../ui/newRibbon.js';
 import { pixelText, textWidth } from '../ui/text.js';
 import { itemHasArt } from '../textures.js';
 import { itemThumbnail } from '../ui/thumbnail.js';
@@ -31,6 +32,11 @@ export class ShopScene extends ItemBrowserScene {
     super('Shop');
     this.title = 'Negozio';
     this.roomColors = { wall: COLORS.plum, stripe: COLORS.plumDark };
+  }
+
+  create() {
+    super.create();
+    watchBadges(this, () => this.refreshCards());
   }
 
   createHeader() {
@@ -84,7 +90,8 @@ export class ShopScene extends ItemBrowserScene {
     text.x = startX + coin.width + 4;
     card.content.add([coin, text]);
 
-    if (isOwned(item.id)) this.addCheck(card);
+    const fresh = addNewRibbon(this, card, 'item', item.id);
+    if (isOwned(item.id)) this.addCheck(card, fresh);
   }
 
   // Anteprima: Ayo come è vestito, più l'oggetto scelto (gli sfondi si vedono dietro di lui).

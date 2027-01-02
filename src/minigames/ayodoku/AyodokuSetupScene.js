@@ -9,6 +9,7 @@ import { getRecord } from '../../save.js';
 import { enterScene, goTo, restartOnResize } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { iconKey } from '../../ui/icons.js';
+import { addNewRibbon, watchBadges } from '../../ui/newRibbon.js';
 import { getSafeArea } from '../../ui/safeArea.js';
 import { pixelText, textWidth } from '../../ui/text.js';
 import { showToast } from '../../ui/toast.js';
@@ -48,6 +49,7 @@ export class AyodokuSetupScene extends Phaser.Scene {
     const cardW = evenDown(Math.min(420, right - left));
     MODES.forEach((mode, i) => this.createCard(mode, cx, headerBottom + 2 + TITLE_H + i * (CARD_H + GAP) + CARD_H / 2, cardW));
 
+    watchBadges(this, () => this.scene.restart());
     restartOnResize(this);
     enterScene(this);
   }
@@ -107,5 +109,6 @@ export class AyodokuSetupScene extends Phaser.Scene {
       pixelText(this, textX, 25, `Vinci ${mode.money.win} Ayocoins`, { ...small, color: COLORS.gold }).setOrigin(0, 0.5),
       pixelText(this, textX, 43, record > 0 ? `Record: ${record}` : 'Gioca!', { ...small, color: COLORS.gold }).setOrigin(0, 0.5),
     ]);
+    addNewRibbon(this, card, 'mode', mode.id);
   }
 }

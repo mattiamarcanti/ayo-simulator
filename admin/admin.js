@@ -19,6 +19,13 @@ const LOGO = `${ROOT}icons/icon-192.png`; // lo stesso logo del gioco
 
 const VOLLEY_FIELDS = { indoor: 'Indoor', beach: 'Beach' };
 const MINIGAMES = { super_ayo_world: 'Super Ayo World', ayo_volley: 'Ayo Volley', ayo_kart: 'Ayo Kart', ayo_royale: 'Ayo Battle', ayo_royale_double: 'Ayo Battle Doppia', ayo_royale_teams: 'Ayo Battle Squadre', ayo_motorball: 'Ayo Motorball', ayodoku: 'Ayodoku', ayodoku_big: 'Ayodoku Grande', ayodoku_double: 'Ayodoku Doppio' };
+// card che possono avere la striscia "NUOVO" (scheda Novità), oltre a oggetti e personaggi: quelle della pagina
+// Minigiochi e quelle delle modalità (gli id sono quelli di registry.js e dei file modes.js)
+const GAME_CARDS = ['super_ayo_world', 'ayo_volley', 'ayo_kart', 'ayo_royale', 'ayo_motorball', 'ayodoku'];
+const MODE_CARDS = {
+  ayo_royale: 'Ayo Battle: Sopravvivenza', ayo_royale_double: 'Ayo Battle: Doppia Sopravvivenza', ayo_royale_teams: 'Ayo Battle: Battaglia a Squadre',
+  ayodoku: 'Ayodoku: Normale', ayodoku_big: 'Ayodoku: Grande', ayodoku_double: 'Ayodoku: Ayo doppio',
+};
 const SCENES = {
   Boot: 'Caricamento', Welcome: 'Benvenuto', Home: 'Home', Leaderboard: 'Classifica', Minigames: 'Minigiochi', Shop: 'Negozio', Wardrobe: 'Guardaroba',
   Characters: 'Personaggi', Settings: 'Impostazioni', Handshake: 'Handshake', Results: 'Risultati',
@@ -1048,6 +1055,160 @@ async function viewPush() {
         : h('p', { class: 'muted' }, 'Nessuna notifica mandata.')));
 }
 
+// Novità: le card del gioco con la striscia rossa "NUOVO" (supabase/migrations/012_new_badges.sql). Ogni interruttore
+// vale subito; i telefoni lo vedono cambiando schermata, al massimo dopo un minuto.
+const newState = { kind: 'item', query: '' }; // resta passando da una scheda all'altra
+
+// Tutte le card che possono avere la striscia, nell'ordine dei cataloghi: { id, kind, name, group, picture }.
+function badgeCards() {
+  const slots = new Map(SLOTS);
+  const order = SLOTS.map(([slot]) => slot);
+  return [
+    // come nel negozio: niente capi iniziali né oggetti nascosti
+    ...items.filter((it) => !it.default && !it.hidden).sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot))
+      .map((it) => ({ id: `item:${it.id}`, kind: 'item', name: it.name, group: slots.get(it.slot) ?? it.slot, picture: () => itemPicture(it) })),
+    ...[...characterById.values()].map((c) => ({ id: `character:${c.id}`, kind: 'character', name: c.name, group: 'Personaggio', picture: () => loadImage(c.face).then(faceCanvas) })),
+    ...GAME_CARDS.map((id) => ({ id: `game:${id}`, kind: 'game', name: MINIGAMES[id] ?? id, group: 'Card della pagina Minigiochi' })),
+    ...Object.entries(MODE_CARDS).map(([id, name]) => ({ id: `mode:${id}`, kind: 'game', name, group: 'Card della modalità' })),
+  ];
+}
+
+// Un oggetto in piccolo: solo la parte disegnata (gli sfondi interi), come nelle card del negozio.
+async function itemPicture(item) {
+  const paths = item.image ? [item.image] : LAYERS.map((layer) => item.parts?.[layer]).filter(Boolean);
+  const imgs = (await Promise.all(paths.map(loadImage))).filter((img) => img && !isBlank(img));
+  const canvas = h('canvas', { class: 'pixel', width: 1, height: 1 });
+  if (!imgs.length) return canvas;
+  const all = h('canvas', { width: imgs[0].width, height: imgs[0].height });
+  const ctx = all.getContext('2d', { willReadFrequently: true });
+  for (const img of imgs) ctx.drawImage(item.tint ? tinted(img, item.tint) : img, 0, 0);
+  const { data } = ctx.getImageData(0, 0, all.width, all.height);
+  let [x0, y0, x1, y1] = [all.width, all.height, 0, 0];
+  for (let i = 3; i < data.length; i += 4) {
+    if (!data[i]) continue;
+    const x = ((i - 3) / 4) % all.width;
+    const y = Math.floor((i - 3) / 4 / all.width);
+    [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  }
+  canvas.width = x1 - x0 + 1;
+  canvas.height = y1 - y0 + 1;
+  canvas.getContext('2d').drawImage(all, -x0, -y0);
+  return canvas;
+}
+
+async function viewNew() {
+  let ids; // le card con la striscia, dall'ultima aggiunta
+  try {
+    ids = await rpc('new_badges');
+  } catch (error) {
+    if (error.code !== 'PGRST202' && error.status !== 404) throw error;
+    return h('div', { class: 'card' }, h('p', { class: 'error' },
+      'Le novità non sono ancora attive: esegui supabase/migrations/012_new_badges.sql nel SQL Editor di Supabase.'));
+  }
+  const cards = badgeCards();
+  const kinds = [['item', 'Negozio'], ['character', 'Personaggi'], ['game', 'Giochi e modalità']];
+  const pictures = new Map(); // disegni già pronti: gli elenchi si rifanno a ogni tocco
+  const picture = (card) => {
+    const box = h('span', { class: 'new-pic' });
+    if (!card.picture) return h('span', { class: 'new-pic' }, '🎮');
+    if (!pictures.has(card.id)) pictures.set(card.id, card.picture());
+    pictures.get(card.id).then((canvas) => {
+      const copy = h('canvas', { class: 'pixel', width: canvas.width, height: canvas.height });
+      copy.getContext('2d').drawImage(canvas, 0, 0);
+      box.replaceChildren(copy);
+    }).catch(() => {});
+    return box;
+  };
+
+  const current = h('div', { class: 'card' });
+  const chips = h('div', { class: 'chips' });
+  const list = h('ul', { class: 'new-list' });
+  const search = h('input', {
+    type: 'search',
+    placeholder: 'Cerca per nome…',
+    value: newState.query,
+    oninput: () => {
+      newState.query = search.value;
+      draw();
+    },
+  });
+
+  // Mette o toglie la striscia: si vede subito, e se il database dice di no torna com'era.
+  async function set(changed, on) {
+    const apply = (value) => {
+      ids = value ? [...changed.filter((id) => !ids.includes(id)), ...ids] : ids.filter((id) => !changed.includes(id));
+      draw();
+    };
+    apply(on);
+    try {
+      await rpc('admin_set_badges', { p_ids: changed, p_on: on });
+    } catch (error) {
+      apply(!on);
+      toast(errorText(error));
+    }
+  }
+
+  function row(card) {
+    const on = ids.includes(card.id);
+    return h('li', {}, h('button', {
+      class: 'new-row', role: 'switch', 'aria-checked': String(on), onclick: () => set([card.id], !on),
+    }, picture(card),
+    h('span', { class: 'grow' }, h('b', {}, card.name), h('span', { class: 'small muted' }, card.group)),
+    h('span', { class: `switch${on ? ' on' : ''}` })));
+  }
+
+  function drawCurrent() {
+    const byId = new Map(cards.map((card) => [card.id, card]));
+    current.replaceChildren(
+      h('div', { class: 'row' },
+        h('h2', { class: 'grow', style: 'margin:0' }, `Adesso col banner (${ids.length})`),
+        ids.length > 1 ? h('button', {
+          class: 'btn small danger',
+          onclick: () => {
+            if (confirm(`Togliere il banner NUOVO da tutte le ${ids.length} card?`)) set([...ids], false);
+          },
+        }, 'Togli tutti') : null),
+      ids.length
+        ? h('div', { class: 'tags', style: 'margin-top:10px' }, ids.map((id) => h('button', {
+          class: 'tag new-tag', title: 'Togli il banner', onclick: () => set([id], false),
+        }, byId.get(id)?.name ?? id, h('span', { 'aria-hidden': 'true' }, ' ✕'))))
+        : h('p', { class: 'muted', style: 'margin:8px 0 0' }, 'Nessuna card: accendi un interruttore qui sotto.'));
+  }
+
+  function drawList() {
+    const query = newState.query.trim().toLowerCase();
+    // cercando si guarda in tutte le schede
+    const shown = cards.filter((card) => (query ? card.name.toLowerCase().includes(query) : card.kind === newState.kind));
+    list.replaceChildren(...(shown.length ? shown.map(row) : [h('li', { class: 'muted pad center' }, 'Niente con questo nome.')]));
+  }
+
+  function draw() {
+    drawCurrent();
+    chips.replaceChildren(...kinds.map(([kind, label]) => h('button', {
+      class: `chip${newState.kind === kind && !newState.query.trim() ? ' on' : ''}`,
+      onclick: () => {
+        newState.kind = kind;
+        newState.query = '';
+        search.value = '';
+        draw();
+      },
+    }, label)));
+    drawList();
+  }
+
+  draw();
+  return h('div', {},
+    current,
+    h('div', { class: 'card' },
+      h('h2', {}, 'Metti o togli il banner'),
+      h('p', { class: 'small muted', style: 'margin:0 0 10px' },
+        'La striscia rossa NUOVO compare nell’angolo in alto a destra della card, per tutti i giocatori, entro un minuto (serve internet).'),
+      search,
+      h('div', { style: 'height:10px' }),
+      chips,
+      list));
+}
+
 // ─── Gestione ───────────────────────────────────────────────────────────────────────────────────
 
 // Riquadro "Modifica": monete, livello e felicità. La modifica resta in attesa nel database finché il
@@ -1235,7 +1396,7 @@ function viewNotAdmin() {
 
 // ─── Struttura della pagina e navigazione ───────────────────────────────────────────────────────
 
-const TABS = [['overview', 'Riepilogo'], ['activity', 'Attività'], ['players', 'Giocatori'], ['push', 'Notifiche']];
+const TABS = [['overview', 'Riepilogo'], ['activity', 'Attività'], ['players', 'Giocatori'], ['new', 'Novità'], ['push', 'Notifiche']];
 let isAdmin = null;
 let renderId = 0;
 
@@ -1284,8 +1445,9 @@ async function render() {
     const content = current === 'player' ? await viewPlayer(arg)
       : current === 'activity' ? await viewActivity()
         : current === 'players' ? await viewPlayers()
-          : current === 'push' ? await viewPush()
-            : await viewOverview();
+          : current === 'new' ? await viewNew()
+            : current === 'push' ? await viewPush()
+              : await viewOverview();
     if (id === renderId) main.replaceChildren(content);
   } catch (error) {
     if (id !== renderId) return;

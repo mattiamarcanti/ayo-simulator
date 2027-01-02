@@ -5,6 +5,7 @@ import { getRecord } from '../../save.js';
 import { enterScene, goTo, restartOnResize } from '../../scenes/nav.js';
 import { PixelButton } from '../../ui/Button.js';
 import { iconKey } from '../../ui/icons.js';
+import { addNewRibbon, watchBadges } from '../../ui/newRibbon.js';
 import { getSafeArea } from '../../ui/safeArea.js';
 import { pixelText } from '../../ui/text.js';
 import { evenDown, hex } from '../../utils.js';
@@ -42,6 +43,7 @@ export class RoyaleModesScene extends Phaser.Scene {
     const room = this.scale.height - safe.bottom - 8 - top - GAP * (MODES.length - 1);
     const cardH = evenDown(Math.min(CARD_H, room / MODES.length));
     MODES.forEach((mode, i) => this.createCard(mode, cx, top + i * (cardH + GAP) + cardH / 2, cardW, cardH));
+    watchBadges(this, () => this.scene.restart());
     restartOnResize(this);
     enterScene(this);
   }
@@ -71,5 +73,6 @@ export class RoyaleModesScene extends Phaser.Scene {
       top += t.height + gap;
     }
     card.content.add([box, icon, ...lines]);
+    addNewRibbon(this, card, 'mode', mode.id);
   }
 }

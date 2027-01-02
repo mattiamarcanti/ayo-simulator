@@ -422,11 +422,12 @@ export class ItemBrowserScene extends Phaser.Scene {
     showToast(this, message, this.L.W / 2, this.L.detailTop - 24, { maxWidth: this.L.right - this.L.left });
   }
 
-  // Spunta verde nell'angolo in alto a destra della card.
-  addCheck(card) {
+  // Spunta verde nell'angolo in alto a destra della card (a sinistra se a destra c'è la striscia "NUOVO").
+  addCheck(card, left = false) {
     const face = this.cardFace(card);
+    const x = (face.w / 2 - 6) * (left ? -1 : 1);
     card.content.add(
-      new Phaser.GameObjects.Image(this, face.w / 2 - 6, face.top + 6, iconKey('check')).setOrigin(1, 0).setScale(2),
+      new Phaser.GameObjects.Image(this, x, face.top + 6, iconKey('check')).setOrigin(left ? 0 : 1, 0).setScale(2),
     );
   }
 }

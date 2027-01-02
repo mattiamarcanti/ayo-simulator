@@ -7,6 +7,7 @@ import { MINIGAMES } from '../minigames/registry.js';
 import { getEquipped, getRecord } from '../save.js';
 import { PixelButton } from '../ui/Button.js';
 import { iconKey } from '../ui/icons.js';
+import { addNewRibbon, watchBadges } from '../ui/newRibbon.js';
 import { ScrollArea } from '../ui/ScrollArea.js';
 import { getSafeArea } from '../ui/safeArea.js';
 import { pixelText, textWidth } from '../ui/text.js';
@@ -41,15 +42,22 @@ export class MinigamesScene extends Phaser.Scene {
     this.colors = backgroundCardColors(this, getItem(getEquipped().background));
     const top = headerBottom + 2;
     this.scroll = new ScrollArea(this, 0, top, right + 2, this.scale.height - top - safe.bottom);
-    const cardW = evenDown(right - left);
-    MINIGAMES.forEach((game, i) => {
-      const y = MARGIN + i * (CARD_H + CARD_GAP) + CARD_H / 2;
-      this.scroll.add(this.createCard(game, Math.round((left + right) / 2), y, cardW));
-    });
-    this.scroll.setContentHeight(MARGIN * 2 + MINIGAMES.length * (CARD_H + CARD_GAP) - CARD_GAP);
+    const buildCards = () => this.buildCards(Math.round((left + right) / 2), evenDown(right - left));
+    buildCards();
+    watchBadges(this, buildCards);
 
     restartOnResize(this);
     enterScene(this);
+  }
+
+  buildCards(x, cardW) {
+    const { scrollY } = this.scroll;
+    this.scroll.clear();
+    MINIGAMES.forEach((game, i) => {
+      this.scroll.add(this.createCard(game, x, MARGIN + i * (CARD_H + CARD_GAP) + CARD_H / 2, cardW));
+    });
+    this.scroll.setContentHeight(MARGIN * 2 + MINIGAMES.length * (CARD_H + CARD_GAP) - CARD_GAP);
+    this.scroll.setScroll(scrollY);
   }
 
   createCard(game, x, y, cardW) {
@@ -81,6 +89,8 @@ export class MinigamesScene extends Phaser.Scene {
       add: false,
     }).setOrigin(0, 0.5);
     card.content.add([box, icon, title, subtitle]);
+    // sotto la striscia "NUOVO" un nome lungo fino al bordo scende un po'
+    if (addNewRibbon(this, card, 'game', game.id) && title.width > room - 24) for (const text of [title, subtitle]) text.y += 8;
     return card;
   }
 }

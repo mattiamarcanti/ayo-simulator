@@ -343,6 +343,7 @@
     "Risultati": "结算",
     "A fine partita la schermata dei Risultati mostra il <b>punteggio</b> (che sale da quello di base a quello moltiplicato per la felicità), il <b>record</b> personale (anche lui moltiplicato), gli <b>Ayocoins</b> guadagnati, i <b>punti aura</b> con la barra del livello che si riempie e, se capita, «NUOVO RECORD» e «LIVELLO N!». Poi <b>Rigioca</b> o <b>Home</b>.": "每局结束后，结算界面会显示<b>得分</b>（从基础得分涨到乘以快乐值倍率后的得分）、个人<b>纪录</b>（同样已乘以倍率）、获得的 <b>Ayocoins</b>、<b>气场值</b>（等级条会逐渐填满），有时还会出现“新纪录！”和“升到N级！”。然后选择<b>再来一局</b>或<b>主页</b>。",
     "Negozio e guardaroba": "商店与衣柜",
+    "Le novità si riconoscono dalla striscia rossa <b>NUOVO</b> nell'angolo in alto a destra della card: può comparire sugli oggetti del Negozio, sui personaggi, sui minigiochi e sulle loro modalità.": "新内容的卡片右上角有一条红色的 <b>NEW</b> 斜带：它可能出现在商店物品、角色、小游戏及其模式上。",
     "Nel <b>Negozio</b> si comprano con gli Ayocoins gli oggetti che non hai ancora. Toccando un oggetto lo vedi addosso ad Ayo prima di comprarlo; si compra solo con Ayocoins sufficienti, dopo una conferma. Nel <b>Guardaroba</b> ci sono gli oggetti che hai: toccandone uno Ayo lo indossa subito, e la scelta si salva da sola. In tutti e due gli oggetti sono divisi in schede e ordinati dal meno caro al più caro.": "在<b>商店</b>里用 Ayocoins 购买你还没有的物品。点击一件物品，可以在购买前先看看 Ayo 穿上的样子；Ayocoins 足够才能买，并且需要确认。<b>衣柜</b>里是你拥有的物品：点一件，Ayo 就会马上穿上，选择会自动保存。两处的物品都按标签分类，并从便宜到贵排序。",
     "Scheda": "标签",
     "Cosa contiene": "内容",
