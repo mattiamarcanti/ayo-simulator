@@ -90,11 +90,13 @@ export const KITS = {
     super: { name: 'Suspense', text: 'Blocca tutti quelli davanti per quasi 2 secondi.', type: 'cone', kind: 'voice', angle: 1.2, dmg: 600, range: 7.5, stun: 1.7 },
     superNeed: 3700,
   },
+  // Tutte le statistiche che si vedono sono quasi al massimo (99 sulla barra), come negli altri minigiochi, ma deve essere solo un
+  // po' più forte degli altri (richiesta dell'autore): lo tengono a bada `reload` e `superNeed`, più alti. Ritoccandolo, simulare.
   nucchio: {
-    hp: 4700, speed: 3.2, reload: 1.35,
-    attack: { name: 'Patatine e Hotdog', text: 'Lancia due patatine e due hotdog in fila, da lontano.', type: 'burst', kind: 'fries', kinds: ['fries', 'hotdog'], n: 4, gap: 0.09, dmg: 310, range: 8.8, speed: 15, r: 0.28 },
+    hp: 6250, speed: 3.39, reload: 1.6,
+    attack: { name: 'Patatine e Hotdog', text: 'Lancia due patatine e due hotdog in fila, da lontano.', type: 'burst', kind: 'fries', kinds: ['fries', 'hotdog'], n: 4, gap: 0.09, dmg: 415, range: 10.35, speed: 15, r: 0.26 },
     super: { name: 'Crypto Leggendaria', text: 'Una criptovaluta che arriva dallo spazio e si schianta sui nemici.', type: 'lob', kind: 'crypto', dmg: 1900, range: 10, time: 1, area: 2.7, breaks: true, push: 8 },
-    superNeed: 3900,
+    superNeed: 5600,
   },
   alex: {
     hp: 5200, speed: 3.2, reload: 1.45,
