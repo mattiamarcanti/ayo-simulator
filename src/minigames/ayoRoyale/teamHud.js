@@ -8,7 +8,6 @@ import { Hud } from './hud.js';
 import { SurvivalHud } from './survivalHud.js';
 import { FIELD, N } from './teamMap.js';
 import { TEAM_COLORS } from './teamView.js';
-import { WATCH } from './teamWatch.js';
 import { HOME_R } from './stage.js';
 import { levelOf } from './levels.js';
 import { ASSAULT, RECALL, VEHICLE_KILLS } from './teams.js';
@@ -17,7 +16,10 @@ const SOFT = ['#8fbcff', '#ff9aa4'];
 const PANEL = 'rgba(26, 28, 44, 0.75)';
 const GREEN = '#6af08a';
 const TILE = 28; // una faccia in alto
+// Gli schermetti delle strutture attaccate: le proprie e quelle degli avversari (nomi e colori scelti dall'autore).
 const OWN = { tower: 'LA TUA TORRE', cannon: 'IL TUO CANNONE', core: 'IL TUO PALAZZO' };
+const THEIRS = { tower: 'TORRE AVVERSARIA', cannon: 'CANNONE AVVERSARIO', core: 'PALAZZO AVVERSARIO' };
+const NAMES = ['#6aa8ff', '#ff6570']; // azzurro e rosso di TEAM_COLORS, un po' più chiari: sono scritte piccole sul nero
 const BLUE = '#7fc4ff';
 
 export class TeamHud extends Hud {
@@ -27,7 +29,7 @@ export class TeamHud extends Hud {
     this.messageY = 94; // sotto alle facce delle squadre
     this.edgeY = 92; // le frecce sul bordo, anche loro sotto alle facce
     this.feedY = 32; // gli avvisi delle eliminazioni, sotto ai propri numeri
-    this.watch = null; // lo schermetto dei compagni che attaccano (teamWatch.js)
+    this.watch = null; // gli schermetti delle strutture attaccate (teamWatch.js)
   }
 
   badge(f) {
@@ -45,9 +47,10 @@ export class TeamHud extends Hud {
   }
 
   draw(dt, s) {
-    // gli avvisi delle eliminazioni fanno posto allo schermetto
-    this.feedY = 32 + (this.watch?.open ?? 0) * (WATCH.h + 26);
-    if (this.watch?.open && this.feed.length > 2) this.feed.shift(); // sotto lo schermetto c'è posto per due
+    // gli avvisi delle eliminazioni fanno posto agli schermetti
+    const room = this.watch?.room ?? 0;
+    this.feedY = 32 + room;
+    if (room && this.feed.length > 2) this.feed.shift(); // sotto c'è posto per due
     super.draw(dt, s);
     if (s.hideTop) return;
     this.drawWatch(s);
@@ -280,32 +283,50 @@ export class TeamHud extends Hud {
     this.text(label, x, at.y - Math.sin(at.a) * 24, { color });
   }
 
-  // Lo schermetto dei compagni che attaccano, o di una struttura della propria squadra attaccata (cornice rossa): cornice, nome della struttura e
-  // vita che le resta. L'immagine è sotto, nella tela del 3D; se il telefono fatica ci sono le facce di chi attacca.
+  // Gli schermetti delle strutture attaccate: cornice, nome e vita che resta. Quelle della squadra di Ayo hanno la cornice rossa, il
+  // nome azzurro e la vita rossa; quelle degli avversari la cornice azzurra, il nome rosso e la vita azzurra (richiesta
+  // dell'autore). Le immagini sono sotto, nella tela del 3D; se il telefono fatica ci sono le facce di chi attacca.
   drawWatch({ arena, faces, playing }) {
-    const { c, stage, watch } = this;
-    if (!playing || !watch?.open || !watch.s) return;
-    const { s, shown } = watch;
-    const mine = watch.mine(s);
-    const { x, y } = watch.place(stage);
-    const { w, h } = WATCH;
-    if (arena.slow) {
-      c.fillStyle = PANEL;
-      c.fillRect(x, y, w, h);
-      const step = Math.min(32, (w - 8) / shown.length);
-      shown.forEach((f, i) => this.face(faces.get(f), x + w / 2 + (i - (shown.length - 1) / 2) * step, y + h / 2));
+    if (!playing || !this.watch) return;
+    const { c, watch } = this;
+    for (const v of watch.views) {
+      if (!v.open) continue;
+      const { s, shown } = v;
+      const { x, y, w, h, band } = watch.place(v);
+      const mine = watch.mine(s);
+      c.clearRect(x, y, w, h); // via nomi e barre di chi c'è dietro: la ripresa è sotto, nella tela del 3D
+      if (!v.shot || arena.slow) {
+        c.fillStyle = arena.slow ? PANEL : COLORS.ink;
+        c.fillRect(x, y, w, h);
+      }
+      if (arena.slow) {
+        const step = Math.min(32, (w - 8) / shown.length);
+        shown.forEach((f, i) => this.face(faces.get(f), x + w / 2 + (i - (shown.length - 1) / 2) * step, y + h / 2));
+      }
+      c.fillStyle = COLORS.ink;
+      c.fillRect(x, y + h, w, band);
+      c.lineWidth = 3;
+      c.strokeStyle = COLORS.ink;
+      c.strokeRect(x - 2.5, y - 2.5, w + 5, h + band + 4);
+      c.lineWidth = 2;
+      c.strokeStyle = TEAM_COLORS[mine ? 1 : 0];
+      c.strokeRect(x - 1, y - 1, w + 2, h + band + 1);
+      const name = s.alive ? (mine ? OWN : THEIRS)[s.kind] : s.kind === 'tower' ? 'DISTRUTTA!' : 'DISTRUTTO!';
+      const lines = this.split(name, w - 2);
+      const mid = y + h + (band - 8) / 2;
+      lines.forEach((line, i) => this.text(line, x + w / 2, mid + (i - (lines.length - 1) / 2) * 10, { color: NAMES[mine ? 0 : 1], outline: 0 }));
+      this.bar(x + 6, y + h + band - 8, w - 12, 4, s.hp / s.maxHp, TEAM_COLORS[mine ? 1 : 0]);
     }
-    c.fillStyle = COLORS.ink;
-    c.fillRect(x, y + h, w, 21);
-    c.lineWidth = 3;
-    c.strokeStyle = COLORS.ink;
-    c.strokeRect(x - 2.5, y - 2.5, w + 5, h + 25);
-    c.lineWidth = 2;
-    c.strokeStyle = TEAM_COLORS[mine ? 1 : 0];
-    c.strokeRect(x - 1, y - 1, w + 2, h + 22);
-    const name = mine ? OWN[s.kind] : s.name.toUpperCase();
-    this.text(s.alive ? name : s.kind === 'tower' ? 'DISTRUTTA!' : 'DISTRUTTO!', x + w / 2, y + h + 6, { color: s.alive || mine ? SOFT[1] : COLORS.gold, outline: 0 });
-    this.bar(x + 6, y + h + 13, w - 12, 4, s.hp / s.maxHp, TEAM_COLORS[s.team]);
+  }
+
+  // Un nome su due righe, se su una non ci sta.
+  split(source, w) {
+    const str = tr(source);
+    const words = str.split(' ');
+    if (words.length < 2 || textWidth(str, 8) <= w) return [str];
+    const cuts = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
+    const wide = (pair) => Math.max(...pair.map((line) => textWidth(line, 8)));
+    return cuts.reduce((a, b) => (wide(b) < wide(a) ? b : a));
   }
 
   drawWaiting(me) {

@@ -152,6 +152,7 @@ export class Stage {
     this.aimHome = { x: this.W - Math.max(this.safe.right, 14) - 84 * small, y: this.H - Math.max(this.safe.bottom, 12) - 84 * small };
     this.superHome = { x: this.aimHome.x - 104 * small, y: this.aimHome.y + 32 * small };
     this.swapHome = { x: this.aimHome.x - 86 * small, y: this.aimHome.y - 58 * small };
+    this.swapTop = this.swapHome.y - SWAP_R - 4; // fin qui arrivano gli schermetti della Battaglia a Squadre (teamWatch.js)
     this.homeButton = { x: this.aimHome.x + 26 * small, y: this.aimHome.y - 92 * small };
   }
 

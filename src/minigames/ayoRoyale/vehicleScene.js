@@ -62,8 +62,8 @@ export function callVehicle(scene) {
   playSfx('bump');
 }
 
-// Gli eventi dei veicoli. true: se n'è occupata lei.
-export function vehicleEvent(scene, type, e) {
+// Gli eventi dei veicoli. true: se n'è occupata lei. Riceve tutti gli eventi, anche quelli senza dati (es. `finale`).
+export function vehicleEvent(scene, type, e = {}) {
   const { arena, build, effects, hud, machines, match, me, views } = scene;
   const mine = e.f === me;
   switch (type) {

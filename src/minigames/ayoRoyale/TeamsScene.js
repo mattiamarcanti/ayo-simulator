@@ -86,11 +86,12 @@ export class TeamsScene extends AyoRoyaleScene {
     if (!this.arena) return; // sta ancora caricando
     this.effects.friendly = (owner) => owner.team === this.me.team;
     this.world = new TeamWorld(this.arena, this.match);
-    this.teamWatch = this.hud.watch = new TeamWatch(this.arena, this.match, this.me);
+    this.teamWatch = this.hud.watch = new TeamWatch(this.arena, this.match, this.me, this.stage);
     createVehicles(this);
     this.stage.homeReady = () => this.match.canRecall(this.me) || Boolean(this.me.recall);
     this.stage.swapReady = () => this.me.alive && this.me.ticket && !this.me.calling;
     this.events.once('shutdown', () => {
+      this.teamWatch?.destroy();
       this.world = this.teamWatch = null;
     });
   }

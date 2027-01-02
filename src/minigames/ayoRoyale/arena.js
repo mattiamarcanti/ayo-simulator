@@ -468,10 +468,10 @@ export class Arena {
     camera.lookAt(x, 0, z);
   }
 
-  // Va disegnato? Sì se è vicino a dove guarda la telecamera, o la seconda ripresa (`also`, teamWatch.js).
+  // Va disegnato? Sì se è vicino a dove guarda la telecamera, o una delle altre riprese (`also`, teamWatch.js).
   near(o, dx, dz) {
     const { look, also } = this;
-    return (Math.abs(o.x - look.x) < dx && Math.abs(o.z - look.z) < dz) || Boolean(also && Math.abs(o.x - also.x) < 10 && Math.abs(o.z - also.z) < 9);
+    return (Math.abs(o.x - look.x) < dx && Math.abs(o.z - look.z) < dz) || Boolean(also?.some((a) => Math.abs(o.x - a.x) < 10 && Math.abs(o.z - a.z) < 9));
   }
 
   update(dt, match) {
@@ -497,16 +497,70 @@ export class Arena {
     this.renderer.render(this.scene, this.camera);
   }
 
-  // Una seconda ripresa in un rettangolo della vista (pixel, dall'angolo in alto a sinistra), sopra a quella già disegnata.
-  // Le ombre restano quelle della telecamera principale: rifarle costerebbe troppo.
-  renderInset(camera, x, y, w, h) {
-    const { renderer } = this;
-    const bottom = this.H - y - h;
+  // Un'altra ripresa della scena, per gli schermetti (teamWatch.js): si disegna in un angolo della tela prima di quella principale, che
+  // poi la copre, e si copia in un'immagine `shot` da mettere dove serve (drawInset). Così può restare la stessa per più fotogrammi.
+  // `w` e `h` in pixel della vista, `max` la misura più grande che avrà. Le ombre sono quelle della telecamera principale: rifarle
+  // costerebbe troppo.
+  shootInset(camera, w, h, max, shot) {
+    const { renderer, THREE, pixelRatio: pr } = this;
+    if (shot?.pr !== pr) {
+      shot?.dispose();
+      const texture = new THREE.FramebufferTexture(Math.ceil(max.w * pr), Math.ceil(max.h * pr));
+      texture.minFilter = texture.magFilter = THREE.LinearFilter;
+      shot = { pr, texture, used: new THREE.Vector2(), dispose: () => texture.dispose() };
+    }
+    if (camera.aspect !== w / h) {
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
     renderer.shadowMap.autoUpdate = false;
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, w, h);
+    renderer.setViewport(0, 0, w, h);
+    renderer.render(this.scene, camera);
+    renderer.copyFramebufferToTexture(new THREE.Vector2(), shot.texture);
+    this.fullView();
+    shot.used.set(Math.floor(w * pr) / shot.texture.image.width, Math.floor(h * pr) / shot.texture.image.height);
+    return shot;
+  }
+
+  // L'immagine di uno schermetto in un rettangolo della vista (pixel, dall'angolo in alto a sinistra), sopra a quello già disegnato.
+  drawInset(shot, x, y, w, h) {
+    const { renderer } = this;
+    this.inset ??= this.buildInset();
+    const { uniforms } = this.inset.material;
+    uniforms.map.value = shot.texture;
+    uniforms.used.value.copy(shot.used);
+    const bottom = this.H - y - h;
+    renderer.autoClear = false;
     renderer.setScissorTest(true);
     renderer.setScissor(x, bottom, w, h);
     renderer.setViewport(x, bottom, w, h);
-    renderer.render(this.scene, camera);
+    renderer.render(this.inset, this.camera);
+    renderer.autoClear = true;
+    this.fullView();
+  }
+
+  // I colori sono già quelli dello schermo: si copiano come sono.
+  buildInset() {
+    const THREE = this.THREE;
+    const geometry = new THREE.PlaneGeometry(2, 2);
+    const material = new THREE.ShaderMaterial({
+      uniforms: { map: { value: null }, used: { value: new THREE.Vector2(1, 1) } },
+      vertexShader: 'varying vec2 at; uniform vec2 used; void main() { at = uv * used; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'varying vec2 at; uniform sampler2D map; void main() { gl_FragColor = vec4(texture2D(map, at).rgb, 1.0); }',
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.disposables.push(geometry, material);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  fullView() {
+    const { renderer } = this;
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, this.W, this.H);
     renderer.shadowMap.autoUpdate = true;
