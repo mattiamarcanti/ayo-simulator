@@ -15,6 +15,7 @@ import { getItems } from '../catalog.js';
 import {
   buyCharacter, canPlayCharacter, cycleDrivingStyle, equip, getAyoVersions, getDrivingStyle, getEquipped, getPoints,
 } from '../save.js';
+import { motorTexts } from '../minigames/ayoMotorball/stats.js';
 import { battleTexts, kitFor, movePhoto } from '../minigames/ayoRoyale/kits.js';
 import { PixelButton } from '../ui/Button.js';
 import { openCoinShop } from '../ui/coinShop.js';
@@ -38,7 +39,6 @@ const CARD_H = 96;
 const MIN_CARD_W = 80;
 const GAP = 8;
 const BAR_W = 96;
-const BONUS_W = 40; // " (+n)" accanto al valore
 const LABEL_W = 96; // nome della statistica ("Schiacciata", "Effetto Wow")
 const TABS = [['info', 'INFO'], ['sport', 'SPORT'], ['battle', 'BATTLE']];
 const TAB_GAP = 4;
@@ -339,15 +339,22 @@ export class CharactersScene extends Phaser.Scene {
 
   // I gruppi di statistiche di una scheda, uno sotto l'altro. Restituisce la y dopo l'ultimo.
   statGroups(id, tab, x, y, maxW) {
-    // con i punti in più di Ayo, accanto al valore c'è "(+n)": le barre si accorciano tutte uguali
-    const bonuses = Object.fromEntries(Object.keys(STAT_GROUPS).map((group) => [group, id === AYO_ID ? ayoGroupBonus(group) : {}]));
-    const extraW = Object.values(bonuses).some((b) => Object.keys(b).length) ? BONUS_W : 0;
-    for (const [group, info] of tabGroups(tab)) {
+    // il valore più largo della scheda ("82 (+2)" coi punti in più di Ayo, "112 km/h") accorcia tutte le barre uguali
+    const groups = tabGroups(tab).map(([group, info]) => {
+      const values = statValues(id, group);
+      const bonus = id === AYO_ID ? ayoGroupBonus(group) : {};
+      // Ayo Motorball: i valori veri della macchina (richiesta dell'autore); la barra resta quella da 0 a 100
+      const texts = group === 'motorball' ? motorTexts(values)
+        : Object.fromEntries(Object.entries(values).map(([key, v]) => [key, bonus[key] ? `${v} (+${bonus[key]})` : String(v)]));
+      return { info, values, bonus, texts };
+    });
+    const textW = Math.max(...groups.flatMap(({ texts }) => Object.values(texts).map((text) => textWidth(text, TEXT_SIZE.small))));
+    const barW = Math.max(20, Math.min(BAR_W, maxW - LABEL_W - 6 - textW));
+    for (const { info, values, bonus, texts } of groups) {
       this.show.add(pixelText(this, x, y, info.label, { size: TEXT_SIZE.small, color: COLORS.gold, add: false }));
       y += 16;
-      const values = statValues(id, group);
       for (const [key, label] of info.stats) {
-        y = this.statBar(x, y, label, values[key], maxW - extraW, bonuses[group][key] ?? 0);
+        y = this.statBar(x, y, label, values[key], maxW, bonus[key] ?? 0, { text: texts[key], barW });
       }
       y += 6;
     }

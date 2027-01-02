@@ -1,13 +1,14 @@
 // Guida e info di Ayo Simulator: indice, sezioni che si aprono su telefono, ricerca, e le tabelle che
 // dipendono dai cataloghi del gioco (oggetti, sfondi, personaggi, livelli), lette da ../data/*.json così
 // restano aggiornate da sole. Le costanti qui sotto sono copiate dal gioco (non si può importare
-// src/config.js: usa Phaser) e vanno tenute allineate. kits.js, bosses.js, upgrades.js e chemistry.js invece non usano niente e si importano.
+// src/config.js: usa Phaser) e vanno tenute allineate. kits.js, bosses.js, upgrades.js, chemistry.js e stats.js (Ayo Motorball) invece non usano la grafica e si importano.
 
 import { drawBackgroundDate } from '../src/backgroundDate.js';
 import { chemistryWith } from '../src/chemistry.js';
 import { SKY_H, SKY_W, drawSkyArt } from '../src/skyArt.js';
 import { BOSSES } from '../src/minigames/ayoRoyale/bosses.js';
 import { LANGUAGES, addTranslations, dateText, getLanguage, isRtl, loadLanguage, savedLanguage, tr } from '../src/i18n.js';
+import { motorTexts } from '../src/minigames/ayoMotorball/stats.js';
 import { kitFor, moveNumbers, movePhoto } from '../src/minigames/ayoRoyale/kits.js';
 import { UPGRADES } from '../src/minigames/ayoRoyale/upgrades.js';
 
@@ -445,7 +446,12 @@ function fillCharacters(characters, ayoHead) {
       el('td', { class: 'img' }, c.face ? faceBox(c.face, 2, c.name) : '?'),
       el('td', {}, el('b', { text: c.name })),
       el('td', { text: unlockText(c) }),
-      ...STATS.map(([group, key]) => el('td', { class: 'num', text: String(c.stats?.[group]?.[key] ?? DEFAULT_STAT) })),
+      ...STATS.map(([group, key]) => {
+        const value = (name) => c.stats?.[group]?.[name] ?? DEFAULT_STAT;
+        // Ayo Motorball: i valori veri della macchina
+        const text = group === 'motorball' ? motorTexts({ speed: value('speed'), boost: value('boost'), shot: value('shot'), control: value('control') })[key] : String(value(key));
+        return el('td', { class: 'num', text });
+      }),
       el('td', { text: c.driving ?? '-' }),
       el('td', { text: chemistryWith(c.id).map((id) => tr(all.find((other) => other.id === id)?.name)).filter(Boolean).join(', ') || '-' }),
     ]));

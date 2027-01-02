@@ -10,9 +10,10 @@ import { tr } from '../../i18n.js';
 import { canPlayCharacter, equip, getAyoVersions, getEquipped, getVolleySetup, setVolleySetup } from '../../save.js';
 import { PixelButton } from '../../ui/Button.js';
 import { ScrollArea } from '../../ui/ScrollArea.js';
-import { pixelText } from '../../ui/text.js';
+import { pixelText, textWidth } from '../../ui/text.js';
 import { showToast } from '../../ui/toast.js';
 import { evenDown, hex } from '../../utils.js';
+import { motorTexts } from '../ayoMotorball/stats.js';
 import { battleTexts } from '../ayoRoyale/kits.js';
 import { preloadModel } from './three.js';
 
@@ -131,9 +132,14 @@ export const TEAM_METHODS = {
     return [parts.slice(0, 2).join(' '), parts.slice(2).join(' ')];
   },
 
-  // Le statistiche nell'elenco. Per Ayo Battle sono i valori veri, col nome per intero, come nella scheda BATTLE dei
-  // Personaggi (richiesta dell'autore): `grid`, righe di [nome, valore, cresciuto con gli handshake].
+  // Le statistiche nell'elenco. Per Ayo Battle e Ayo Motorball sono i valori veri, col nome per intero, come nella sezione
+  // Personaggi (richiesta dell'autore): `grid`, righe di [nome, valore, cresciuto con gli handshake], su due colonne o, con
+  // `tall`, una sotto l'altra (i valori con le unità sono larghi).
   listStats(id, special) {
+    if (this.statGroup === 'motorball') {
+      const texts = motorTexts(statValues(id, 'motorball', special));
+      return { tall: true, grid: STAT_GROUPS.motorball.stats.map(([key, label]) => [label, texts[key], false]) };
+    }
     if (this.statGroup !== 'battle') return { stats: this.statLines(id, special) };
     const texts = battleTexts(id, id === AYO_ID ? ayoGroupBonus('battle') : {});
     return { grid: STAT_GROUPS.battle.stats.map(([key, label]) => [label, texts[key].text, Boolean(texts[key].extra)]) };
@@ -202,7 +208,7 @@ export const TEAM_METHODS = {
     scroll.content.setDepth(1001);
     scroll.bar.setDepth(1001);
     const rowW = evenDown(L.right - L.left);
-    const rowH = rows.some((entry) => entry.grid) ? 82 : ROW_H;
+    const rowH = rows.some((entry) => entry.tall) ? 104 : rows.some((entry) => entry.grid) ? 82 : ROW_H;
     rows.forEach((entry, i) => {
       const row = new PixelButton(this, rowW / 2, i * (rowH + GAP) + rowH / 2, {
         width: rowW,
@@ -214,15 +220,19 @@ export const TEAM_METHODS = {
       const face = new Phaser.GameObjects.Image(this, -rowW / 2 + 36, -2, entry.face).setScale(2);
       const x = -rowW / 2 + 72;
       const small = (dx, y, text, color) => pixelText(this, x + dx, y, text, { size: TEXT_SIZE.small, color, add: false }).setOrigin(0, 0.5);
-      const [nameY, statsY, noteY] = !entry.grid ? [-18, 4, 20] : entry.note ? [-24, -5, 24] : [-17, 3, 0];
+      const [nameY, statsY, noteY] = entry.tall
+        ? (entry.note ? [-36, -18, 37] : [-29, -10, 0])
+        : !entry.grid ? [-18, 4, 20] : entry.note ? [-24, -5, 24] : [-17, 3, 0];
+      // una sotto l'altra: i valori in colonna, dopo il nome più lungo
+      const valueX = entry.tall ? Math.max(...entry.grid.map(([label]) => textWidth(label, TEXT_SIZE.small))) + 10 : 0;
       const name = pixelText(this, x, nameY, entry.name, { size: TEXT_SIZE.normal, add: false }).setOrigin(0, 0.5);
       const column = Math.min(150, Math.floor((rowW - 80) / 2));
       const stats = entry.grid
         ? entry.grid.flatMap(([label, value, boosted], n) => {
-          const dx = (n % 2) * column;
-          const y = statsY + Math.floor(n / 2) * 13;
+          const dx = entry.tall ? 0 : (n % 2) * column;
+          const y = statsY + (entry.tall ? n : Math.floor(n / 2)) * 13;
           const title = small(dx, y, label, COLORS.mist);
-          return [title, small(dx + Math.ceil(title.width) + 6, y, value, boosted ? COLORS.purple : COLORS.white)];
+          return [title, small(entry.tall ? valueX : dx + Math.ceil(title.width) + 6, y, value, boosted ? COLORS.purple : COLORS.white)];
         })
         : [small(0, statsY, entry.stats.join('  '), COLORS.mist)];
       row.content.add([face, name, ...stats, ...(entry.note ? [small(0, noteY, entry.note, COLORS.gold)] : [])]);

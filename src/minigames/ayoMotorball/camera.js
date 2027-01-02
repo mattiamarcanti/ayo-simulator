@@ -13,6 +13,7 @@ const VIEW = {
   roll: 0.45, // sulle pareti: 0 = la parete diventa il pavimento, 1 = l'orizzonte resta dritto
   ground: 7, air: 2.6, // velocità con cui `n` insegue il tetto della macchina, e con cui in aria torna in piedi
   turn: 3.1, lean: 3.9, spin: 4.6, // radianti al secondo, al massimo: girando verso il pallone o il muso, salendo su una parete, e in tutto
+  home: { after: 0.35, rate: 2.2, thumb: 0.6 }, // pollice in su su una parete: dopo quanti secondi si torna verso il pallone, quanto in fretta (radianti al secondo), e quanto può essere storto il pollice
   room: 0.9, // metri dalle pareti, dal soffitto e dalla rete: la telecamera resta sempre dentro
 };
 const S = { d: 0, x: 0, y: 0, z: 0 };
@@ -29,7 +30,7 @@ export class FollowCamera {
     const v = () => new THREE.Vector3();
     Object.assign(this, {
       n: v().set(0, 1, 0), d: v().set(0, 0, -1), last: v(), up: v().set(0, 1, 0), goal: v(), to: v(), t: v(), right: v(), look: v(), a: v(), b: v(), fix: v(),
-      q: new THREE.Quaternion(), tilt: 0, lag: 0, yaw: 0, wall: 0, bias: 0, thumb: null, rot: new THREE.Quaternion(), fov: VIEW.fov, shake: 0, fresh: true, airTime: 0,
+      q: new THREE.Quaternion(), tilt: 0, lag: 0, yaw: 0, wall: 0, bias: 0, thumb: null, rot: new THREE.Quaternion(), fov: VIEW.fov, shake: 0, fresh: true, airTime: 0, wallTime: 0,
     });
     this.sky = v().set(0, 1, 0);
   }
@@ -115,6 +116,7 @@ export class FollowCamera {
       if (ball && wall > 0.05 && !fresh) this.bias = clamp(this.bias - step, -Math.PI, Math.PI);
       d.applyQuaternion(this.q).normalize();
     }
+    this.homing(dt, car, ball);
     this.tilt += (tilt - this.tilt) * (fresh ? 1 : 1 - Math.exp(-5 * dt));
 
     // i salti si vedono: la telecamera segue con un attimo di ritardo lungo `n`
@@ -163,6 +165,19 @@ export class FollowCamera {
     const fov = (supersonic ? VIEW.fast : car.boosting ? VIEW.boost : VIEW.fov) + wall * VIEW.wallFov;
     this.fov += (fov - this.fov) * (1 - Math.exp(-5 * dt));
     this.fresh = false;
+  }
+
+  // Col pallone agganciato, pollice in su vuol dire "verso il pallone" anche su una parete: la direzione tenuta (`bias`) gira
+  // piano verso di lui, così si torna giù invece di correre sul muro all'infinito. Col turbo, o sterzando, si va dove si vuole.
+  homing(dt, car, ball) {
+    const { n, d, to, t, a } = this;
+    this.wallTime = car.grounded && this.wall > 0.3 ? this.wallTime + dt : 0;
+    if (!ball || this.wallTime < VIEW.home.after || car.boosting || this.thumb === null || Math.abs(this.thumb) > VIEW.home.thumb) return;
+    t.copy(to).addScaledVector(n, -to.dot(n));
+    if (t.lengthSq() < 4) return;
+    const want = Math.atan2(a.crossVectors(d, t).dot(n), d.dot(t));
+    const off = want - (this.bias - this.thumb);
+    this.bias += clamp(Math.atan2(Math.sin(off), Math.cos(off)), -VIEW.home.rate * dt, VIEW.home.rate * dt);
   }
 
   jolt(dt) {

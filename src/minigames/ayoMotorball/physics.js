@@ -4,9 +4,11 @@
 import { BALL_R, GOAL, HY, HZ, surface } from './field.js';
 
 export const GRAVITY = 18;
-const BALL_GRAVITY = 13;
+const BALL_GRAVITY = 19; // pesante: se sta troppo in alto, da terra non lo si prende mai
 export const BALL_MAX = 52;
-const BOUNCE = 0.62;
+const BOUNCE = 0.5;
+const LOW = { way: 0.2, lift: 0.55 }; // colpito da terra parte basso: quanto conta l'altezza nella spinta, e quanto resta di quella verso l'alto
+const REACH = 0.45; // metri in più attorno alla macchina del giocatore: il pallone sfiorato conta
 
 export const CAR = {
   max: 20, // velocità senza turbo
@@ -23,6 +25,7 @@ export const CAR = {
   half: [0.85, 0.48, 1.4], // metà larghezza, altezza e lunghezza della carrozzeria
   mid: 0.62, // altezza del centro
   radius: 1.15, // per gli urti tra macchine
+  ceiling: 0.5, // secondi sul soffitto senza turbo prima di staccarsi: se no ci si corre a testa in giù sopra al pallone senza più scendere
   supersonic: 27.5, // da questa velocità si lascia la scia e si demolisce chi si colpisce
 };
 
@@ -215,6 +218,14 @@ export function stepCar(car, dt, ball, on) {
       car.vy *= k;
       car.vz *= k;
     }
+    car.ceiling = S.y < -0.7 && !boosting ? (car.ceiling ?? 0) + dt : 0;
+    if (car.ceiling > CAR.ceiling) {
+      car.ceiling = 0;
+      car.grounded = false;
+      car.jumped = false;
+      car.canFlip = true;
+      car.vy -= 3;
+    }
     // su una parete si resta attaccati finché si guida; lasciando il pollice si rallenta e si cade
     const pushed = Math.hypot(car.input.x, car.input.z) > 0.05;
     if (S.y < 0.3 && after < (pushed ? 1.5 : 6)) {
@@ -390,14 +401,15 @@ export function hitBall(car, b, aim = null) {
   if (dot(d, d) > 14) return 0;
   // punto della carrozzeria più vicino al pallone
   const [hw, hh, hl] = CAR.half;
+  const reach = BALL_R + (car.isPlayer ? REACH : 0);
   const a = clamp(dot(d, r), -hw, hw);
   const e = clamp(dot(d, u), -hh, hh);
   const g = clamp(dot(d, f), -hl, hl);
   const q = [d[0] - r[0] * a - u[0] * e - f[0] * g, d[1] - r[1] * a - u[1] * e - f[1] * g, d[2] - r[2] * a - u[2] * e - f[2] * g];
   const dist = len(q);
-  if (dist >= BALL_R) return 0;
+  if (dist >= reach) return 0;
   const n = dist > 1e-3 ? [q[0] / dist, q[1] / dist, q[2] / dist] : norm(d);
-  const push = BALL_R - dist;
+  const push = Math.max(0, BALL_R - dist);
   b.x += n[0] * push;
   b.y += n[1] * push;
   b.z += n[2] * push;
@@ -406,10 +418,11 @@ export function hitBall(car, b, aim = null) {
   if (vn >= 0) return 0.01;
   // urto (il pallone è molto più leggero) più una spinta dal centro della macchina al pallone: più si va forte, più parte
   const j = -vn * 1.12;
-  const way = norm([d[0], d[1] * 0.55, d[2]]);
+  const way = norm([d[0], d[1] * LOW.way, d[2]]);
   const extra = -vn * (car.flip ? 0.62 : 0.42) * car.k.shot;
   b.vx += n[0] * j + way[0] * extra;
-  b.vy += n[1] * j + way[1] * extra;
+  const rise = n[1] * j + way[1] * extra;
+  b.vy += rise > 0 && car.grounded ? rise * LOW.lift : rise;
   b.vz += n[2] * j + way[2] * extra;
   if (aim) {
     const h = Math.hypot(b.vx, b.vz);

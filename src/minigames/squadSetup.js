@@ -8,9 +8,9 @@
 //
 // Ayo sta sempre al primo posto della sua squadra: toccandolo si sceglie quale Ayo gioca. I compagni si scelgono tra i
 // personaggi sbloccati, gli avversari tra tutti. Le squadre restano anche chiudendo il gioco, fuori dal salvataggio
-// (localStorage, `ayo-simulator-squads`); "A CASO" le rimescola.
+// (localStorage, `ayo-simulator-squads`).
 import { playSfx } from '../audio/sfx.js';
-import { AYO_ID, characterName, faceTexture, getCharacters, modelPath, statValues } from '../characters.js';
+import { AYO_ID, characterName, faceTexture, getCharacters, modelPath } from '../characters.js';
 import { COLORS, TEXT_SIZE } from '../config.js';
 import { canPlayCharacter, getEquipped, getScoreMultiplier } from '../save.js';
 import { enterScene, goTo, restartOnResize } from '../scenes/nav.js';
@@ -155,22 +155,13 @@ export class SquadSetupScene extends PickerScene {
     pixelText(this, L.left + 56, midY, this.title, { size: fits ? TEXT_SIZE.normal : TEXT_SIZE.small }).setOrigin(0, 0.5);
   }
 
-  // Riquadro di una squadra: nome, "A CASO", media e, sotto, i nomi delle colonne.
+  // Riquadro di una squadra: nome e, sotto, i nomi delle colonne.
   createSquadFrame(team, t) {
     const { L } = this;
     const top = L.teamTop[t];
     const g = this.add.graphics();
     g.fillStyle(hex(team.color), 0.35).fillRoundedRect(L.left - 6, top - 6, L.right - L.left + 12, L.teamH + 6, 8);
     pixelText(this, L.left, top + 3, team.label, { size: TEXT_SIZE.small, color: COLORS.white });
-    this.teamAverage ??= {};
-    this.teamAverage[team.id] = pixelText(this, L.right, top + 3, '', { size: TEXT_SIZE.small, color: COLORS.gold }).setOrigin(1, 0);
-    const from = L.left + textWidth(team.label, TEXT_SIZE.small);
-    const to = L.right - textWidth('MEDIA 100', TEXT_SIZE.small);
-    const w = Math.min(64, to - from - 12);
-    const x = Math.round((from + to) / 2);
-    g.fillStyle(hex(COLORS.ink), 0.7).fillRoundedRect(x - w / 2, top - 2, w, 17, 5);
-    pixelText(this, x, top + 7, 'A CASO', { size: TEXT_SIZE.small, color: COLORS.gold, maxWidth: w - 8 }).setOrigin(0.5);
-    this.add.zone(x, top + 2, w + 16, 34).setInteractive({ useHandCursor: true }).on('pointerup', () => this.shuffle(team.id));
     this.labels(t)?.forEach((label, i) => {
       pixelText(this, L.left + L.cardW / 2 + i * (L.cardW + GAP), top + TITLE_H, label, { size: TEXT_SIZE.small, color: COLORS.mist, maxWidth: L.cardW }).setOrigin(0.5, 0);
     });
@@ -181,8 +172,6 @@ export class SquadSetupScene extends PickerScene {
     const { L } = this;
     this.cards = TEAMS.flatMap((team, t) => {
       const ids = this.setup[team.id];
-      const means = ids.map((id) => Object.values(statValues(id, this.statGroup)).reduce((a, b) => a + b, 0) / 4);
-      this.teamAverage[team.id].setText(`MEDIA ${Math.round(means.reduce((a, b) => a + b, 0) / means.length)}`);
       const spots = this.spots();
       return ids.map((id, i) => {
         const { col, row } = spots[i];
@@ -199,25 +188,21 @@ export class SquadSetupScene extends PickerScene {
     });
   }
 
-  // Come le card di Ayo Volley, ma quadrate: faccia, nome e due righe di statistiche. Se è troppo bassa la faccia è piccola.
+  // Come le card di Ayo Volley, ma quadrate: faccia, nome e una riga per statistica, sigla a sinistra e valore vero a destra
+  // (es. "VEL 112 km/h"). Se è troppo bassa la faccia è piccola.
   fillCard(card, id, w, h) {
-    const big = h >= 104;
-    const scale = big ? 2 : 1;
+    const scale = h >= 104 ? 2 : 1;
     const faceH = 30 * scale;
-    const top = Math.round(-card.faceHeight / 2 + Math.max(2, (card.faceHeight - faceH - 38) / 2));
+    const { grid } = this.listStats(id);
+    const rowH = scale === 2 ? 10 : 11;
+    const top = Math.round(-card.faceHeight / 2 + (card.faceHeight - faceH - 8 - grid.length * rowH) / 2) - 2;
     const face = new Phaser.GameObjects.Image(this, 0, top + faceH / 2, faceTexture(this, id, id === AYO_ID ? this.equipped : null)).setScale(scale);
-    const label = pixelText(this, 0, top + faceH + 3, this.shortText(characterName(id), w - 8), { size: TEXT_SIZE.small, color: id === AYO_ID ? COLORS.gold : COLORS.white, add: false }).setOrigin(0.5, 0);
-    // due per riga, ognuna al centro della sua metà: sigla e valore, vicini quanto basta per stare anche nelle card strette
-    const half = w / 2 - 2;
-    const stats = this.statPairs(id).flatMap(([short, value], i) => {
-      const y = top + faceH + 17 + Math.floor(i / 2) * 12;
-      const a = textWidth(short, TEXT_SIZE.small);
-      const b = textWidth(String(value), TEXT_SIZE.small);
-      const gap = Math.max(1, Math.min(5, half - a - b));
-      const x = Math.round((i % 2 ? 0.5 : -0.5) * half - (a + gap + b) / 2);
+    const label = pixelText(this, 0, top + faceH - 1, this.shortText(characterName(id), w - 8), { size: TEXT_SIZE.small, color: id === AYO_ID ? COLORS.gold : COLORS.white, add: false }).setOrigin(0.5, 0);
+    const stats = this.statPairs(id).flatMap(([short], i) => {
+      const y = top + faceH + 10 + i * rowH;
       return [
-        pixelText(this, x, y, short, { size: TEXT_SIZE.small, color: COLORS.mist, add: false }),
-        pixelText(this, x + a + gap, y, String(value), { size: TEXT_SIZE.small, color: COLORS.white, add: false }),
+        pixelText(this, 7 - w / 2, y, short, { size: TEXT_SIZE.small, color: COLORS.mist, add: false }),
+        pixelText(this, w / 2 - 7, y, grid[i][1], { size: TEXT_SIZE.small, color: COLORS.white, add: false }).setOrigin(1, 0),
       ];
     });
     card.content.add([face, label, ...stats]);
@@ -258,12 +243,6 @@ export class SquadSetupScene extends PickerScene {
     this.setup[teamId][index] = id;
     this.changed('coin');
     this.closePicker();
-  }
-
-  shuffle(teamId) {
-    if (this.starting || this.picker || this.helpLayer) return;
-    this.setup = completeSquads({ ...this.setup, [teamId]: [] }, this.teamSize);
-    this.changed('tick');
   }
 
   changed(sound) {
