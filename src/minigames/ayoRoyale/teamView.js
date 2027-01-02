@@ -20,6 +20,7 @@ const ZAP_COLORS = [['#a8dcff', '#3a4dff'], ['#ffd257', '#ff1f1f']];
 const ZAP_HOT = 8; // secondi per arrivare al colore più caldo
 const ZAP_MAX = 12; // fulmini disegnati insieme
 const ZAP_PARTS = 9;
+const RAY_TIME = 0.32; // secondi in cui si vede il raggio del Palazzo
 
 export class TeamWorld {
   constructor(arena, match) {
@@ -222,6 +223,9 @@ export class TeamWorld {
         v.crystal.scale.setScalar(1.7);
         v.crystal.position.y = 4.4;
         v.top = 5.2;
+        v.mark = this.mesh(new THREE.RingGeometry(0.84, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: s.team ? ZAP_COLORS[1][1] : TEAM_COLORS[0], transparent: true, depthWrite: false }), this.scene, false);
+        v.mark.renderOrder = 3;
+        v.mark.visible = false;
       }
       v.rubble = this.mesh(s.kind === 'core' ? ruins : rubble, this.stone, group);
       v.rubble.visible = false;
@@ -289,7 +293,7 @@ export class TeamWorld {
   buildBolts() {
     const { THREE } = this;
     const g = new THREE.BufferGeometry();
-    const n = ZAP_MAX * ZAP_PARTS * 3 * 6;
+    const n = (ZAP_MAX * ZAP_PARTS * 3 + 10) * 6; // e i raggi dei due Palazzi
     this.boltPos = new Float32Array(n * 3);
     this.boltColor = new Float32Array(n * 4);
     g.setAttribute('position', new THREE.BufferAttribute(this.boltPos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -307,6 +311,33 @@ export class TeamWorld {
     const color = new THREE.Color();
     let n = 0;
     let bolts = 0;
+    // una striscia lungo i punti, girata verso la telecamera; layers: [mezza larghezza, colore, opacità]
+    const ribbon = (points, side, len, layers) => {
+      for (const [w, rgb, alpha] of layers) {
+        const at = (p, k) => p.map((c, j) => c + (side[j] / len) * w * k);
+        for (let i = 0; i < points.length - 1; i++) {
+          const [p, q] = [points[i], points[i + 1]];
+          for (const c of [at(p, -1), at(p, 1), at(q, 1), at(p, -1), at(q, 1), at(q, -1)]) {
+            pos.set(c, n * 3);
+            col.set([...rgb, alpha], n * 4);
+            n += 1;
+          }
+        }
+      }
+    };
+    // di lato rispetto a chi guarda, tra a e b
+    const across = (a, b) => {
+      const d = [b.x - a.x, b.y - a.y, b.z - a.z];
+      const e = [eye.x - b.x, eye.y - b.y, eye.z - b.z];
+      const side = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]];
+      return { d, side, len: Math.hypot(...side) || 1 };
+    };
+    const chest = (f) => (f.flying ? 2.6 : f.boss ? 1.7 : 0.95);
+    for (const v of this.views) {
+      if (!v.s.ray) continue;
+      v.mark.visible = false;
+      if (v.group.visible && v.s.alive && v.s.isOpen) this.drawRay(v, ribbon, across, chest);
+    }
     for (const v of this.views) {
       const { s } = v;
       if (!v.group.visible || !s.alive || !s.isOpen || s.kind !== 'tower') continue;
@@ -316,12 +347,8 @@ export class TeamWorld {
         const hot = Math.min(1, heat / ZAP_HOT);
         color.lerpColors(...this.zapColors[s.team], hot);
         const a = { x: s.x, y: v.crystal.position.y, z: s.z };
-        const b = { x: f.x, y: f.flying ? 2.6 : f.boss ? 1.7 : 0.95, z: f.z };
-        // di lato rispetto a chi guarda
-        const d = [b.x - a.x, b.y - a.y, b.z - a.z];
-        const e = [eye.x - b.x, eye.y - b.y, eye.z - b.z];
-        const side = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]];
-        const len = Math.hypot(...side) || 1;
+        const b = { x: f.x, y: chest(f), z: f.z };
+        const { d, side, len } = across(a, b);
         const kick = s.attackTime < 0.18 ? 1.6 : 1; // più grosso quando fa danno
         const wide = (0.07 + hot * 0.08) * kick;
         const tint = [color.r, color.g, color.b];
@@ -331,23 +358,45 @@ export class TeamWorld {
           const off = i % ZAP_PARTS ? (Math.random() - 0.5) * (0.35 + hot * 0.35) : 0;
           points.push([a.x + d[0] * u + (side[0] / len) * off, a.y + d[1] * u + (side[1] / len) * off + Math.sin(u * Math.PI) * 0.25, a.z + d[2] * u + (side[2] / len) * off]);
         }
-        for (const [w, rgb, alpha] of [[wide * 3, tint, 0.22], [wide, tint, 0.9], [wide * 0.35, [1, 1, 1], 0.95]]) {
-          const at = (p, k) => p.map((c, j) => c + (side[j] / len) * w * k);
-          for (let i = 0; i < ZAP_PARTS; i++) {
-            const [p, q] = [points[i], points[i + 1]];
-            for (const c of [at(p, -1), at(p, 1), at(q, 1), at(p, -1), at(q, 1), at(q, -1)]) {
-              pos.set(c, n * 3);
-              col.set([...rgb, alpha], n * 4);
-              n += 1;
-            }
-          }
-        }
+        ribbon(points, side, len, [[wide * 3, tint, 0.22], [wide, tint, 0.9], [wide * 0.35, [1, 1, 1], 0.95]]);
         if (Math.random() < dt * (8 + hot * 20)) arena.particles.burst(b.x, b.y, b.z, [[color.r * 1.6, color.g * 1.6, color.b * 1.6], C.white], 3, 3 + hot * 3, 0.35, 0.25);
       }
     }
     const { geometry } = this.bolts;
     geometry.setDrawRange(0, n);
     geometry.attributes.position.needsUpdate = geometry.attributes.color.needsUpdate = n > 0;
+  }
+
+  // Il raggio del Palazzo: prima un filo di luce che segue chi sta per essere colpito, sempre più forte; poi il colpo, grosso e dritto.
+  drawRay(v, ribbon, across, chest) {
+    const { s } = v;
+    v.mark.visible = Boolean(s.target);
+    const color = this.zapColors[s.team][s.team ? 1 : 0];
+    const tint = [color.r, color.g, color.b];
+    const a = { x: s.x, y: v.crystal.position.y, z: s.z };
+    const line = (b, layers) => {
+      const { side, len } = across(a, b);
+      ribbon([[a.x, a.y, a.z], [b.x, b.y, b.z]], side, len, layers);
+    };
+    if (s.beam && s.attackTime < RAY_TIME) {
+      const k = 1 - s.attackTime / RAY_TIME;
+      line({ x: s.beam.x, y: chest(s.beam.f), z: s.beam.z }, [[0.95 * k, tint, 0.28 * k], [0.42 * k, tint, 0.9], [0.18 * k, [1, 1, 1], 1]]);
+    }
+    if (s.target) {
+      const k = 1 - Math.min(1, s.wait / s.every);
+      const wide = 0.045 + k * 0.07 + Math.sin(this.time * 30) * 0.012;
+      line({ x: s.target.x, y: chest(s.target), z: s.target.z }, [[wide * 3, tint, 0.16 + k * 0.24], [wide, tint, 0.55 + k * 0.4], [wide * 0.3, [1, 1, 1], k * 0.9]]);
+      // il cerchio a terra si stringe: quando è piccolo parte il colpo
+      v.mark.position.set(s.target.x, 0.09, s.target.z);
+      v.mark.scale.setScalar((s.target.boss ? 1.3 : 0.75) + (1 - k) * 1.1);
+      v.mark.material.opacity = 0.45 + k * 0.5;
+    }
+  }
+
+  // Il raggio è partito: scintille addosso a chi colpisce.
+  ray(s, f) {
+    const color = this.zapColors[s.team][s.team ? 1 : 0];
+    this.arena.particles.burst(f.x, f.flying ? 2.6 : 1, f.z, [[color.r * 1.6, color.g * 1.6, color.b * 1.6], C.white, C.gold], 22, 6, 0.5, 0.35);
   }
 
   // ------------------------------------------------------------------ cosa succede
@@ -365,6 +414,7 @@ export class TeamWorld {
     v.body.visible = false;
     v.rubble.visible = true;
     if (v.ring) v.ring.visible = v.disc.visible = false;
+    if (v.mark) v.mark.visible = false;
     const big = s.kind === 'core';
     effects.explode(s.x, s.z, 'petard', big ? 4 : 2.4);
     effects.debris(s.x, s.z, STONE, big ? 60 : 30);
@@ -394,7 +444,7 @@ export class TeamWorld {
       if (v.crystal) {
         v.crystal.rotation.y = this.time * 1.6;
         v.crystal.position.y = (s.kind === 'core' ? 4.4 : 3.25) + Math.sin(this.time * 2 + s.x) * 0.08;
-        const k = (s.kind === 'core' ? 1.7 : 1) * (s.attackTime < 0.25 ? 1.5 - s.attackTime * 2 : 1);
+        const k = (s.kind === 'core' ? 1.7 : 1) * (s.attackTime < 0.25 ? 1.5 - s.attackTime * 2 : 1) * (s.ray && s.target ? 1.25 - Math.min(1, s.wait / s.every) * 0.25 : 1);
         v.crystal.scale.setScalar(k);
       }
       if (v.gun) {

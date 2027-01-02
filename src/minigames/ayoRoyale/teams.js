@@ -8,6 +8,9 @@
 //   Legends): più tempo si resta dentro più male fanno (`heat`: da quanti secondi). Uscendo si raffredda in fretta. Il danno è
 //   una parte della vita massima, così le torri contano a qualunque livello. I cannoni del castello lanciano invece palle
 //   che cadono dov'è il cerchio a terra.
+// - Il Palazzo si difende da sé (richiesta dell'autore: abbatterlo da soli deve essere difficile, anche senza più i cannoni): un
+//   raggio (RAY) che si carica e colpisce di sicuro un avversario alla volta, a turno. Chi è solo li prende tutti, in gruppo si
+//   dividono e fanno meno male. Uscendo dal cerchio resta carico: entrare e uscire di continuo non basta a evitarlo.
 // - Il cerchio di una struttura (`range`) vale nei due sensi: da fuori non ti colpisce e non la colpisci (`far` in
 //   shielded). Prima si abbattevano quasi sempre da lontano, senza rischiare niente. Chi ha ancora il lucchetto non spara.
 // - Castello attaccato (`raid` di teams): cannoni o Palazzo colpiti da poco, o avversari nella piazza.
@@ -34,7 +37,7 @@
 //   Da ALL_OUT (`allOut`) i personaggi del computer, di tutte e due le squadre, attaccano tutti e nessuno resta a difendere.
 //
 // Eventi in più rispetto a Match: finale, maxLevel, shielded, structHit, structDown, open, respawn, ticket, calling, callOff, mount, unmount,
-// assault, allOut, raid, approach, recall, recallStop, home.
+// assault, allOut, ray, raid, approach, recall, recallStop, home.
 import { MAX_CUBES, cubesValue } from './levels.js';
 import { T } from './map.js';
 import { CUBE_DMG, CUBE_HP, Match, blastR } from './match.js';
@@ -70,6 +73,10 @@ const ALL_OUT = 540;
 const ZAP = { range: 6.5, every: 0.5, first: 0.03, grow: 0.01, most: 0.14, cool: 2.5, wait: 0.35, vehicle: 1 };
 const CANNON_SHOT = { type: 'lob', kind: 'cannonball', dmg: 480, range: 8, time: 0.95, area: 1.6, push: 4 };
 const CORE_RANGE = 7.5; // da quanto vicino si colpisce il Palazzo: sempre a tiro dei cannoni
+// Raggio del Palazzo: ogni quanto parte (secondi), quanta parte della vita massima toglie, l'attimo per accorgersi di chi entra.
+// others: contro i personaggi del computer, di tutte e due le squadre, è più debole: ci vanno spesso da soli, e se no le partite
+// duravano quasi il doppio.
+const RAY = { every: 1.6, part: 0.16, others: 0.3, wait: 0.45 };
 const RAID = 2.5; // secondi di allarme dopo l'ultimo colpo al castello
 const NEAR = 10; // righe davanti alla piazza in cui un avversario conta come in arrivo
 const RAID_AGAIN = 12; // e prima di ripetere la scritta
@@ -77,7 +84,7 @@ const RAID_AGAIN = 12; // e prima di ripetere la scritta
 const STRUCTS = {
   tower: { name: 'Torre', hp: [10500, 11500, 12500], big: 0.75, armed: true, range: ZAP.range, every: ZAP.every },
   cannon: { name: 'Cannone', hp: 35000, big: 0.7, armed: true, range: CANNON_SHOT.range, shot: CANNON_SHOT, every: 2, muzzle: 1.5 },
-  core: { name: 'Palazzo', hp: 300000, big: 1.7, range: CORE_RANGE },
+  core: { name: 'Palazzo', hp: 300000, big: 1.7, armed: true, range: CORE_RANGE, every: RAY.every, ray: true },
 };
 
 // Ruoli: -1 la corsia a sinistra (nord-ovest), 1 quella a destra (sud-est), 0 jolly; nei testi i rossi hanno i
@@ -283,7 +290,8 @@ export class TeamMatch extends withVehicles(Match) {
     }
     for (const s of this.structures) {
       if (!s.alive || !s.isOpen || !s.armed) continue;
-      if (s.shot) this.updateCannon(s, dt);
+      if (s.ray) this.updateCore(s, dt);
+      else if (s.shot) this.updateCannon(s, dt);
       else this.updateTower(s, dt);
     }
     for (const c of this.crates) {
@@ -368,6 +376,29 @@ export class TeamMatch extends withVehicles(Match) {
     const a = this.lead(s, s.target, s.shot, 0.7);
     // cade sempre abbastanza vicino da non colpire nessuno fuori dal cerchio
     this.use(s, s.shot, a.dir, Math.min(a.dist, s.range - blastR(s.shot.area)), true);
+  }
+
+  // Il raggio del Palazzo: su chi è nel cerchio e non lo prende da più tempo (`struck`).
+  updateCore(s, dt) {
+    s.attackTime += dt;
+    s.wait = Math.max(0, s.wait - dt);
+    const inside = (e) => e && e.alive && e.team !== s.team && e.shield <= 0 && this.inRing(e, s);
+    if (!inside(s.target)) {
+      s.struck ??= new Map();
+      const last = (e) => s.struck.get(e) ?? -99;
+      s.target = this.fighters.filter(inside).sort((a, b) => last(a) - last(b) || Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0] ?? null;
+      if (s.target) s.wait = Math.max(s.wait, RAY.wait);
+    }
+    if (!s.target || s.wait > 0) return;
+    const f = s.target;
+    s.target = null;
+    s.wait = s.every;
+    s.attackTime = 0;
+    s.struck.set(f, this.time);
+    s.beam = { x: f.x, z: f.z, f }; // per il disegno
+    this.on('ray', { s, f });
+    const n = this.fighters.filter(inside).length; // in gruppo ogni colpo è anche più debole
+    this.hurt(f, (f.maxHp * RAY.part * (f.isPlayer ? 1 : RAY.others)) / Math.max(1, n), s);
   }
 
   // ------------------------------------------------------------------ ritorno alla base

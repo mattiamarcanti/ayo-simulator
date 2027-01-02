@@ -233,6 +233,10 @@ export class TeamsScene extends AyoRoyaleScene {
       case 'end':
         this.onEnd(e);
         return;
+      case 'ray':
+        this.world.ray(e.s, e.f);
+        this.sfx('ray', e.f);
+        return;
       case 'super':
         if (e.f.boss) this.views[e.f.index].superTime = 0;
         super.onEvent(type, e);
@@ -294,7 +298,7 @@ export class TeamsScene extends AyoRoyaleScene {
     this.stage.release();
     this.effects.hideAim();
     playSfx('shrink');
-    hud.message('ELIMINATO', RED, 1.5, struct ? (by.kind === 'tower' ? 'da una torre' : 'da un cannone') : by ? `da ${by.name}` : null);
+    hud.message('ELIMINATO', RED, 1.5, struct ? { tower: 'da una torre', cannon: 'da un cannone', core: 'dal Palazzo' }[by.kind] : by ? `da ${by.name}` : null);
   }
 
   onEnd({ winner }) {
