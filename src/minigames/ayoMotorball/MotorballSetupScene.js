@@ -9,7 +9,6 @@ const HELP = [
   ['SALTO', '#5a9aff', 'due volte di fila col pollice in una direzione: capriola, il tiro più forte'],
   ['VOLO', '#6af08a', 'salta e tieni il turbo: il muso si alza verso il pallone'],
   ['SCONTRI', '#ff6a75', 'chi è colpito da un avversario a tutta velocità esplode e torna dopo un attimo'],
-  ['PALLONE', '#d9a0ff', 'il pulsantino col pallone cambia la telecamera'],
 ];
 
 export const SQUADS_KEY = 'motorball';

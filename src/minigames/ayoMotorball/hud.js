@@ -4,7 +4,7 @@ import { COLORS } from '../../config.js';
 import { textWidth } from '../../ui/text.js';
 import { Hud } from '../ayoRoyale/hud.js';
 import { TEAMS } from './carModel.js';
-import { CAMERA_R, JUMP_R, TURBO_R } from './controls.js';
+import { JUMP_R, TURBO_R } from './controls.js';
 import { GOAL, HX, HZ } from './field.js';
 import { CAR } from './physics.js';
 
@@ -21,12 +21,12 @@ export class MotorHud extends Hud {
     this.banner = null;
   }
 
-  // Chi ha segnato: { title, name, face, color, sub, t }
+  // Chi ha segnato: { title, name, face, color, nameColor, sub, t }
   scorer(banner) {
     this.banner = { ...banner, t: 0 };
   }
 
-  // s: { match, me, world, views (con pos), faces, playing, replay, countdown, ballCam, clock, hideTop }
+  // s: { match, me, world, views (con pos), faces, playing, replay, countdown, clock, hideTop }
   draw(dt, s) {
     const { c, stage } = this;
     const { W, H } = stage;
@@ -151,7 +151,7 @@ export class MotorHud extends Hud {
 
   // ------------------------------------------------------------------ comandi
 
-  drawButtons(dt, { me, ballCam }) {
+  drawButtons(dt, { me }) {
     const { c, stage } = this;
     const { move, held } = stage;
     // joystick senza scritte
@@ -189,16 +189,6 @@ export class MotorHud extends Hud {
     c.stroke();
     this.text(String(Math.round(me.boost)), t.x, t.y - 4, { size: 16, color: low ? '#ff9aa4' : COLORS.white });
     this.text('TURBO', t.x, t.y + 15);
-    // telecamera: sul pallone o dietro alla macchina
-    const v = stage.cameraHome;
-    this.circle(v.x, v.y, CAMERA_R, 'rgba(26, 28, 44, 0.6)', ballCam ? GOLD : 'rgba(255, 255, 255, 0.5)', 2);
-    if (ballCam) this.ballIcon(v.x, v.y, 10);
-    else {
-      c.fillStyle = COLORS.white;
-      c.fillRect(v.x - 10, v.y - 1, 20, 7);
-      c.fillRect(v.x - 5, v.y - 7, 10, 6);
-      for (const k of [-6, 6]) this.circle(v.x + k, v.y + 7, 3.5, COLORS.white, COLORS.ink, 1.5);
-    }
   }
 
   // ------------------------------------------------------------------ in alto
@@ -288,7 +278,7 @@ export class MotorHud extends Hud {
     this.text(b.title, stage.W / 2, y - 16, { size, color: b.color, outline: 6 });
     const w = Math.max(textWidth(b.name, 16), b.sub ? textWidth(b.sub, 8) : 0);
     if (b.face) c.drawImage(b.face, Math.round(stage.W / 2 - w / 2 - 44), Math.round(y - 4), 36, Math.round((36 * b.face.height) / b.face.width));
-    this.text(b.name, stage.W / 2 + (b.face ? 4 : 0), y + 13, { size: 16 });
+    this.text(b.name, stage.W / 2 + (b.face ? 4 : 0), y + 13, { size: 16, color: b.nameColor ?? COLORS.white });
     if (b.sub) this.text(b.sub, stage.W / 2 + (b.face ? 4 : 0), y + 31, { color: COLORS.mist });
   }
 

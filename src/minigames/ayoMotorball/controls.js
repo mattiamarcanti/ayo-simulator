@@ -1,12 +1,11 @@
 // Ayo Motorball: lo schermo in orizzontale (Stage di Ayo Battle) coi comandi della macchina. Joystick a sinistra: la macchina
-// va dove punta il pollice. A destra SALTO (il più grande), TURBO (si tiene premuto) e il pulsantino della telecamera.
+// va dove punta il pollice. A destra SALTO (il più grande) e TURBO (si tiene premuto).
 // Facendo scivolare il pollice da TURBO a SALTO il turbo resta acceso: così si vola con un dito solo.
-// Da tastiera (per provare): WASD o frecce, Spazio salto, Maiusc turbo, C telecamera.
+// Da tastiera (per provare): WASD o frecce, Spazio salto, Maiusc turbo.
 import { STICK_R, Stage } from '../ayoRoyale/stage.js';
 
 export const JUMP_R = 40;
 export const TURBO_R = 36;
-export const CAMERA_R = 20;
 
 export class MotorStage extends Stage {
   layout() {
@@ -16,7 +15,6 @@ export class MotorStage extends Stage {
     const bottom = this.H - Math.max(this.safe.bottom, 12);
     this.jumpHome = { x: right - 52 * small, y: bottom - 92 * small };
     this.turboHome = { x: right - 138 * small, y: bottom - 46 * small };
-    this.cameraHome = { x: right - 30, y: bottom - 176 * small };
   }
 
   // I pulsanti tenuti premuti adesso: { jump, turbo }.
@@ -47,10 +45,6 @@ export class MotorStage extends Stage {
     if (!this.enabled) return;
     e.preventDefault();
     const p = this.local(e);
-    if (Math.hypot(p.x - this.cameraHome.x, p.y - this.cameraHome.y) < CAMERA_R + 7) {
-      this.on.camera?.();
-      return;
-    }
     try {
       this.hudCanvas.setPointerCapture(e.pointerId);
     } catch {

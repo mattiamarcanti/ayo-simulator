@@ -40,6 +40,8 @@ export class Match {
     this.ball = { x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0 };
     this.pads = PADS.map((p) => ({ ...p, ...(p.big ? PAD.big : PAD.small), wait: 0 }));
     this.score = [0, 0];
+    this.goals = []; // tutti i gol, in ordine: { team, car, own, at (secondi dall'inizio) }
+    this.length = time;
     this.clock = time;
     this.overtime = false;
     this.overtimeClock = 0;
@@ -265,6 +267,7 @@ export class Match {
       team, scorer: scorer?.car ?? null, assist, own: !scorer, by: last?.car ?? null,
       speed: Math.hypot(ball.vx, ball.vy, ball.vz), x: ball.x, y: ball.y, z: ball.z,
     };
+    this.goals.push({ team, car: this.goal.scorer ?? this.goal.by, own: this.goal.own, at: this.length - this.clock + this.overtimeClock });
     // l'esplosione butta via le macchine vicine
     for (const car of this.cars) {
       const dx = car.x - ball.x;

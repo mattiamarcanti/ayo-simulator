@@ -88,7 +88,6 @@ export class AyoMotorballScene extends Phaser.Scene {
       on: {
         resize: () => this.world?.resize(this.stage.W, this.stage.H),
         key: (code) => this.key(code),
-        camera: () => this.toggleCamera(),
       },
     });
     this.look = Phaser.Utils.Array.GetRandom(LOOKS);
@@ -119,7 +118,6 @@ export class AyoMotorballScene extends Phaser.Scene {
     this.finishing = false;
     this.music = null;
     this.lastFrame = 0;
-    this.ballCam = true;
     this.cam = new FollowCamera(getThree(), this.world.camera);
     this.beeps = 0;
     this.boostSound = 0;
@@ -186,16 +184,10 @@ export class AyoMotorballScene extends Phaser.Scene {
       if (this.paused) this.resume();
       else this.pause();
     }
-    if (code === 'KeyC') this.toggleCamera();
     if (code === 'Space') {
       if (this.state === 'intro') this.start();
       else if (this.state === 'replay') this.endReplay();
     }
-  }
-
-  toggleCamera() {
-    this.ballCam = !this.ballCam;
-    playSfx('tick');
   }
 
   // Il pollice muove la macchina rispetto alla telecamera.
@@ -312,7 +304,6 @@ export class AyoMotorballScene extends Phaser.Scene {
 
   onGoal(g) {
     const { hud, world } = this;
-    const mine = g.team === 0;
     world.goal(g.x, g.y, g.z, g.team);
     this.ballHidden = true;
     this.cam.shake = 1;
@@ -321,9 +312,10 @@ export class AyoMotorballScene extends Phaser.Scene {
     playSfx('goal');
     for (const v of this.views) v.feel(v.car.team === g.team ? 'happy' : 'sad', 4);
     const by = g.scorer ?? g.by;
+    // il titolo ha il colore di chi ci guadagna, il nome quello della squadra di chi ha segnato
     hud.scorer({
-      title: g.own ? 'AUTOGOL!' : g.scorer === this.me ? 'GOOOL DI AYO!' : mine ? 'GOL!' : 'GOL LORO!',
-      name: by?.name ?? '?', face: by && this.faces.get(by), color: TEAMS[g.team].css,
+      title: g.own ? 'AUTOGOL!' : g.scorer === this.me ? 'GOOOL DI AYO!' : 'GOL!',
+      name: by?.name ?? '?', face: by && this.faces.get(by), color: TEAMS[g.team].css, nameColor: by && TEAMS[by.team].css,
       sub: g.assist ? `Assist di ${g.assist.name}` : null,
     });
     this.setState('goal');
@@ -341,7 +333,7 @@ export class AyoMotorballScene extends Phaser.Scene {
     playSfx('endWhistle');
     this.time.delayedCall(900, () => playSfx(won ? 'oneup' : 'gameover'));
     for (const v of this.views) v.feel(v.car.team === winner ? 'happy' : 'sad', 9);
-    this.hud.message(won ? 'VITTORIA AYOREALE!' : 'AVETE PERSO', won ? COLORS.gold : '#ff6a75', 2.8, this.match.score.join(' - '));
+    this.hud.message(won ? 'VITTORIA!' : 'SCONFITTA', won ? COLORS.gold : TEAMS[1].css, 2.8, this.match.score.join(' - '));
     this.world.setScreen(this.match.score, '', won ? 'AYO!' : 'FINE', won ? '#ffd23f' : '#ff5a5f');
     if (won) this.world.cheer = 6;
   }
@@ -462,11 +454,11 @@ export class AyoMotorballScene extends Phaser.Scene {
     cam.updateProjectionMatrix();
   }
 
-  // Dietro alla macchina di Ayo, anche su pareti e soffitto (camera.js). Col pallone "agganciato" gira per averlo davanti.
+  // Dietro alla macchina di Ayo, anche su pareti e soffitto (camera.js). Gira sempre per avere davanti il pallone.
   followCamera(dt, ball) {
     const { me, cam } = this;
     const { pos } = this.mine;
-    cam.update(dt, me, pos, this.ballCam && !this.ballHidden ? ball : null, { supersonic: isSupersonic(me) });
+    cam.update(dt, me, pos, !this.ballHidden ? ball : null, { supersonic: isSupersonic(me) });
     this.setFov(cam.fov);
     this.focus = pos;
   }
@@ -538,7 +530,7 @@ export class AyoMotorballScene extends Phaser.Scene {
     world.render();
     world.camera.updateMatrixWorld();
     this.hud.draw(dt, {
-      match, me, world, views, faces: this.faces, clock, ballCam: this.ballCam, goal: match.goal,
+      match, me, world, views, faces: this.faces, clock, goal: match.goal,
       playing: this.state === 'play', replay: this.state === 'replay', hideTop: this.state === 'intro' || this.state === 'standings',
       countdown: this.state === 'play' && match.phase === 'kickoff' ? Math.max(0.01, match.wait) : 0,
     });
@@ -614,18 +606,44 @@ export class AyoMotorballScene extends Phaser.Scene {
         ],
       })),
     ];
+    const won = match.winner === 0;
+    const score = (team) => ({ tag: 'span', text: String(match.score[team]), style: { color: TEAMS[team].css } });
     this.panel = this.stage.add({
       className: 'veil dark',
       children: [{
         className: 'standings teams',
         children: [
-          { tag: 'h2', className: 'gold', text: `${match.score[0]} - ${match.score[1]}` },
-          { tag: 'ol', style: { gridTemplate: 'repeat(4, 34px) / 1fr 1fr' }, children: [...table(0), ...table(1)] },
-          { tag: 'p', className: 'light', text: `Migliore in campo: ${best.name}` },
+          {
+            tag: 'h2', style: { display: 'flex', justifyContent: 'center', gap: '14px', margin: '0 0 6px' },
+            children: [{ tag: 'span', text: won ? 'VITTORIA!' : 'SCONFITTA', style: { color: won ? COLORS.gold : COLORS.white } }, score(0), { tag: 'span', text: '-' }, score(1)],
+          },
+          { style: { display: 'flex', gap: '12px', margin: '0 0 8px' }, children: [this.scorers(0), this.scorers(1)] },
+          { tag: 'ol', style: { gridTemplate: '20px repeat(3, 30px) / 1fr 1fr', margin: '0 0 8px' }, children: [...table(0), ...table(1)] },
+          { tag: 'p', className: 'light', text: `Migliore in campo: ${best.name}`, style: { margin: '0 0 6px' } },
           { tag: 'button', className: 'green', text: 'Continua', onClick: () => this.finish() },
         ],
       }],
     });
+  }
+
+  // I marcatori di una squadra, come nei tabellini: chi ha segnato e quando (minuti e secondi dall'inizio). I compagni a
+  // sinistra, gli avversari a destra, tutti e due verso il centro. Un autogol sta dalla parte di chi ci ha guadagnato.
+  scorers(team) {
+    const lines = new Map();
+    for (const { car, own, at } of this.match.goals.filter((g) => g.team === team)) {
+      const name = own ? `${car?.name ?? '?'} (autogol)` : car.name;
+      lines.set(name, [...(lines.get(name) ?? []), clockText(at)]);
+    }
+    return {
+      style: { flex: '1 1 0', minWidth: '0', fontSize: '8px', lineHeight: '1.9' },
+      children: [...lines].map(([name, times]) => ({
+        style: { display: 'flex', gap: '8px', flexDirection: team ? 'row' : 'row-reverse', textAlign: team ? 'left' : 'right' },
+        children: [
+          { tag: 'span', text: name, style: { flex: 'none', color: TEAMS[team].css } },
+          { tag: 'span', text: times.join(', ') },
+        ],
+      })),
+    };
   }
 
   finish() {
