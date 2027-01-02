@@ -1,8 +1,8 @@
 // Schermata iniziale della Doppia Sopravvivenza: quella della Sopravvivenza (RoyaleSetupScene) con Ayo e il compagno in
-// grande, la scelta del compagno, i nemici e altri testi. Solo facce, senza card né statistiche (richiesta dell'autore). Il
-// compagno si sceglie tra chi ha intesa con Ayo (chemistry.js); tutti gli altri personaggi sono i nemici. Chi non ha ancora
-// sbloccato nessun compagno ha in prestito il primo (mates in DoubleScene.js). Il compagno scelto resta in memoria finché il
-// gioco è aperto.
+// grande, la scelta del compagno con le sue statistiche vere (i valori della partita, non da 0 a 100), i nemici e altri
+// testi. Solo facce, senza card (richiesta dell'autore). Il compagno si sceglie tra chi ha intesa con Ayo (chemistry.js);
+// tutti gli altri personaggi sono i nemici. Chi non ha ancora sbloccato nessun compagno ha in prestito il primo (mates in
+// DoubleScene.js). Il compagno scelto resta in memoria finché il gioco è aperto.
 import { playSfx } from '../../audio/sfx.js';
 import { AYO_ID, characterName, getCharacter } from '../../characters.js';
 import { COLORS, TEXT_SIZE } from '../../config.js';
@@ -12,10 +12,12 @@ import { pixelText } from '../../ui/text.js';
 import { showToast } from '../../ui/toast.js';
 import { hex } from '../../utils.js';
 import { friends, mates, pickFoes } from './DoubleScene.js';
+import { BATTLE_STAT_NAMES, battleTexts } from './kits.js';
 import { RoyaleSetupScene } from './RoyaleSetupScene.js';
 import { BOSS_EVERY, PAIR_KILLS } from './survival.js';
 
 const MATE = '#6af08a';
+const STATS_H = 31; // riquadro delle statistiche del compagno
 
 let chosen = null;
 
@@ -80,8 +82,11 @@ export class DoubleSetupScene extends RoyaleSetupScene {
     const list = friends();
     const cell = Math.floor(width / list.length);
     let y = top + 18;
+    const center = (i) => L.left + cell * i + Math.floor(cell / 2);
+    const statsY = y + size + 20;
+    const showStats = (id) => this.showStats(id, center(list.indexOf(id)), statsY);
     list.forEach((id, i) => {
-      const cx = L.left + cell * i + Math.floor(cell / 2);
+      const cx = center(i);
       const cy = y + size / 2;
       const mine = id === chosen;
       const free = this.list.includes(id);
@@ -92,9 +97,16 @@ export class DoubleSetupScene extends RoyaleSetupScene {
         for (const o of this.children.list.slice(from)) o.setAlpha(0.45);
         this.add.image(cx + size / 2 - 8, y + 10, iconKey('lock')).setScale(2);
       }
-      this.add.zone(cx, cy + 8, cell, size + 20).setInteractive({ useHandCursor: true }).on('pointerup', () => (free ? this.pick(id) : this.tellLocked(id)));
+      this.add.zone(cx, cy + 8, cell, size + 20).setInteractive({ useHandCursor: true }).on('pointerup', () => {
+        if (this.starting) return;
+        if (free && id !== chosen) this.pick(id);
+        else showStats(id);
+        if (!free) this.tellLocked(id);
+      });
     });
-    y += size + 28;
+    this.stats = [];
+    showStats(chosen);
+    y = statsY + STATS_H + 10;
     pixelText(this, L.left, y, 'NEMICI', { ...small, color: '#ff8a90' });
     y += 14;
     const foes = this.ids.slice(2);
@@ -104,15 +116,31 @@ export class DoubleSetupScene extends RoyaleSetupScene {
     return y + face;
   }
 
+  // Le statistiche vere di un compagno (quelle della scheda BATTLE dei Personaggi), in un riquadro con la punta sotto alla
+  // sua faccia. Di chi è ancora bloccato si vedono toccandolo.
+  showStats(id, cx, y) {
+    for (const o of this.stats) o.destroy();
+    const { L } = this;
+    const width = L.right - L.left;
+    const color = id === chosen ? 0x2a6a48 : hex(COLORS.slate);
+    const g = this.add.graphics();
+    g.fillStyle(color, 1).fillRoundedRect(L.left, y, width, STATS_H, 6).fillTriangle(cx - 6, y, cx + 6, y, cx, y - 5);
+    const texts = battleTexts(id);
+    const cell = width / BATTLE_STAT_NAMES.length;
+    this.stats = [g, ...BATTLE_STAT_NAMES.flatMap(([key, label], i) => {
+      const x = Math.round(L.left + cell * (i + 0.5));
+      const put = (text, dy, tint) => pixelText(this, x, y + dy, text, { size: TEXT_SIZE.small, color: tint, maxWidth: cell - 6 }).setOrigin(0.5);
+      return [put(label, 9, COLORS.mist), put(texts[key].text, 22, COLORS.white)];
+    })];
+  }
+
   pick(id) {
-    if (this.starting || id === chosen) return;
     chosen = id;
     playSfx('tick');
     this.scene.restart({ ids: this.ids });
   }
 
   tellLocked(id) {
-    if (this.starting) return;
     playSfx('bump');
     const { unlockLevel } = getCharacter(id);
     showToast(this, unlockLevel ? `Si sblocca al livello ${unlockLevel}` : 'Si compra nella sezione Personaggi', this.L.W / 2, this.L.playY - 44);
